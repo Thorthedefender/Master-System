@@ -5,6 +5,7 @@ registry is not an external-effect ledger and never authorizes dispatch.
 """
 import json
 import re
+from datetime import datetime,timezone
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_context_budget import canonical
 
@@ -16,7 +17,7 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_decision_operations(
     payload_sha256 TEXT NOT NULL, cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
     receipt_json TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_decision_operations_cycle ON cognitive_decision_operations(cycle_id);"""
-SELECT="SELECT action,scope_sha256,payload_sha256,cycle_id,receipt_json FROM cognitive_decision_operations WHERE key_sha256=?"
+SELECT="SELECT action,scope_sha256,payload_sha256,cycle_id,receipt_json,created_at FROM cognitive_decision_operations WHERE key_sha256=?"
 MAX_RECEIPT_BYTES=262144
 
 def bind(operation_key,action,review,parameters):
@@ -34,13 +35,22 @@ def bind(operation_key,action,review,parameters):
             "revision_sha256":review["revision_sha256"],"parameters":parameters})}
     return binding
 
+def clock(value):
+    if isinstance(value,str):
+        value=datetime.fromisoformat(value)
+    if not isinstance(value,datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("decision_operation_clock_invalid")
+    return value.astimezone(timezone.utc)
+
 def verify(binding,row):
     if tuple(row[:4])!=(binding["action"],binding["scope_sha256"],binding["payload_sha256"],binding["cycle_id"]):
         raise PermissionError("decision_operation_key_conflict")
     if type(row[4]) is not str or len(row[4].encode('utf-8'))>MAX_RECEIPT_BYTES*6:
         raise ValueError("decision_operation_receipt_budget")
     receipt=json.loads(row[4])
-    if (type(receipt) is not dict or any(receipt.get(k)!=v for k,v in binding.items())
+    clock(row[5])
+    if (type(receipt) is not dict or set(receipt)!=set(binding)|{"status","result","native_effect_verified","execution_allowed","grants_authority","operation_sha256"}
+        or any(receipt.get(k)!=v for k,v in binding.items())
         or receipt.get("operation_sha256")!=digest({k:v for k,v in receipt.items() if k!="operation_sha256"})
         or receipt.get("execution_allowed") is not False or receipt.get("native_effect_verified") is not False
         or receipt.get("grants_authority") is not False or receipt.get("status")!="review_recorded"
@@ -61,6 +71,7 @@ def lookup(con,binding):
 def record(con,binding,result,now):
     if not con.in_transaction:
         raise RuntimeError("decision_operation_transaction_required")
+    clock(now)
     if type(result) is not dict:
         raise ValueError("decision_operation_result_invalid")
     if lookup(con,binding) is not None:
@@ -73,9 +84,11 @@ def record(con,binding,result,now):
     con.execute("INSERT INTO cognitive_decision_operations VALUES(?,?,?,?,?,?,?)",
         (binding["key_sha256"],binding["action"],binding["scope_sha256"],binding["payload_sha256"],
          binding["cycle_id"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    if lookup(con,binding)!=receipt:
+        raise ValueError("decision_operation_write_postcondition")
     return receipt
 
-def atomic_local(con,binding,apply,reconcile,now):
+def atomic_local(con,binding,apply,reconcile,now,*,finalize=None):
     """Internal same-database operation. Caller owns BEGIN IMMEDIATE.
 
     Never use for external effects or callbacks that commit/open other stores.
@@ -84,17 +97,26 @@ def atomic_local(con,binding,apply,reconcile,now):
     """
     if not con.in_transaction:
         raise RuntimeError("decision_operation_transaction_required")
-    saved=lookup(con,binding)
-    if saved is not None:
-        reconcile(saved["result"])
-        return saved
+    current=clock(now)
     # Roll back native local writes if receipt creation or reconciliation fails,
     # even when a caller catches the error before the outer transaction exits.
     con.execute("SAVEPOINT decision_local_operation")
     try:
-        result=apply()
-        reconcile(result)
-        receipt=record(con,binding,result,now)
+        saved=lookup(con,binding)
+        if saved is not None:
+            row=con.execute(SELECT,(binding["key_sha256"],)).fetchone()
+            if current<clock(row[5]):
+                raise ValueError("decision_operation_replay_clock_regressed")
+            reconcile(saved["result"])
+            receipt=saved
+        else:
+            result=apply()
+            reconcile(result)
+            receipt=record(con,binding,result,now)
+        # Native postcondition and final grant checks belong to the same
+        # savepoint, including when replay adopts a legacy postcondition.
+        if finalize is not None:
+            finalize(receipt)
         if lookup(con,binding)!=receipt:
             raise ValueError("decision_operation_write_postcondition")
     except BaseException:

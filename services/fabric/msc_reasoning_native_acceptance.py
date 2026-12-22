@@ -201,7 +201,7 @@ def compare(baseline,candidate):
     am,bm=metrics(a),metrics(b)
     failed=[k for k,r in b.items() if not r["stable"] or not all(r["checks"].values())]
     regressions=[k+":"+check for k,r in b.items() for check in CHECKS if a[k]["checks"][check] and not r["checks"][check]]
-    baseline_incomplete=[k for k,r in a.items() if not r["stable"] or not r["checks"]["completed"] or not r["checks"]["lifecycle"]]
+    baseline_incomplete=[k for k,r in a.items() if not r["stable"] or not all(r["checks"].values())]
     latency=(not baseline_incomplete and bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
              and all(r["max_ms"]<=MAX_CASE_MS for r in b.values()))
     return {"schema":SCHEMA,"suite_sha256":identity(),"baseline":am,"candidate":bm,

@@ -106,6 +106,8 @@ def _stable_view(rows):
 
 def recheck_snapshot(receipt,current_world,goal,*,retained_view=None):
     current_view=current_world.get("relevant_entities",[])
+    if type(current_view) is not list or len(current_view)>10 or any(type(r) is not dict or type(r.get("entity_id")) is not str for r in current_view) or len({r["entity_id"] for r in current_view})!=len(current_view):
+        raise ValueError("decision_scope_live_inventory_invalid")
     view_matches=digest(current_view)==receipt["retained_view_sha256"]
     if retained_view is not None:
         view_matches=(digest(retained_view)==receipt["retained_view_sha256"]

@@ -54,3 +54,13 @@ class FeedbackTests(unittest.TestCase):
     def test_missing_backing_observation_denied(self):
         o=self.observation("unknown");self.con.execute("DELETE FROM cognitive_effect_divergences")
         with self.assertRaises(ValueError):observed(self.con,self.c,o,"now")
+
+    def test_inventory_recomputes_observation_and_quarantines_reports(self):
+        from services.fabric.msc_decision_feedback import review_inventory
+        reported(self.con,self.c,"f",-1,"now")
+        o=self.observation("unknown");observed(self.con,self.c,o,"now")
+        r=review_inventory(self.con,self.c)
+        self.assertEqual((r["caller_reports"],r["native_projection_observations"],r["review_adjustment_proposals"]),(1,1,2))
+        self.assertFalse(r["native_outcome_verified"])
+        self.con.execute("DELETE FROM cognitive_effect_divergences")
+        with self.assertRaises(ValueError):review_inventory(self.con,self.c)

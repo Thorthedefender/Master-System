@@ -113,7 +113,21 @@ def require_start_capacity(con,task,lease,now,*,sample=None):
     actual=measure(con) if sample is None else sample
     if evaluate(actual,len(ids)-1):
         raise PermissionError("autonomy_resource_start_capacity_denied")
-    return True
+    material={"schema":SCHEMA,"task_sha256":task["task_sha256"],"lease_sha256":lease["lease_sha256"],
+        "measured_at":scheduler.stamp(current),"sample":dict(actual),"active_reservations":len(ids),
+        "execution_allowed":False,"grants_authority":False}
+    return {**material,"resource_sha256":digest(material)}
+
+def verify_start_capacity(receipt,start):
+    if (type(receipt) is not dict or set(receipt)!={"schema","task_sha256","lease_sha256","measured_at","sample",
+            "active_reservations","execution_allowed","grants_authority","resource_sha256"}
+        or receipt["schema"]!=SCHEMA or receipt["resource_sha256"]!=digest({k:v for k,v in receipt.items() if k!="resource_sha256"})
+        or receipt["task_sha256"]!=start["task_sha256"] or receipt["lease_sha256"]!=start["lease_sha256"]
+        or receipt["measured_at"]!=start["recorded_at"] or receipt["execution_allowed"] is not False
+        or receipt["grants_authority"] is not False or type(receipt["active_reservations"]) is not int
+        or receipt["active_reservations"]<1 or evaluate(receipt["sample"],receipt["active_reservations"]-1)):
+        raise ValueError("autonomy_resource_start_receipt_invalid")
+    return receipt
 
 def require_pinned(lease):
     r=lease.get("resource_admission")

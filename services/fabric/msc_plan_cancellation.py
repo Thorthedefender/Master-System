@@ -109,6 +109,11 @@ def _cancel(con,cycle,review,reason,now):
         created=con.execute("SELECT created_at FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()[0]
         if now<instant(created):
             raise PermissionError("plan_cancellation_clock_regressed")
+        current_state=recovery(con,cycle) if load(con,cycle) is not None else None
+        current_uncertain=set() if current_state is None else {r["step_id"] for r in current_state["uncertainties"]}
+        if (not set(prior["reported_uncertain_steps"])<=current_uncertain
+            or (prior["checkpoint_state_sha256"] is not None and current_state is None)):
+            raise ValueError("plan_cancellation_checkpoint_history_missing")
         # Legacy cancellation receipts predate linked local run closure.
         # Reconcile without changing the immutable historical receipt.
         if "local_review_run_terminal_sha256" not in prior:

@@ -69,3 +69,13 @@ class RecoveryTests(unittest.TestCase):
         claim,pin,env=self.prepared();self.apply(pin,env)
         self.con.execute("DELETE FROM cognitive_autonomy_recovery_receipts")
         with self.assertRaises(ValueError):self.apply(pin,env)
+
+    def test_failed_receipt_insert_rolls_back_hold_and_lock_release(self):
+        claim,pin,env=self.prepared()
+        self.con.execute("CREATE TEMP TRIGGER reject_recovery BEFORE INSERT ON cognitive_autonomy_recovery_receipts BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.apply(pin,env)
+        self.assertEqual(t.load(self.con,pin["task_id"]),claim["task"])
+        self.assertIsNotNone(c.load(self.con,pin["task_id"]))
+        self.assertEqual(r.validate_budget_history(self.con),[])
+        self.con.execute("DROP TRIGGER reject_recovery")
+        self.assertTrue(self.apply(pin,env)["new_recovery"])

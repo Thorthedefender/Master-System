@@ -38,10 +38,11 @@ def _clamp(value: float) -> float:
 
 
 class DecisionEvidenceStore:
-    def __init__(self, db_path: str | Path, fabric: Any | None = None):
+    def __init__(self, db_path: str | Path, fabric: Any | None = None, *, cycle_engine=None):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.fabric = fabric
+        self.cycle_engine = cycle_engine
         self._lock = threading.RLock()
         self._init_db()
 
@@ -402,7 +403,27 @@ class DecisionEvidenceStore:
                         raise ValueError("decision_registry_summary_mismatch")
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
-        queue=fair_queue(matrices[:32],limit=16)
+        # Historical scores/receipts stay immutable. Current core denial state
+        # is an overlay, and denied/unavailable matrices cannot be nominated.
+        checked=self.cycle_engine is not None
+        if checked:
+            try:
+                statuses=self.cycle_engine.decision_rejection_inventory([m["cycle_id"] for m in matrices])
+            except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
+                statuses={}
+            if type(statuses) is not dict:
+                statuses={}
+            for matrix in matrices:
+                state=statuses.get(matrix["cycle_id"],"unavailable")
+                matrix["current_rejection_status"]=state if state in ("denied","not_rejected","not_applicable") else "unavailable"
+            eligible=[m for m in matrices[:32] if m["current_rejection_status"] in ("not_rejected","not_applicable")]
+        else:
+            for matrix in matrices:
+                matrix["current_rejection_status"]="not_checked"
+            eligible=matrices[:32]
+        queue=fair_queue(eligible,limit=16)
+        queue["core_rejection_overlay_checked"]=checked
+        queue["denied_or_unavailable_matrices_excluded"]=len(matrices[:32])-len(eligible)
         return {
             "ok": True,
             "schema": SCHEMA,

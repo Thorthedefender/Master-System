@@ -78,3 +78,13 @@ class UncertaintyTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):self.report(r)
         self.assertEqual(t.load(self.con,r["task"]["task_id"]),r["task"])
         self.assertIsNone(u.load(self.con,r["task"]["task_id"]))
+
+    def test_resealed_historical_hold_hash_denied_after_cancellation(self):
+        claim=self.claim();receipt=self.report(claim)
+        held=t.load(self.con,claim["task"]["task_id"])
+        self.transition("CANCELLED","operator_cancelled",held)
+        self.assertEqual(u.load(self.con,held["task_id"]),receipt)
+        receipt["observed_task_sha256"]="0"*64
+        receipt["receipt_sha256"]=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_dispatch_holds SET receipt_json=?",(json.dumps(receipt),))
+        with self.assertRaisesRegex(ValueError,"historical_binding_invalid"):u.load(self.con,held["task_id"])

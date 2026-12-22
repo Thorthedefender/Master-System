@@ -165,4 +165,53 @@ def attest(con,cycle,grant,now):
     con.execute("INSERT INTO cognitive_owner_preference_attestations VALUES(?,?,?,?,?)",
         (cycle["cycle_id"],rev["revision_sha256"],preference["preference_sha256"],
             json.dumps(receipt,sort_keys=True),now.astimezone(timezone.utc).isoformat()))
+    saved=con.execute("SELECT revision_sha256,pref_sha256,receipt_json FROM cognitive_owner_preference_attestations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if saved is None or saved[0]!=rev["revision_sha256"] or saved[1]!=preference["preference_sha256"] or json.loads(saved[2])!=receipt:
+        raise ValueError("owner_preference_attestation_postcondition")
     return receipt
+
+def history(con,cycle,grant,now):
+    """Retrieve durable prior owner-attested preferences for the exact same
+    scope, objective and graph. Current explicit rows always take precedence.
+    Historical records remain advisory and never enter the optimizer.
+    """
+    from services.fabric.msc_plan_revision import verify_registered
+    rev=verify_registered(con,cycle)
+    if grant["cycle_id"]!=cycle["cycle_id"] or grant["revision_sha256"]!=rev["revision_sha256"] or expiry(grant["expires_at"])<=now:
+        raise PermissionError("owner_preference_history_binding_denied")
+    current=verify_cycle_preferences(cycle)
+    if grant["pref_sha256"]!=current["preference_sha256"]:
+        raise PermissionError("owner_preference_history_binding_denied")
+    rows=con.execute("""SELECT a.cycle_id,a.revision_sha256,a.pref_sha256,a.receipt_json,c.result_json,a.created_at
+        FROM cognitive_owner_preference_attestations a JOIN cognitive_cycles c ON c.cycle_id=a.cycle_id
+        WHERE a.cycle_id<>? AND json_valid(a.receipt_json) AND json_extract(a.receipt_json,'$.owner')=?
+        ORDER BY a.created_at DESC,a.cycle_id LIMIT 65""",(cycle["cycle_id"],grant["owner"])).fetchall()
+    explicit={r["step_id"] for r in cycle["observations"][FIELD]["current"]}
+    selected={};overrides=set()
+    for cid,revision,pref,raw,core,created in rows[:64]:
+        r=json.loads(raw);old=json.loads(core)
+        if (r.get("schema")!=OWNER_SCHEMA or r.get("cycle_id")!=cid or r.get("owner")!=grant["owner"]
+            or r.get("revision_sha256")!=revision or r.get("preference_sha256")!=pref
+            or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
+            or r.get("attestation_sha256")!=digest({k:v for k,v in r.items() if k!="attestation_sha256"})):
+            raise ValueError("owner_preference_history_receipt_changed")
+        old_rev=verify_registered(con,old)
+        old_pref=verify_cycle_preferences(old)
+        if old_rev["revision_sha256"]!=revision or old_pref["preference_sha256"]!=pref or r["current_rows_sha256"]!=digest(old["observations"][FIELD]["current"]):
+            raise ValueError("owner_preference_history_origin_changed")
+        if expiry(created)>now:
+            raise ValueError("owner_preference_history_clock_regressed")
+        if any(old_rev[k]!=rev[k] for k in ("scope_sha256","objective_sha256","graph_sha256")) or old_pref["constraints_sha256"]!=current["constraints_sha256"]:
+            continue
+        for item in old_pref["effective"]:
+            key=item["step_id"]
+            if key in explicit:
+                overrides.add(key)
+            elif key not in selected:
+                selected[key]={"step_id":key,"prior_prefer":item["prefer"],"prior_weight":item["weight"],
+                    "origin_attestation_sha256":r["attestation_sha256"],"historical_only":True}
+    material={"schema":"MSC-OWNER-PREFERENCE-HISTORY-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "historical_suggestions":[selected[k] for k in sorted(selected)],"current_override_step_ids":sorted(overrides),
+        "history_window_truncated":len(rows)>64,"historical_grants_reauthenticated":False,
+        "historical_automatically_applied":False,"hard_constraints_changed":False,"execution_allowed":False,"grants_authority":False}
+    return {**material,"history_sha256":digest(material)}

@@ -50,7 +50,11 @@ def unresolved_schedule_attempt(con,sid,current):
         if (task["state"]!="RESERVED" or lease is None or lease["generation"]!=start["generation"]
             or current>=expiry(lease["expires_at"])):
             return True
-    return False
+    from services.fabric import msc_autonomy_cancellation as cancellation
+    cancelled=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE schedule_id=? AND state='CANCELLED' LIMIT ?",(sid,tasks.MAX_TASKS+1)).fetchall()
+    if len(cancelled)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_dead_letter_attempt_limit")
+    return any(cancellation.status(con,tid)["reconciliation_required"] for (tid,) in cancelled)
 
 def inspect_task(con,tid,now,*,schedule_cache=None):
     scheduler.tx(con);current=clock(now);task=tasks.load(con,tid);sid=task["schedule_id"]

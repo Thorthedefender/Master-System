@@ -498,6 +498,35 @@ class WorldModelStore:
                 raise temporal_context.TemporalHold("invalid_known_revision")
             return temporal_context.resolve_as_of(con,entity_id,effective_as_of,known_revision)
 
+    def targeted_entities(self, entity_ids):
+        """Bounded exact-ID read snapshot for an already authorized caller.
+        No global salience selection, writes, or freshness promotion.
+        """
+        if (type(entity_ids) is not list or not 1<=len(entity_ids)<=10
+            or any(type(k) is not str or not k or len(k)>256 for k in entity_ids)
+            or len(set(entity_ids))!=len(entity_ids)):
+            raise ValueError("world_target_inventory_invalid")
+        with self._lock, closing(sqlite3.connect(self.db_path.resolve().as_uri()+'?mode=ro',uri=True,timeout=1.0)) as con, con:
+            con.row_factory=sqlite3.Row
+            con.execute("BEGIN")
+            revision=self._snapshot_revision(con)
+            entities=[]
+            for key in sorted(entity_ids):
+                size=con.execute("SELECT length(CAST(state_json AS BLOB)) FROM world_entities WHERE entity_id=?",(key,)).fetchone()
+                if size is None:
+                    continue
+                if size[0] is None or size[0]>262144:
+                    raise ValueError("world_target_state_budget")
+                row=con.execute("SELECT * FROM world_entities WHERE entity_id=?",(key,)).fetchone()
+                entity=self._entity(row)
+                entity["temporal"]=temporal_context.current_receipt(con,entity,_now())
+                entity["freshness"]=self._freshness.classify(("entity",key),entity,entity["kind"])
+                if not entity["temporal"]["current_context_eligible"]:
+                    entity["freshness"]["current_evidence_eligible"]=False
+                    entity["freshness"]["refresh_required"]=True
+                entities.append(entity)
+        return {"snapshot":{"revision":revision,"atomic_within_world_store":True,"cross_store_atomic":False},"entities":entities}
+
     def state(self, *, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))
         # No journal-mode change, database creation or schema initialization on reads.

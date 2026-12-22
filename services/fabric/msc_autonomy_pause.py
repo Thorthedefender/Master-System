@@ -84,6 +84,24 @@ def pause(con,expected_revision,seconds,now):
         raise ValueError("autonomy_pause_persistence_invalid")
     return r
 
+def orphan_evidence(con):
+    """Check local evidence independently of the task scan."""
+    pairs=(("cognitive_autonomy_task_events","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_retry_debits","attempt_id","cognitive_autonomy_attempts","attempt_id"),
+        ("cognitive_autonomy_dispatch_holds","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id"))
+    return [table for table,key,parent,parent_key in pairs if con.execute(
+        f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone()]
+
+def review_runs_present(con):
+    return con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('cognitive_autonomy_runs','cognitive_autonomy_budgets') LIMIT 1").fetchone() is not None
+
 def drain(con,now,*,after="",limit=8,include_review_runs=False):
     """Report unresolved local reservations, attempts and effect holds; never wait."""
     from services.fabric import msc_autonomy_scheduler as scheduler
@@ -100,6 +118,7 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
     if len(ids)>tasks.MAX_TASKS:
         raise ValueError("autonomy_drain_registry_limit")
+    orphaned=orphan_evidence(con)
     unresolved=[]
     for (tid,) in ids:
         task=tasks.load(con,tid)
@@ -130,15 +149,15 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
                 "uncertainty_event_sha256":retained_uncertainty,
                 "conflict_lock_sha256":lock["lock_sha256"] if lock else None})
     run_inventory=None
-    if include_review_runs:
+    if include_review_runs or review_runs_present(con):
         from services.fabric import msc_autonomy_runs as runs
         run_inventory=runs.stop_inventory(con,current)
     run_count=run_inventory["active_count"] if run_inventory is not None else 0
-    total_unresolved=len(unresolved)+run_count
+    total_unresolved=len(unresolved)+run_count+len(orphaned)
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
     state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not total_unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
     page=[r for r in unresolved if r["task_id"]>after][:limit+1]
     return {"control":control,"drain_state":state,"unresolved_count":total_unresolved,"entries":page[:limit],
-        "review_run_inventory":run_inventory,
+        "review_run_inventory":run_inventory,"orphan_evidence_tables":orphaned,
         "next_after":page[limit-1]["task_id"] if len(page)>limit else None,"deadline_elapsed":timed_out,
         "native_worker_quiescence_verified":False,"automatic_resume":False,"execution_allowed":False,"grants_authority":False}

@@ -78,7 +78,7 @@ class ParallelTests(unittest.TestCase):
         impact={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
             "steps":[{"step_id":k,"native_footprint_available":True,"blockers":[],"native_footprint":read} for k in g["order"]]}
         impact["live_impact_sha256"]=digest(impact)
-        isolation={"cycle_id":"c","revision_sha256":"r","impact_sha256":impact["live_impact_sha256"],
+        isolation={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","impact_sha256":impact["live_impact_sha256"],
             "execution_allowed":False,"grants_authority":False,"isolation":classify(g,{"a":"uncertain"})}
         isolation["native_isolation_sha256"]=digest(isolation)
         with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r","scope_admitted":True}),patch("services.fabric.msc_parallel_plan.parse",return_value=a),patch("services.fabric.msc_parallel_plan.resource_contract",return_value=r):

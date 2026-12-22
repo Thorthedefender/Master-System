@@ -1201,6 +1201,8 @@ class CognitiveCycleEngine:
             result=exec_preconditions.check_same_store_fence(con,self,stored,review,now)
             from services.fabric import msc_live_plan_feasibility as live_feasibility
             live=live_feasibility.inspect(con,self,stored,review,now)
+            from services.fabric import msc_live_plan_impact as live_impact
+            impact=live_impact.inspect(con,self,stored,review,datetime.now(timezone.utc))
             # A probe is a transient observation; never cache or modify the
             # immutable plan revision. Recheck the existing grant and source
             # fences after potentially slow native resource/store reads.
@@ -1210,7 +1212,9 @@ class CognitiveCycleEngine:
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
-            return {**result,"live_step_feasibility":live}
+            if live_impact.digest(live_impact.policy())!=impact["impact_policy_sha256"]:
+                raise PermissionError("impact_preview_policy_changed")
+            return {**result,"live_step_feasibility":live,"live_plan_impact":impact}
 
 
     @contextual("cycle")

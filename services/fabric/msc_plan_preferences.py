@@ -180,7 +180,7 @@ def history(con,cycle,grant,now):
     if grant["cycle_id"]!=cycle["cycle_id"] or grant["revision_sha256"]!=rev["revision_sha256"] or expiry(grant["expires_at"])<=now:
         raise PermissionError("owner_preference_history_binding_denied")
     current=verify_cycle_preferences(cycle)
-    if grant["pref_sha256"]!=current["preference_sha256"]:
+    if not current["declared"] or current["scope_admitted"] is not True or grant["pref_sha256"]!=current["preference_sha256"]:
         raise PermissionError("owner_preference_history_binding_denied")
     rows=con.execute("""SELECT a.cycle_id,a.revision_sha256,a.pref_sha256,a.receipt_json,c.result_json,a.created_at
         FROM cognitive_owner_preference_attestations a JOIN cognitive_cycles c ON c.cycle_id=a.cycle_id

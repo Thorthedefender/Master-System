@@ -72,6 +72,16 @@ def load(con,start,ack):
             raise ValueError("autonomy_retry_hold_missing")
     elif r["hold_sha256"] is not None or ack["hold_sha256"] is not None:
         raise ValueError("autonomy_retry_unexpected_hold")
+    if r["disposition"]=="PERMANENT_HOLD":
+        task=tasks.load(con,start["task_id"])
+        if task["state"] not in tasks.TERMINAL:
+            events=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision>? ORDER BY revision LIMIT ?",(start["task_id"],start["task_revision"],tasks.MAX_EVENTS+1)).fetchall()
+            # The event budget may already prohibit further transitions; such
+            # a task cannot start more work even without a new hold event.
+            if task["revision"]<tasks.MAX_EVENTS-1 and not any(
+                (ev:=tasks.verify(raw,"event_sha256"))["reason"]=="retry_classification_hold"
+                and expiry(ev["changed_at"])==expiry(r["recorded_at"]) for (raw,) in events):
+                raise ValueError("autonomy_retry_permanent_hold_missing")
     return r
 
 def record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,environ=None):

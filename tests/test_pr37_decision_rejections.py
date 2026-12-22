@@ -10,7 +10,7 @@ from services.fabric.msc_decision_outcome_journal import DDL as JOURNAL_DDL,read
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 def fixture(key,projection="old",graph="graph"):
     r={"declared":True,"scope_admitted":True,"scope_sha256":"scope","objective_sha256":"goal","graph_sha256":graph,"revision_sha256":key}
-    c={"cycle_id":key,"evidence":{"plan_revision":r,"decision_outcome":{"receipt_sha256":"outcome"},"source_dependencies":{"dependencies":[{"lane":"world","reference":"id","projection_sha256":projection}],"rule_revision":"rule","world_revision":1}}}
+    c={"cycle_id":key,"evidence":{"plan_revision":r,"decision_outcome":{"receipt_sha256":digest("outcome")},"source_dependencies":{"dependencies":[{"lane":"world","reference":"id","projection_sha256":projection}],"rule_revision":"rule","world_revision":1}}}
     review={"cycle_id":key,"revision_sha256":key,"operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
     return c,review
 
@@ -78,3 +78,32 @@ class RejectionTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_decision_outcome_journal WHERE event_no=0")
         with self.assertRaises(ValueError):
             outcome_history(self.con,"a",self.c)
+
+    def test_deleted_denial_event_cannot_restore_proposed_state(self):
+        self.reject()
+        self.con.execute("DELETE FROM cognitive_decision_outcome_journal WHERE event_no=1")
+        with self.assertRaises(ValueError):
+            outcome_history(self.con,"a",self.c)
+
+    def test_rejection_and_outcome_rollback_together_on_journal_failure(self):
+        self.con.execute("CREATE TRIGGER fail_denial BEFORE INSERT ON cognitive_decision_outcome_journal WHEN NEW.event_no=1 BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.reject()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_rejections").fetchone()[0],0)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_outcome_journal").fetchone()[0],0)
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='a'").fetchone()[0],"waiting")
+
+    def test_renamed_unique_graph_steps_do_not_bypass_rejection(self):
+        self.con.execute("ALTER TABLE cognitive_cycles ADD COLUMN result_json TEXT")
+        def graph(a,b):
+            return {"declared":True,"entry_steps":[a],"steps":[
+                {"id":a,"capability_id":"world.state","depends_on":[]},
+                {"id":b,"capability_id":"world.observe","depends_on":[a]}]}
+        self.c["evidence"]["plan_graph"]=graph("a","b")
+        self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("a",json.dumps(self.c)))
+        self.reject()
+        new,_=fixture("b",graph="renamed")
+        new["evidence"]["plan_graph"]=graph("x","y")
+        with patch("services.fabric.msc_plan_revision.verify_registered",side_effect=lambda con,c:c["evidence"]["plan_revision"]):
+            with self.assertRaises(PermissionError):require_not_rejected(self.con,new)
+            new["evidence"]["plan_graph"]["steps"][1]["depends_on"]=[]
+            require_not_rejected(self.con,new)

@@ -92,3 +92,16 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result["local_review_runs_held"],1)
         self.assertEqual(result["local_review_runs_closed"],0)
         self.assertIsNone(self.con.execute("SELECT terminal_json FROM cognitive_autonomy_runs").fetchone()[0])
+
+    def test_failed_run_insert_leaves_no_orphan_budget(self):
+        self.con.execute("CREATE TRIGGER reject_run BEFORE INSERT ON cognitive_autonomy_runs BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.open()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_budgets").fetchone()[0],0)
+        self.assertTrue(self.con.in_transaction)
+
+    def test_failed_checkpoint_write_leaves_no_debit(self):
+        opened=self.open()
+        self.con.execute("CREATE TRIGGER corrupt_checkpoint AFTER UPDATE OF checkpoint_json ON cognitive_autonomy_runs BEGIN UPDATE cognitive_autonomy_runs SET checkpoint_json='{}'; END")
+        with self.assertRaises(ValueError):self.charge("a")
+        self.assertEqual(r.load(self.con,"run")[1],opened["checkpoint"])
+        self.assertEqual(b.load(self.con,"run")[2],{})

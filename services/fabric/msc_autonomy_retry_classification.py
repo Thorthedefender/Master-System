@@ -121,10 +121,12 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
         "execution_allowed":False,"grants_authority":False,"external_retry_allowed":False,"external_effect_verified":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_retry_classifications VALUES(?,?)",(start["attempt_id"],json.dumps(r,sort_keys=True)))
-    attempts.append_ack(con,start,"local_failure_classified",current,hold,classification_sha256=r["receipt_sha256"])
+    ack=attempts.append_ack(con,start,"local_failure_classified",current,hold,classification_sha256=r["receipt_sha256"])
     if disposition=="LOCAL_TRANSIENT":
         from services.fabric import msc_autonomy_retry_budget as budget
         budget.debit(con,r,current)
+    if load(con,start,ack)!=r:
+        raise ValueError("autonomy_retry_classification_readback")
     return r
 
 def require_retry_admission(con,sid,now):

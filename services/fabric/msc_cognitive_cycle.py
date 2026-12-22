@@ -1413,6 +1413,32 @@ class CognitiveCycleEngine:
             revision_ledger.verify_registered(con,stored)
             return cancellation.cancel(con,stored,review,reason,now)
 
+    def decision_rejection_inventory(self,cycle_ids):
+        """Current local denial overlay for the bounded executive matrix view."""
+        if (type(cycle_ids) is not list or len(cycle_ids)>100
+            or any(type(cid) is not str or not 1<=len(cid)<=160 for cid in cycle_ids)):
+            raise ValueError("decision_rejection_inventory_budget")
+        result={}
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN")
+            for cid in dict.fromkeys(cycle_ids):
+                try:
+                    row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cid,)).fetchone()
+                    if row is None:
+                        result[cid]="unavailable"
+                        continue
+                    cycle=json.loads(row[0])
+                    if cycle["cycle_id"]!=cid:
+                        raise ValueError("decision_rejection_inventory_cycle_changed")
+                    pin=revision_ledger.verify_registered(con,cycle)
+                    if not pin["declared"] or pin["scope_admitted"] is not True:
+                        result[cid]="not_applicable"
+                    else:
+                        result[cid]="denied" if rejections.matching(con,cycle) else "not_rejected"
+                except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
+                    result[cid]="unavailable"
+        return result
+
     @contextual("cycle")
     @arbitrate_cognitive_write
     def reject_decision(self, headers, body, reason):

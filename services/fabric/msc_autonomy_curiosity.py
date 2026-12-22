@@ -108,6 +108,9 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None,review_attempt_
     con.execute("INSERT INTO cognitive_autonomy_curiosity VALUES(?,?,?,?)",(pid,tid,r["created_at"],json.dumps(r,sort_keys=True)))
     if load(con,pid)!=r:
         raise ValueError("autonomy_curiosity_persistence_invalid")
+    pause.require_open(con)
+    if status(con,environ=environ,now=current)!=mode or tasks.load(con,tid)!=task:
+        raise PermissionError("autonomy_curiosity_admission_changed")
     return r
 
 @atomic

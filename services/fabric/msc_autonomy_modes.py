@@ -58,7 +58,7 @@ def stored(con):
     used=set()
     for seq,prior,raw in rows:
         r=json.loads(raw)
-        if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
+        if (type(r) is not dict or set(r)!={"schema","revision","previous_mode","previous_sha256","mode","grant_fingerprint","expires_at","changed_at","execution_allowed","grants_authority","mode_sha256"} or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
             or type(r.get("revision")) is not int or r.get("revision")!=seq or prior!=previous["mode_sha256"] or r.get("previous_sha256")!=prior
             or r.get("previous_mode")!=previous["mode"] or r.get("mode") not in MODES
             or r.get("mode_sha256")!=digest({k:v for k,v in r.items() if k!="mode_sha256"})

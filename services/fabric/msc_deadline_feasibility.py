@@ -97,7 +97,21 @@ def assess(goal,observations,constraints,scoped,facts,as_of):
         "completion_guaranteed":False,"execution_allowed":False,"grants_authority":False}
     return {**receipt,"deadline_sha256":digest(receipt)}
 
-def live_review(cycle,review,parallel,now):
+def known_duration_bounds(graph,resources):
+    """Lower bound from known positive reported durations even when a
+    prerequisite duration is missing. Unknown duration is not zero runtime."""
+    steps={r["id"]:r for r in graph["steps"]}
+    demands=resources[1] if resources else {}
+    lower={}
+    for key in graph["order"]:
+        deps=steps[key]["depends_on"]
+        value=demands.get(key,{}).get("elapsed_ms")
+        if value is not None and (type(value) is not int or value<0):
+            raise ValueError("live_deadline_duration_invalid")
+        lower[key]=(value or 0)+max((lower[d] for d in deps),default=0)
+    return lower
+
+def live_review(cycle,review,parallel,now,*,feasibility=None):
     """Recompute the remaining deadline window using current server time
     and authorized native footprint review waves. Durations remain estimates.
     """
@@ -108,14 +122,38 @@ def live_review(cycle,review,parallel,now):
         return None
     if (parallel is None or parallel.get("native_parallel_sha256")!=digest({k:v for k,v in parallel.items() if k!="native_parallel_sha256"})
         or parallel.get("cycle_id")!=cycle["cycle_id"] or parallel.get("revision_sha256")!=rev["revision_sha256"]
-        or review["revision_sha256"]!=rev["revision_sha256"] or parallel.get("execution_allowed") is not False
+        or review["revision_sha256"]!=rev["revision_sha256"] or parallel.get("review_receipt_sha256")!=review["receipt_sha256"]
+        or parallel.get("execution_allowed") is not False or parallel.get("grants_authority") is not False
         or now.tzinfo is None or now.utcoffset() is None or now<instant(original["as_of"])):
         raise ValueError("live_deadline_binding_or_clock")
     graph=cycle["evidence"]["plan_graph"]
-    material=estimate(graph,deadlines(cycle["observations"],graph),now,resource_contract(cycle["observations"],graph),parallel)
+    resources=resource_contract(cycle["observations"],graph)
+    material=estimate(graph,deadlines(cycle["observations"],graph),now,resources,parallel)
+    lower=known_duration_bounds(graph,resources)
+    capacity_blockers=[]
+    if feasibility is None:
+        capacity_blockers=["live_capacity_evidence_missing"]
+    else:
+        if (feasibility.get("live_feasibility_sha256")!=digest({k:v for k,v in feasibility.items() if k!="live_feasibility_sha256"})
+            or feasibility.get("cycle_id")!=cycle["cycle_id"] or feasibility.get("revision_sha256")!=rev["revision_sha256"]
+            or feasibility.get("review_receipt_sha256")!=review["receipt_sha256"] or feasibility.get("execution_allowed") is not False
+            or feasibility.get("grants_authority") is not False):
+            raise ValueError("live_deadline_feasibility_binding")
+        resource_check=feasibility.get("resource_check")
+        capacity_blockers=list(resource_check["blockers"]) if resource_check else ["live_capacity_evidence_missing"]
+    for row in material["rows"]:
+        key=row["step_id"]
+        row["known_reported_duration_lower_bound_ms"]=lower[key]
+        if row["remaining_ms"]>0 and lower[key]>row["remaining_ms"] and row["status"]!="critical_path_exceeds_reported_window":
+            row["status"]="known_duration_lower_bound_exceeds_window"
+        elif capacity_blockers and row["status"]=="fits_reported_projection_only":
+            row["status"]="current_capacity_held"
+    material["miss_risk_steps"]=[r["step_id"] for r in material["rows"] if r["status"]!="fits_reported_projection_only"]
     result={"schema":"MSC-LIVE-DEADLINE-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "candidate_deadline_sha256":original["deadline_sha256"],"native_parallel_sha256":parallel["native_parallel_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),**material,
+        "live_feasibility_sha256":feasibility["live_feasibility_sha256"] if feasibility else None,
+        "current_capacity_blockers":capacity_blockers,"physical_capacity_reserved":False,
         "duration_source":"caller_reported_elapsed_ms","historical_metrics_verified":False,"completion_guaranteed":False,
         "execution_allowed":False,"grants_authority":False}
     return {**result,"live_deadline_sha256":digest(result)}

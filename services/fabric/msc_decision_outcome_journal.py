@@ -4,7 +4,7 @@ Cannot attest execution or verification, and never treats HTTP status as success
 """
 import json
 from services.fabric.msc_context_budget import canonical
-from services.fabric.msc_plan_approval import HEX
+from services.fabric.msc_plan_approval import HEX,unique
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_decision_outcomes import verify_cycle_outcome,transition_requirement
 
@@ -34,7 +34,9 @@ def read(con,cycle_id,cycle=None,*,_pending_denial=False):
         raise ValueError("decision_outcome_journal_budget")
     previous=None;events=[]
     for i,(seq,status,pin,raw) in enumerate(rows):
-        value=json.loads(raw)
+        if type(raw) is not str or len(raw)>16384:
+            raise ValueError("decision_outcome_journal_receipt_budget")
+        value=json.loads(raw,object_pairs_hook=unique)
         if (seq!=i or status not in ("proposed","deferred","denied")
             or type(value) is not dict or set(value)!=FIELDS or value.get("schema")!=SCHEMA
             or type(value["event_no"]) is not int or type(value["source_sha256"]) is not str or not HEX.fullmatch(value["source_sha256"])
@@ -53,9 +55,9 @@ def read(con,cycle_id,cycle=None,*,_pending_denial=False):
             if transition_requirement(events[-1]["outcome"],status)["required_evidence_kind"]!="policy_denial":
                 raise ValueError("decision_outcome_journal_transition_invalid")
             native=con.execute("SELECT receipt_json FROM cognitive_decision_rejections WHERE cycle_id=?",(cycle_id,)).fetchone()
-            rejection=json.loads(native[0]) if native is not None else {}
+            rejection=json.loads(native[0],object_pairs_hook=unique) if native is not None else {}
             if (type(rejection) is not dict or rejection.get("cycle_id")!=cycle_id
-                or rejection.get("review_disposition")!="denied" or rejection.get("execution_allowed") is not False
+                or rejection.get("review_disposition")!="denied" or rejection.get("original_outcome_sha256")!=events[0]["source_sha256"] or rejection.get("execution_allowed") is not False
                 or rejection.get("grants_authority") is not False
                 or rejection.get("rejection_sha256")!=digest({k:v for k,v in rejection.items() if k!="rejection_sha256"})
                 or digest(rejection)!=value["source_sha256"]):
@@ -76,8 +78,23 @@ def append_original(con,cycle,*,_pending_denial=False):
         return old["events"][0]
     con.execute("INSERT INTO cognitive_decision_outcome_journal VALUES(?,?,?,?,?)",
         (cycle["cycle_id"],0,expected["outcome"],None,json.dumps(expected,sort_keys=True)))
+    if read(con,cycle["cycle_id"],cycle,_pending_denial=_pending_denial)["events"]!=[expected]:
+        raise ValueError("decision_outcome_journal_original_postcondition")
     return expected
 def append_review_denial(con,cycle,rejection):
+    if not con.in_transaction:
+        raise ValueError("decision_outcome_journal_transaction_required")
+    con.execute("SAVEPOINT decision_outcome_denial")
+    try:
+        result=_append_review_denial(con,cycle,rejection)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_outcome_denial")
+        con.execute("RELEASE decision_outcome_denial")
+        raise
+    con.execute("RELEASE decision_outcome_denial")
+    return result
+
+def _append_review_denial(con,cycle,rejection):
     if not con.in_transaction:
         raise ValueError("decision_outcome_journal_transaction_required")
     original=append_original(con,cycle,_pending_denial=True)

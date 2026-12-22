@@ -66,6 +66,28 @@ def assess(definition,now):
     return {"allowed":allowed,"reason":reason,"policy_sha256":digest(policy),"exception_id":eid,
         "local_time":local.isoformat(),"fold":local.fold,"timezone":policy["timezone"]}
 
+def cap_lease(definition,now,until):
+    """Short local review lease cannot cross a known closed window boundary."""
+    current=clock(now);end=clock(until)
+    if not current<end<=current+timedelta(seconds=30):
+        raise ValueError("maintenance_lease_window_invalid")
+    require_allowed(definition,current)
+    if "maintenance_windows" not in definition:
+        return end
+    boundaries={end}
+    minute_boundary=current.replace(second=0,microsecond=0)+timedelta(minutes=1)
+    if minute_boundary<end:
+        boundaries.add(minute_boundary)
+    for row in definition["maintenance_windows"]["exceptions"]:
+        for key in ("start_at","end_at"):
+            at=expiry(row[key])
+            if current<at<end:
+                boundaries.add(at)
+    for at in sorted(boundaries):
+        if not assess(definition,at)["allowed"]:
+            return at
+    return end
+
 def require_allowed(definition,now):
     r=assess(definition,now)
     if not r["allowed"]:

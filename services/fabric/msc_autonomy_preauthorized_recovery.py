@@ -77,8 +77,13 @@ def load(con,grant_id):
     row=con.execute("SELECT task_id,generation,receipt_json FROM cognitive_autonomy_recovery_receipts WHERE grant_id=?",(grant_id,)).fetchone()
     if row is None:
         return None
-    tid,generation,raw=row;r=json.loads(raw);task=tasks.load(con,tid)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("grant_id")!=grant_id
+    tid,generation,raw=row
+    if len(raw)>65536:
+        raise ValueError("autonomy_recovery_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique);task=tasks.load(con,tid)
+    if (type(r) is not dict or set(r)!={"schema","grant_id","grant_sha256","operator","task_id","generation","action","preview_sha256","project","owner","prior_revision","prior_task_sha256","prior_event_sha256","lease_sha256","lock_sha256","result_revision","result_task_sha256","result_event_sha256","recorded_at","local_hold_verified","execution_allowed","grants_authority","external_effect_verified","automatic_requeue","receipt_sha256"} or r.get("schema")!=SCHEMA or r.get("grant_id")!=grant_id
+        or type(r.get("operator")) is not str or not ID.fullmatch(r["operator"])
+        or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("grant_sha256","preview_sha256","lease_sha256","lock_sha256"))
         or (r.get("task_id"),r.get("generation"))!=(tid,generation) or r.get("action")!=ACTION
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","external_effect_verified","automatic_requeue"))
@@ -101,6 +106,15 @@ def load(con,grant_id):
         raise ValueError("autonomy_recovery_historical_task_pin_changed")
     if (task["project"],task["owner"])!=(r["project"],r["owner"]):
         raise ValueError("autonomy_recovery_scope_changed")
+    lease=leases.load(con,tid)
+    at=expiry(r["recorded_at"])
+    count=con.execute("""SELECT COUNT(*) FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=?
+        AND json_extract(receipt_json,'$.to_state')='RESERVED'""",(tid,r["prior_revision"])).fetchone()[0]
+    if (count!=generation or lease is None or lease["generation"]<generation or at>=expiry(task["expires_at"])
+        or (lease["generation"]==generation and ((lease["lease_sha256"],lease["task_revision"],lease["task_sha256"])!=
+            (r["lease_sha256"],r["prior_revision"],r["prior_task_sha256"]) or expiry(lease["expires_at"])>at))
+        or (lease["generation"]>generation and lease["task_revision"]<=r["result_revision"])):
+        raise ValueError("autonomy_recovery_lease_binding_invalid")
     if attempts.load(con,attempts.identity(tid,generation)) is not None:
         raise ValueError("autonomy_recovery_unstarted_proof_changed")
     if task["revision"]==r["result_revision"] and (task["task_sha256"]!=r["result_task_sha256"] or conflicts.load(con,tid) is not None):
@@ -140,6 +154,8 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
     if len(matches)!=1:
         raise PermissionError("autonomy_recovery_grant_denied")
     g=matches[0];history=validate_budget_history(con);prior=load(con,g["grant_id"])
+    if any(current<expiry(old["recorded_at"]) for old in history):
+        raise PermissionError("autonomy_recovery_clock_regressed")
     if prior:
         if prior["grant_sha256"]!=digest(g) or current<expiry(prior["recorded_at"]):
             raise PermissionError("autonomy_recovery_grant_changed")

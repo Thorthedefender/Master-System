@@ -72,14 +72,25 @@ def evaluate(sample,active):
         blockers.append("disk_reserve")
     return blockers
 
+def occupied(con):
+    rows=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks WHERE state='RESERVED'
+        UNION SELECT task_id FROM cognitive_autonomy_conflict_locks
+        UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
+        UNION SELECT task_id FROM cognitive_autonomy_task_events WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain'
+        UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
+            ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL""").fetchall()
+    from services.fabric import msc_autonomy_tasks as tasks
+    if len(rows)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_resource_registry_limit")
+    ids={tid for (tid,) in rows}
+    for tid in ids:
+        tasks.load(con,tid)
+    return ids
+
 def inspect(con,now,*,sample=None):
     scheduler.tx(con);current=clock(now)
     actual=measure(con) if sample is None else sample
-    active=con.execute("""SELECT COUNT(*) FROM cognitive_autonomy_tasks t
-        WHERE t.state='RESERVED' OR EXISTS(SELECT 1 FROM cognitive_autonomy_conflict_locks l WHERE l.task_id=t.task_id)
-        OR EXISTS(SELECT 1 FROM cognitive_autonomy_dispatch_holds h WHERE h.task_id=t.task_id)
-        OR EXISTS(SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
-                  ON a.attempt_id=k.attempt_id WHERE a.task_id=t.task_id AND k.attempt_id IS NULL)""").fetchone()[0]
+    active=len(occupied(con))
     blockers=evaluate(actual,active)
     material={"schema":SCHEMA,"measured_at":scheduler.stamp(current),"sample":dict(actual),
         "active_reservations":active,"blockers":blockers,"admitted":not blockers,
@@ -91,6 +102,18 @@ def require_capacity(con,now,*,sample=None):
     if not r["admitted"]:
         raise PermissionError("autonomy_resource_capacity_denied")
     return r
+
+def require_start_capacity(con,task,lease,now,*,sample=None):
+    """Measure again before a new attempt; count its own reservation only once."""
+    scheduler.tx(con);current=clock(now)
+    require_pinned(lease)
+    ids=occupied(con)
+    if task["task_id"] not in ids or task["state"]!="RESERVED":
+        raise PermissionError("autonomy_resource_reservation_missing")
+    actual=measure(con) if sample is None else sample
+    if evaluate(actual,len(ids)-1):
+        raise PermissionError("autonomy_resource_start_capacity_denied")
+    return True
 
 def require_pinned(lease):
     r=lease.get("resource_admission")

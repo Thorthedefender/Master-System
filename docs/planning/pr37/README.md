@@ -1355,3 +1355,23 @@ Additional defect correction PR37-136 `79dfb7e`: previous readback referenced ou
 13 new regression methods in `648528a`, `11a2bd8`, `01b1d30`, `84ae943`, `f311142`, `47b6839`, `a17fb1f`, `7428bcf`, `14b6ebb`, `5eac219`, `76cb51f`; four additional acceptance cases. NOT executed: local git ls-remote failed DNS (exit 128); no full runtime validation. No manual GitHub Actions, merge or deployment. All ten remain PARTIAL_VALIDATION_PENDING; no status promotions. Forward implementation remains paused after 184. Next scoped repair PR37-152 (Autonomy action allowlist).
 
 Counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}.
+
+
+## Continued repair batch — PR37-152–155, 158–163
+
+Shared mutation unit `b7ef26b`: caller-owned SQLite transaction required; nested savepoints roll back failed local writes without committing or discarding unrelated caller work.
+
+- **152** `d185651`, `544b081`, `3ea6661`: exact native capability permission and metadata prerequisites; admission-control pause/emergency fence mandatory, registered revision checked in native engine. PARTIAL: classification only, no authenticated autonomous dispatch adapter.
+- **153** `d1fd566`: atomic budget open and debit, verified persisted totals and debit head before release. PARTIAL: logical precharge, no physical CPU/disk/worker quota enforcement.
+- **154** `25b6715`, `3ea6661`: atomic run/budget creation, debit/checkpoint and terminal updates with readback; native recovery checks durable review receipt/revocation, not merely environment grant. PARTIAL: no execution lease or automatic worker recovery.
+- **155** `32e5b26`: atomic registry configuration and due-slot nomination/archive, readback of current config and historical nomination. PARTIAL: no live scheduler worker, bounded retained history.
+- **158** `fc0de33`: atomic task materialization and transition with event-chain readback, reject regressed replay clock. PARTIAL: no actual RUNNING/SUCCEEDED worker lifecycle.
+- **159** `1ceed33`, `93271e6`: capacity includes distinct unresolved attempts, conflict locks, holds and retained dispatch uncertainty events, even after RESERVED ends; orphan capacity fails closed. Existing two-global/one-per-owner limits unchanged. PARTIAL: local conditional fairness only; unresolved evidence may hold capacity indefinitely pending reconciliation.
+- **160** `19b1cb5`: atomic claim/reservation/lease readback; retained reservation history prevents missing latest lease from resetting generation. PARTIAL: legacy unfenced reservations require explicit repair; no authenticated external worker or complete historical lease journal.
+- **161** `2db0b3b`, `9d74f57`: atomic uncertainty hold and task transition, exact time binding for uncertainty-created held state. PARTIAL: no independent transport/effect reconciliation; late terminal report without event still depends on retained hold/attempt evidence.
+- **162** `1643d85`, `23e492f`: atomic start, acknowledgment and recovery; exact persisted start and acknowledgment readback; reject ordinary acknowledgment contradicting retained classification. PARTIAL: no external worker dispatch or independently verified effect.
+- **163** `b847512`, `23e492f`: classification readback after acknowledgment and retry debit; retained classification cannot be silently bypassed by resealed ordinary acknowledgment. PARTIAL: failure codes remain reported local evidence, not independently authenticated native exceptions.
+
+14 new transaction-specific regression methods in `9bc088b`, `1761311`, `1f060b0`, `0badff5`, `86f8aba`, `4355ecd`, `f67d8a3`, `ca48daf`, `db8fc11`, `0e6bc78`; not executed. Four shared atomic tests in `a4aa328` executed successfully (4/4, 0.002s) in isolated local SQLite using exact source/test blobs verified by git hash-object (d0b188f81eb18b53c1367e31e4045e77d0d1875f and ef5264e5fde1b33fa9f4218726708112302ad816). Full checkout blocked by GitHub DNS failure (git ls-remote exit 128); no full runtime acceptance or integration tests. No new schema/public routes, manual Actions, merge or deployment. Owner approval, Master/Lab separation and direct HTTPS/LTE unchanged. All ten remain PARTIAL_VALIDATION_PENDING. Next repair PR37-164 (Backoff and jitter). Forward implementation remains paused after 184.
+
+Counts: {"IMPLEMENTED_VALIDATION_PENDING":118,"PARTIAL_VALIDATION_PENDING":66,"OPEN":316}.

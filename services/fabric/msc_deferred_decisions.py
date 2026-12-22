@@ -264,6 +264,12 @@ def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE)
             raise ValueError("deferred_native_wake_event_results_changed")
         for item in results:
             if item["status"]=="review_requested":
+                from services.fabric import msc_plan_cancellation as cancellations
+                from services.fabric import msc_plan_pause as pauses
+                from services.fabric import msc_decision_corrections as corrections
+                cancellations.require_active(con,item["cycle_id"])
+                pauses.require_unpaused(con,item["cycle_id"])
+                corrections.require_not_corrected(con,item["cycle_id"])
                 replay=wake(con,item["cycle_id"],new_cycle,review,now)
                 if replay.get("status")!="review_requested" or replay.get("wake_sha256")!=item["wake_sha256"] or replay.get("duplicate") is not True:
                     raise PermissionError("deferred_native_wake_no_longer_current")

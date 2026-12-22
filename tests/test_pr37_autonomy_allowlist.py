@@ -8,7 +8,8 @@ from tests.test_pr37_autonomy_modes import NOW,grant,change,env
 class AllowlistTests(unittest.TestCase):
     def setUp(self):
         self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
-        self.con.execute(DDL);self.con.execute("BEGIN IMMEDIATE")
+        from services.fabric.msc_autonomy_pause import DDL as CONTROL_DDL
+        self.con.executescript(DDL+";"+CONTROL_DDL);self.con.execute("BEGIN IMMEDIATE")
         self.pin={"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}
         self.cycle={"cycle_id":"c","runtime_context":{"project":"legacy-shared"},
             "evidence":{"plan_graph":{"steps":[{"id":"a","capability_id":"master.runtime-contract","capability_revision":1},
@@ -70,3 +71,17 @@ class AllowlistTests(unittest.TestCase):
     def test_forged_execution_review_denied(self):
         self.mode("OBSERVE");self.review["execution_approval"]=True
         with self.assertRaises(PermissionError):self.check()
+
+    def test_paused_admission_blocks_allowlisted_read(self):
+        from services.fabric import msc_autonomy_pause as pause
+        self.mode("OBSERVE")
+        pause.pause(self.con,0,0,NOW)
+        with self.assertRaises(PermissionError):self.check()
+
+    def test_native_permission_contract_change_denied(self):
+        from dataclasses import replace
+        from services.system.msc_master_capabilities import REGISTRY
+        self.mode("OBSERVE")
+        descriptor=REGISTRY.resolve("master.runtime-contract","server_integrated")
+        with patch("services.fabric.msc_autonomy_allowlist.REGISTRY.resolve",return_value=replace(descriptor,permission_requirement="changed")):
+            with self.assertRaises(PermissionError):self.check()

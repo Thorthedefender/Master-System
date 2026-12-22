@@ -77,3 +77,13 @@ class AutonomyModeTests(unittest.TestCase):
         with self.assertRaises(ValueError):change(self.con,grant())
         self.assertEqual(status(self.con,environ=env(grant()),now=NOW)["effective_mode"],"OFF")
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_modes").fetchone()[0],0)
+
+    def test_final_history_slot_reserved_for_off(self):
+        from unittest.mock import patch
+        self.con.execute("BEGIN IMMEDIATE")
+        with patch("services.fabric.msc_autonomy_modes.MAX_TRANSITIONS",2):
+            change(self.con,grant())
+            with self.assertRaisesRegex(PermissionError,"final_slot_reserved_for_off"):
+                change(self.con,grant(1,"PROPOSE"))
+            self.assertEqual(change(self.con,grant(1,"OFF"))["mode"],"OFF")
+            self.assertEqual(status(self.con,environ=env(grant(1,"OFF")),now=NOW)["effective_mode"],"OFF")

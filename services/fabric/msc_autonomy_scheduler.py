@@ -45,7 +45,9 @@ def seal(r,key):
     return {**r,key:digest(r)}
 
 def checked(raw,key):
-    r=json.loads(raw)
+    if type(raw) is not str or len(raw)>131072:
+        raise ValueError("scheduler_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique)
     if (type(r) is not dict or r.get("schema")!=SCHEMA
         or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
@@ -139,13 +141,22 @@ def schedule_row(con,sid):
     if (config_receipt["revision"]!=revision or config_receipt["config_sha256"]!=r["config_sha256"]
         or (defs!=[r["definition"]] if defs else r["definition"]["enabled"] is not False)):
         raise ValueError("scheduler_row_config_binding_invalid")
+    if not defs:
+        historical=None
+        for (historical_raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision<? ORDER BY revision DESC LIMIT ?",(revision,MAX_REVISIONS)):
+            historical=next((d for d in checked(historical_raw,"config_sha256")["definitions"] if d["schedule_id"]==sid),None)
+            if historical is not None:
+                break
+        if historical is None or r["definition"]!={**historical,"enabled":False}:
+            raise ValueError("scheduler_row_tombstone_binding_invalid")
     last=checked(last_raw,"nomination_sha256") if last_raw is not None else None
     if last is not None:
         if (last["schedule_id"]!=sid or last["owner"]!=owner or last["job_key"]!=job
             or last["sequence"]!=r["nomination_count"] or r["last_nomination_sha256"]!=last["nomination_sha256"]
             or last["worker_claimed"] is not False or last["dispatch_performed"] is not False
             or type(last["sequence"]) is not int or expiry(last["due_at"])>expiry(last["nominated_at"])
-            or expiry(last["nominated_at"])>=expiry(due)):
+            or expiry(last["nominated_at"])>=expiry(due)
+            or ("expires_at" in last and expiry(last["expires_at"])>expiry(due))):
             raise ValueError("scheduler_nomination_binding_invalid")
     elif r["nomination_count"]!=0 or r["last_nomination_sha256"] is not None:
         raise ValueError("scheduler_nomination_missing")

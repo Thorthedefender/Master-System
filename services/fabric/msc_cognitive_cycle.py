@@ -1089,7 +1089,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def _plan_review(self, headers, body, *, record, rejection_recording=False, operation_key=None, cancellation_recording=False, pause_recording=False):
+    def _plan_review(self, headers, body, *, record, rejection_recording=False, operation_key=None, cancellation_recording=False, pause_recording=False, divergence_diagnostic=False):
         """Internal only: bind review to a stored completed candidate, never dispatch."""
         from datetime import datetime, timezone
         if not explicit_scope():
@@ -1147,8 +1147,12 @@ class CognitiveCycleEngine:
             require_current_validity(stored,datetime.now(timezone.utc))
             verify_cycle_plan_revision(stored)
             revision_ledger.verify_registered(con,stored)
-            verify_current_cycle(self,stored)
-            recheck_live_scope(self,stored)
+            if divergence_diagnostic:
+                if record or operation_key is not None or rejection_recording or cancellation_recording or pause_recording:
+                    raise ValueError("divergence_diagnostic_review_only")
+            else:
+                verify_current_cycle(self,stored)
+                recheck_live_scope(self,stored)
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or ("executive" in stages and stages["executive"]["status"]!="candidate_complete"):
                 raise PermissionError("plan_review_revision_incomplete")
@@ -1170,17 +1174,17 @@ class CognitiveCycleEngine:
             if not record or rejection_recording:
                 raise ValueError("decision_operation_record_only")
             binding=decision_operations.bind(operation_key,"record_plan_review",receipt,{})
-            saved=decision_operations.lookup(con,binding)
-            if saved is not None:
-                current_receipt=store_or_check_plan_review(con,receipt,record=False,now=now)
-                if saved["result"]!=current_receipt:
+            def reconcile(result):
+                if result!=store_or_check_plan_review(con,receipt,record=False,now=now):
                     raise ValueError("decision_operation_native_receipt_mismatch")
-                local_postconditions.require_verified(con,binding,stored,receipt,now)
-                return saved
-            result=store_or_check_plan_review(con,receipt,record=True,now=now)
-            operation=decision_operations.record(con,binding,result,now)
-            local_postconditions.require_verified(con,binding,stored,receipt,now)
-            return operation
+            def finalize(_):
+                finished=datetime.now(timezone.utc)
+                if authorize_plan_review(headers,body,now=finished)!=current:
+                    raise PermissionError("plan_review_grant_changed")
+                require_current_validity(stored,finished)
+                local_postconditions.require_verified(con,binding,stored,receipt,finished)
+            return decision_operations.atomic_local(con,binding,
+                lambda:store_or_check_plan_review(con,receipt,record=True,now=now),reconcile,now,finalize=finalize)
 
     def record_plan_review(self, headers, body, *, operation_key=None):
         return self._plan_review(headers,body,record=True,operation_key=operation_key)
@@ -1249,9 +1253,10 @@ class CognitiveCycleEngine:
             isolation=native_isolation.live_review(stored,review,live,impact,state["uncertainties"] if state else [])
             parallel=native_parallel.native_review_waves(stored,review,impact,isolation=isolation)
             from services.fabric.msc_completion_aggregation import current_review as current_completion_review
-            completion=current_completion_review(stored,state,isolation)
             review_budget.check("deadline_projection")
             deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc),feasibility=live)
+            review_budget.check("completion_rollup")
+            completion=current_completion_review(stored,state,isolation,parallel=parallel,deadline=deadline)
             finished=datetime.now(timezone.utc)
             if authorize_plan_review(headers,body,now=finished)!=grant:
                 raise PermissionError("execution_preflight_operator_grant_changed")
@@ -1578,10 +1583,11 @@ class CognitiveCycleEngine:
             if operation_key is None:
                 return finish(apply())
             binding=decision_operations.bind(operation_key,"plan_checkpoint_review",review,{"uncertain_step_id":uncertain_step_id})
-            operation=decision_operations.atomic_local(con,binding,apply,
-                lambda result:decision_operations.reconcile_checkpoints(con,stored,result,uncertain_step_id),now)
-            local_postconditions.require_verified(con,binding,stored,review,now)
-            return finish(operation)
+            def finalize(operation):
+                local_postconditions.require_verified(con,binding,stored,review,datetime.now(timezone.utc))
+                finish(operation)
+            return decision_operations.atomic_local(con,binding,apply,
+                lambda result:decision_operations.reconcile_checkpoints(con,stored,result,uncertain_step_id),now,finalize=finalize)
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1673,7 +1679,8 @@ class CognitiveCycleEngine:
     @arbitrate_cognitive_write
     def inspect_effect_divergence(self,headers,body,step_id):
         """Compare a declared intended projection without claiming execution."""
-        review=self.recheck_plan_review(headers,body)
+        from services.fabric.msc_context_manifest import ContextHold
+        review=self._plan_review(headers,body,record=False,divergence_diagnostic=True)
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
@@ -1692,13 +1699,24 @@ class CognitiveCycleEngine:
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
             revision_ledger.verify_registered(con,stored)
-            receipt=divergence.inspect(con,self,stored,step_id,review,now)
+            source_current=True
+            try:
+                verify_current_cycle(self,stored)
+                recheck_live_scope(self,stored)
+            except (ContextHold,ValueError,KeyError,TypeError,OSError,sqlite3.Error):
+                source_current=False
+            receipt=divergence.inspect(con,self,stored,step_id,review,now,source_current=source_current)
             decision_feedback.observed(con,stored,receipt,now.isoformat())
             checkpoints.recovery(con,stored)
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
                 raise PermissionError("plan_review_grant_changed")
-            require_current_validity(stored,datetime.now(timezone.utc))
+            finished=datetime.now(timezone.utc)
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            if source_current:
+                verify_current_cycle(self,stored)
+                recheck_live_scope(self,stored)
             return receipt
 
     @contextual("cycle")
@@ -1762,10 +1780,14 @@ class CognitiveCycleEngine:
             if operation_key is None:
                 return deferred.enqueue(con,stored,review,now)
             binding=decision_operations.bind(operation_key,"defer_decision",review,{})
-            operation=decision_operations.atomic_local(con,binding,lambda:deferred.enqueue(con,stored,review,now),
-                lambda result:decision_operations.reconcile_deferred(con,stored["cycle_id"],result),now)
-            local_postconditions.require_verified(con,binding,stored,review,now)
-            return operation
+            def finalize(_):
+                finished=datetime.now(timezone.utc)
+                if authorize_plan_review(headers,body,now=finished)!=current:
+                    raise PermissionError("plan_review_grant_changed")
+                require_current_validity(stored,finished)
+                local_postconditions.require_verified(con,binding,stored,review,finished)
+            return decision_operations.atomic_local(con,binding,lambda:deferred.enqueue(con,stored,review,now),
+                lambda result:decision_operations.reconcile_deferred(con,stored["cycle_id"],result),now,finalize=finalize)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

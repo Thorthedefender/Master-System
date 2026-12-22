@@ -122,6 +122,18 @@ def check_same_store_fence(con,engine,cycle,review,now):
     verify_current_cycle(engine,cycle)
     scope=recheck_live(engine,cycle)
     report=assess(engine,cycle,rev["revision_sha256"],review,superseded=False)
+    # Recheck the same-store lifecycle and native scope after potentially
+    # slow health probes. The caller still owns the transaction and must
+    # reauthenticate at its final wall clock.
+    ledger.verify_registered(con,cycle)
+    cancellations.require_active(con,cycle["cycle_id"])
+    pauses.require_unpaused(con,cycle["cycle_id"])
+    corrections.require_not_corrected(con,cycle["cycle_id"])
+    rejections.require_not_rejected(con,cycle)
+    store_or_check(con,review,record=False,now=now)
+    verify_current_cycle(engine,cycle)
+    if recheck_live(engine,cycle)!=scope:
+        raise PermissionError("execution_preflight_live_scope_changed")
     receipt={"schema":"MSC-NATIVE-EXECUTION-PREFLIGHT-1.0",
         "cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],

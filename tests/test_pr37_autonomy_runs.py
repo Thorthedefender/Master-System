@@ -76,3 +76,19 @@ class RunTests(unittest.TestCase):
         self.open();self.charge("a");self.con.rollback()
         with self.assertRaises(PermissionError):r.load(self.con,"run")
         with self.assertRaises(PermissionError):b.load(self.con,"run")
+
+    def test_mode_off_closes_local_run_without_claiming_external_stop(self):
+        self.open()
+        result=r.close_mode_mismatches(self.con,{"effective_mode":"OFF"},NOW)
+        self.assertEqual(result["local_review_runs_closed"],1)
+        self.assertFalse(result["external_workers_stopped_verified"])
+        self.assertEqual(r.load(self.con,"run")[2]["reason"],"mode_changed")
+        with self.assertRaises(PermissionError):self.charge("a")
+
+    def test_corrupt_run_remains_held_during_mode_cleanup(self):
+        self.open()
+        self.con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json='{}'")
+        result=r.close_mode_mismatches(self.con,{"effective_mode":"OFF"},NOW)
+        self.assertEqual(result["local_review_runs_held"],1)
+        self.assertEqual(result["local_review_runs_closed"],0)
+        self.assertIsNone(self.con.execute("SELECT terminal_json FROM cognitive_autonomy_runs").fetchone()[0])

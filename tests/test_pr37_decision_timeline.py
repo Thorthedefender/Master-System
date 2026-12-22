@@ -64,3 +64,12 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(r["local_source_withdrawal_status"],"withdrawn")
         self.assertFalse(r["current_source_revalidated"])
         self.assertFalse(r["execution_allowed"])
+
+    def test_verified_correction_takes_precedence_without_claiming_terminal_current(self):
+        with patch("services.fabric.msc_decision_timeline.corrections.verified_chain",return_value=[{},{}]):
+            r=self.project()
+            self.assertEqual(r["status"],"corrected")
+            self.assertEqual(r["verified_correction_link_count"],2)
+            self.assertFalse(r["correction_terminal_current_verified"])
+        with patch("services.fabric.msc_decision_timeline.corrections.verified_chain",side_effect=ValueError("corrupt")):
+            self.assertEqual(self.project(),unavailable())

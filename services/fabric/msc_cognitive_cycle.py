@@ -1207,14 +1207,20 @@ class CognitiveCycleEngine:
             stored=json.loads(row[0])
             if authorize_plan_review(headers,body)!=grant:
                 raise PermissionError("execution_preflight_operator_grant_changed")
+            from services.fabric import msc_planning_horizon as native_horizon
+            review_budget=native_horizon.ReviewBudget(stored,review_started)
+            review_budget.check("same_store_fence")
             now=datetime.now(timezone.utc)
             result=exec_preconditions.check_same_store_fence(con,self,stored,review,now)
             from services.fabric import msc_live_plan_feasibility as live_feasibility
+            review_budget.check("native_feasibility")
             live=live_feasibility.inspect(con,self,stored,review,now)
             from services.fabric import msc_live_plan_impact as live_impact
+            review_budget.check("native_impact")
             impact=live_impact.inspect(con,self,stored,review,datetime.now(timezone.utc))
             from services.fabric import msc_evidence_attestations as corroboration
             signed=[] if evidence_attestations is None else evidence_attestations
+            review_budget.check("evidence_corroboration")
             evidence_report=corroboration.inspect(stored,review,signed,datetime.now(timezone.utc))
             # A probe is a transient observation; never cache or modify the
             # immutable plan revision. Recheck the existing grant and source
@@ -1225,6 +1231,7 @@ class CognitiveCycleEngine:
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
+            review_budget.check("impact_recheck")
             live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
             finished=datetime.now(timezone.utc)
             if authorize_plan_review(headers,body,now=finished)!=grant:
@@ -1237,20 +1244,21 @@ class CognitiveCycleEngine:
             from services.fabric import msc_parallel_plan as native_parallel
             from services.fabric import msc_branch_failure_isolation as native_isolation
             from services.fabric import msc_deadline_feasibility as native_deadlines
-            from services.fabric import msc_planning_horizon as native_horizon
-            parallel=native_parallel.native_review_waves(stored,review,impact)
+            review_budget.check("branch_isolation")
             state=checkpoints.recovery(con,stored) if checkpoints.load(con,stored) is not None else None
             isolation=native_isolation.live_review(stored,review,live,impact,state["uncertainties"] if state else [])
+            parallel=native_parallel.native_review_waves(stored,review,impact,isolation=isolation)
             from services.fabric.msc_completion_aggregation import current_review as current_completion_review
             completion=current_completion_review(stored,state,isolation)
-            deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc))
-            budget=native_horizon.live_budget(stored,monotonic_ns()-review_started)
+            review_budget.check("deadline_projection")
+            deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc),feasibility=live)
             finished=datetime.now(timezone.utc)
             if authorize_plan_review(headers,body,now=finished)!=grant:
                 raise PermissionError("execution_preflight_operator_grant_changed")
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
+            budget=review_budget.finish(stored)
             return {**result,"live_step_feasibility":live,"live_plan_impact":impact,"live_evidence_corroboration":evidence_report,
                 "live_parallel_review":parallel,"live_branch_isolation":isolation,"live_deadline_review":deadline,"live_horizon_budget":budget,"live_completion_review":completion}
 
@@ -1655,7 +1663,10 @@ class CognitiveCycleEngine:
             raise PermissionError("explicit_reasoning_scope_required")
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return {"expired_count":reservations.sweep(con,datetime.now(timezone.utc),limit),
+            now=datetime.now(timezone.utc)
+            expired=reservations.sweep(con,now,limit)
+            revoked=reservations.reconcile_revoked(con,now,limit-expired) if expired<limit else 0
+            return {"expired_count":expired,"revoked_count":revoked,
                     "physical_capacity_reconciled":False,"execution_allowed":False}
 
     @contextual("cycle")

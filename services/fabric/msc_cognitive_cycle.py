@@ -254,6 +254,7 @@ class CognitiveCycleEngine:
             con.executescript(corrections.DDL)
             con.executescript(checkpoints.DDL)
             con.execute(compensation_registry.DDL)
+            con.execute(compensation_registry.EVIDENCE_DDL)
             con.executescript(reservations.DDL)
             con.execute(divergence.DDL)
             con.executescript(decision_operations.DDL)
@@ -1602,14 +1603,20 @@ class CognitiveCycleEngine:
             from services.fabric import msc_live_plan_impact as live_impact
             impact=live_impact.inspect(con,self,stored,review,now,compensation_step_id=step_id)
             rehearsal=compensation_registry.native_rehearsal_review(stored,step_id,review,registration,impact)
-            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
             finished=datetime.now(timezone.utc)
             if plan_review_receipt(stored,authorize_plan_review(headers,body,now=finished))!=review:
                 raise PermissionError("compensation_review_grant_changed")
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
-            return {**registration,"native_rehearsal_review":rehearsal}
+            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
+            finished=datetime.now(timezone.utc)
+            if plan_review_receipt(stored,authorize_plan_review(headers,body,now=finished))!=review:
+                raise PermissionError("compensation_review_grant_changed")
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            history=compensation_registry.retain_committed_rehearsal(con,stored,step_id,review,registration,impact,finished)
+            return {**registration,"native_rehearsal_review":rehearsal,"isolated_compensation_history":history}
 
     @contextual("cycle")
     @arbitrate_cognitive_write

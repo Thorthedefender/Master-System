@@ -59,3 +59,10 @@ class PauseTests(unittest.TestCase):
     def test_tamper_fails_closed(self):
         self.pause();self.con.execute("UPDATE cognitive_plan_pauses SET pause_json='{}'")
         with self.assertRaises(ValueError):require_unpaused(self.con,"c")
+
+    def test_resume_readback_failure_retains_pause(self):
+        p=self.pause()
+        self.con.execute("CREATE TRIGGER corrupt_resume AFTER UPDATE ON cognitive_plan_pauses BEGIN UPDATE cognitive_plan_pauses SET resume_json='{}'; END")
+        with self.assertRaises(ValueError):self.resume(p)
+        with self.assertRaises(PermissionError):require_unpaused(self.con,"c")
+        self.assertIsNone(self.con.execute("SELECT resume_json FROM cognitive_plan_pauses").fetchone()[0])

@@ -76,7 +76,7 @@ def compare(expected,observed):
             "execution_allowed":False,"grants_authority":False}
 
 def native_observations(engine,cycle,expected):
-    # Bounded existing native snapshot; do not return unrequested record fields.
+    # Exact bounded native snapshot; do not read unrelated record fields.
     # Only originally retained admitted target IDs may be compared.
     retained={r["entity_id"] for r in cycle["world_context"]["relevant_entities"]
         if scope_allowed(r) and overlap(cycle["goal"],r)
@@ -84,7 +84,10 @@ def native_observations(engine,cycle,expected):
         and r.get("temporal",{}).get("current_context_eligible") is not False}
     if engine.world is None:
         return {},None
-    world=engine.world.state(limit=100)
+    targets=sorted(set(expected)&retained)
+    if not targets:
+        return {},None
+    world=engine.world.targeted_entities(targets)
     revision=world["snapshot"]["revision"]
     if type(revision) is not int or revision<0:
         return {},None
@@ -108,6 +111,9 @@ def inspect(con,engine,cycle,step_id,review,now):
         con.execute("RELEASE effect_divergence_inspection")
         raise
     con.execute("RELEASE effect_divergence_inspection")
+    saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
+    if saved is None or saved[0]!=rev["revision_sha256"] or json.loads(saved[1])!=receipt:
+        raise ValueError("effect_divergence_postcondition")
     return receipt
 
 def _inspect(con,engine,cycle,step_id,review,now):

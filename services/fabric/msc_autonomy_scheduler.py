@@ -374,6 +374,8 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
                 (sid,definition["owner"],job_key(definition),revision,r["next_due"],json.dumps(r,sort_keys=True)))
     if config(con)!=receipt or any(schedule_row(con,sid)[0]!=r for sid,_,_,r in changes):
         raise ValueError("scheduler_reconcile_readback")
+    if policy(environ)!=desired:
+        raise PermissionError("scheduler_policy_changed_during_reconcile")
     return receipt
 
 @atomic
@@ -459,7 +461,9 @@ def settle_missed(con,now,*,after="",limit=8,environ=None):
             receipt=nominate(con,sid,cfg["revision"],r["schedule_sha256"],current,environ=environ)
         except PermissionError as exc:
             held.append({"schedule_id":sid,"reason":str(exc)});continue
-        if receipt["nomination_disposition"]!="SKIPPED_MISSED":
+        if (receipt["nomination_disposition"]!="SKIPPED_MISSED"
+            or not missed_runs.verify_retained(d,receipt)
+            or schedule_row(con,sid)[1]!=receipt):
             raise ValueError("scheduler_missed_settlement_mismatch")
         skipped.append(receipt)
     return {"skipped":skipped,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,

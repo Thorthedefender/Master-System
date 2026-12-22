@@ -55,10 +55,33 @@ class DeadlineTests(unittest.TestCase):
         from services.fabric.msc_goal_normalization import digest
         g,t,n,r,w=fixture()
         c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g}}
-        p={"cycle_id":"c","revision_sha256":"r","execution_allowed":False,**w}
+        p={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,**w}
         p["native_parallel_sha256"]=digest(p)
         old={"declared":True,"as_of":NOW.isoformat(),"deadline_sha256":"old"}
         with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}),patch("services.fabric.msc_deadline_feasibility.verify_cycle_deadlines",return_value=old),patch("services.fabric.msc_deadline_feasibility.deadlines",return_value=t),patch("services.fabric.msc_deadline_feasibility.resource_contract",return_value=r):
             result=live_review(c,{"revision_sha256":"r","receipt_sha256":"review"},p,NOW+timedelta(seconds=3))
         self.assertEqual(result["rows"][0]["status"],"deadline_elapsed")
         self.assertFalse(result["completion_guaranteed"])
+
+    def test_known_duration_bound_and_capacity_hold(self):
+        from unittest.mock import patch
+        from services.fabric.msc_deadline_feasibility import live_review
+        from services.fabric.msc_goal_normalization import digest
+        g,t,n,r,w=fixture()
+        c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g}}
+        p={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,**w}
+        p["native_parallel_sha256"]=digest(p)
+        f={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
+            "resource_check":{"blockers":["host_review_headroom_insufficient"]}}
+        f["live_feasibility_sha256"]=digest(f)
+        old={"declared":True,"as_of":NOW.isoformat(),"deadline_sha256":"old"}
+        review={"revision_sha256":"r","receipt_sha256":"review"}
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}),patch("services.fabric.msc_deadline_feasibility.verify_cycle_deadlines",return_value=old),patch("services.fabric.msc_deadline_feasibility.deadlines",return_value=t),patch("services.fabric.msc_deadline_feasibility.resource_contract",return_value=r):
+            t["c"]=NOW+timedelta(seconds=5)
+            result=live_review(c,review,p,NOW,feasibility=f)
+            self.assertEqual(result["rows"][0]["status"],"current_capacity_held")
+            del r[1]["a"];t["c"]=NOW+timedelta(milliseconds=999)
+            result=live_review(c,review,p,NOW,feasibility=f)
+            self.assertEqual(result["rows"][0]["status"],"known_duration_lower_bound_exceeds_window")
+            self.assertEqual(result["rows"][0]["known_reported_duration_lower_bound_ms"],1000)
+            with self.assertRaises(ValueError):live_review(c,review,p,NOW,feasibility={**f,"cycle_id":"other"})

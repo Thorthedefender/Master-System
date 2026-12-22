@@ -131,7 +131,7 @@ def read_footprint(con,inputs):
     # The native summary also aggregates the predictions table, and temporal
     # and freshness metadata are read for selected entities/relations.
     return {"effect":"read_only","tables":tables,"returned_record_count":sum(r["returned_record_count"] for r in tables),
-        "affected_record_count":0,"selected_identity_inventory_exact":not any(r["selection_boundary_ambiguous"] for r in tables),
+        "expected_affected_record_count":0,"selected_identity_inventory_exact":not any(r["selection_boundary_ambiguous"] for r in tables),
         "additional_read_dependencies":["world_temporal_observations","in_memory_freshness"],
         "full_route_executed":False,"project_isolation_verified":False,
         "expected_world_writes":[],"expected_external_effects":[]}
@@ -182,7 +182,7 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
         raise PermissionError("impact_observe_scope_denied")
     if len(canonical(proposed))>MAX_ROW_BYTES:
         raise ValueError("impact_projected_state_budget")
-    return {"effect":"potential_mutation","affected_record_count":1,"target_identity_sha256":digest(eid),
+    return {"effect":"potential_mutation","expected_affected_record_count":1,"target_identity_sha256":digest(eid),
         "existing_target_count":int(existing is not None),"expected_entity_operation":"update" if existing else "insert",
         "before_state_sha256":digest(existing["state"]) if existing else None,"expected_state_sha256":digest(proposed),
         "state_changed":existing is None or canonical(existing["state"])!=canonical(proposed),
@@ -260,8 +260,8 @@ def inspect(con,engine,cycle,review,now):
     finished=datetime.now(timezone.utc)
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
         raise PermissionError("impact_preview_grant_or_clock_changed")
-    for key in matched_grants:
-        if match(grants,cycle,rev,review,steps[key],finished) is None:
+    for key,result in results.items():
+        if result["grant_sha256"] is not None and match(grants,cycle,rev,review,steps[key],finished) is None:
             raise PermissionError("impact_preview_grant_expired")
     variants=[]
     for variant in static["variants"]:
@@ -281,5 +281,6 @@ def inspect(con,engine,cycle,review,now):
         "world_revision":revision,"checked_at":now.isoformat(),"finished_at":finished.isoformat(),
         "steps":list(results.values()),"variants":variants,"preview_only":True,
         "mutation_performed":False,"dispatch_performed":False,"actual_effect_verified":False,
-        "cross_store_atomic":False,"execution_allowed":False,"grants_authority":False}
+        "cross_store_atomic":False,"execution_allowed":False,"grants_authority":False,
+        "project_isolation_verified":False,"review_hold":True}
     return {**material,"live_impact_sha256":digest(material)}

@@ -1212,8 +1212,7 @@ class CognitiveCycleEngine:
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
-            if live_impact.digest(live_impact.policy())!=impact["impact_policy_sha256"]:
-                raise PermissionError("impact_preview_policy_changed")
+            live_impact.recheck_return(impact,datetime.now(timezone.utc))
             return {**result,"live_step_feasibility":live,"live_plan_impact":impact}
 
 

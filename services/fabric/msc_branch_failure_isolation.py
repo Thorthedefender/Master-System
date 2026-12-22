@@ -75,11 +75,15 @@ def classify(graph,outcomes,*,isolated_model=False):
         "automatic_retry_allowed":False,"execution_allowed":False,"grants_authority":False}
     return {**result,"isolation_sha256":digest(result)}
 
-def from_recovery(cycle,uncertainties):
+def from_recovery(cycle,uncertainties,*,native_review_holds=()):
     graph=cycle["evidence"]["plan_graph"]
     outcomes={r["step_id"]:"uncertain" for r in uncertainties}
     if len(outcomes)!=len(uncertainties):
         raise ValueError("duplicate_branch_uncertainty")
+    if len(native_review_holds)>32 or len(set(native_review_holds))!=len(native_review_holds):
+        raise ValueError("duplicate_native_review_hold")
+    for key in native_review_holds:
+        outcomes.setdefault(key,"uncertain")
     # Only the stored conditional receipt may describe excluded branches.
     # It is a projection, not external predicate verification.
     branch=cycle["evidence"].get("plan_branches",{})
@@ -95,3 +99,30 @@ def from_recovery(cycle,uncertainties):
     for key in excluded:
         outcomes.setdefault(key,"excluded")
     return classify(graph,outcomes)
+
+
+def live_review(cycle,review,feasibility,impact,uncertainties):
+    """Isolate actual native probe holds, not completed or failed effects."""
+    from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+    rev=verify_cycle_plan_revision(cycle)
+    graph=cycle["evidence"]["plan_graph"]
+    if not graph["declared"]:
+        return None
+    held=set()
+    for report,pin,field,flag in ((feasibility,"live_feasibility_sha256","step_checks","native_read_preflight_passed"),(impact,"live_impact_sha256","steps","native_footprint_available")):
+        if (report.get(pin)!=digest({k:v for k,v in report.items() if k!=pin})
+            or report.get("cycle_id")!=cycle["cycle_id"] or report.get("revision_sha256")!=rev["revision_sha256"]
+            or report.get("review_receipt_sha256")!=review["receipt_sha256"] or report.get("execution_allowed") is not False):
+            raise ValueError("native_branch_review_binding")
+        rows=report[field]
+        if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
+            raise ValueError("native_branch_review_inventory")
+        held.update(r["step_id"] for r in rows if r[flag] is not True or r["blockers"])
+    # A deliberately excluded branch does not become uncertain solely because
+    # it was not probed. Retained checkpoint uncertainty still wins.
+    held-=set(cycle["evidence"].get("plan_branches",{}).get("excluded_steps",[]))
+    result=from_recovery(cycle,uncertainties,native_review_holds=sorted(held))
+    material={"schema":"MSC-NATIVE-BRANCH-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "feasibility_sha256":feasibility["live_feasibility_sha256"],"impact_sha256":impact["live_impact_sha256"],
+        "native_probe_held_steps":sorted(held),"isolation":result,"execution_allowed":False,"grants_authority":False}
+    return {**material,"native_isolation_sha256":digest(material)}

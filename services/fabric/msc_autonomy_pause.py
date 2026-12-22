@@ -3,7 +3,7 @@ from services.fabric.msc_autonomy_atomic import atomic
 import json
 from datetime import timedelta
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,ID,HEX
+from services.fabric.msc_plan_approval import expiry,ID,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-ADMISSION-CONTROL-1.0"
@@ -25,7 +25,9 @@ def load(con):
     if len(rows)>MAX_HISTORY:
         raise ValueError("autonomy_control_history_limit")
     for seq,raw in rows:
-        r=json.loads(raw)
+        if type(raw) is not str or len(raw)>16384:
+            raise ValueError("autonomy_control_receipt_limit")
+        r=json.loads(raw,object_pairs_hook=unique)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
             or type(r.get("revision")) is not int or r.get("revision")!=seq or r.get("previous_sha256")!=previous["control_sha256"]
             or (previous["state"],r.get("state")) not in (("OPEN","PAUSED"),("OPEN","EMERGENCY_STOPPED"),("PAUSED","EMERGENCY_STOPPED"),("PAUSED","OPEN"),("EMERGENCY_STOPPED","OPEN"))
@@ -174,7 +176,7 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
     state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not total_unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
     page=[r for r in unresolved if r["task_id"]>after][:limit+1]
-    if load(con)!=control:
+    if load(con)!=control or orphan_evidence(con)!=orphaned:
         raise ValueError("autonomy_drain_control_changed")
     return {"control":control,"drain_state":state,"unresolved_count":total_unresolved,"entries":page[:limit],
         "review_run_inventory":run_inventory,"orphan_evidence_tables":orphaned,

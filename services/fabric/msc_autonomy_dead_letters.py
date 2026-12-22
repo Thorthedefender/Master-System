@@ -127,7 +127,8 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
         reasons.add("dependency_unresolved")
         evidence.append(dependency["dependency_sha256"])
     cache={} if schedule_cache is None else schedule_cache
-    if sid not in cache:
+    # A caller-supplied cache is an optimization hint, never a source of evidence.
+    if sid not in cache or schedule_cache is not None:
         try:
             timing=backoff.inspect(con,sid,current)
             cache[sid]=("retry_budget_exhausted" if timing["budget_exhausted"] else None,timing["budget_head_sha256"])

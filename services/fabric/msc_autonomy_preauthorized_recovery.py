@@ -196,6 +196,6 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
     pause.require_open(con)
     if g not in policy(environ) or pause.load(con)!=control or status(con,environ=environ,now=current)!=mode:
         raise PermissionError("autonomy_recovery_grant_changed_during_write")
-    if r not in validate_budget_history(con):
+    if sorted(validate_budget_history(con),key=lambda v:v["grant_id"])!=sorted([*history,r],key=lambda v:v["grant_id"]):
         raise ValueError("autonomy_recovery_budget_readback_missing")
     return {"receipt":r,"new_recovery":True,"execution_allowed":False}

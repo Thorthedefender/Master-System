@@ -157,6 +157,7 @@ def check_same_store_fence(con,engine,cycle,review,now):
     verify_current_cycle(engine,cycle)
     if recheck_live(engine,cycle)!=scope:
         raise PermissionError("execution_preflight_live_scope_changed")
+    verify_current_cycle(engine,cycle)
     ledger.verify_registered(con,cycle)
     cancellations.require_active(con,cycle["cycle_id"])
     pauses.require_unpaused(con,cycle["cycle_id"])

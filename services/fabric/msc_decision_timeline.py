@@ -3,7 +3,7 @@ import json
 import sqlite3
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
-from services.fabric.msc_plan_approval import policy,expiry
+from services.fabric.msc_plan_approval import policy,expiry,unique
 from services.fabric.msc_decision_validity import current
 from services.fabric import msc_plan_cancellation as cancellation, msc_plan_pause as pause
 from services.fabric import msc_decision_rejections as rejections, msc_decision_corrections as corrections
@@ -16,7 +16,9 @@ def unavailable():
         "execution_allowed":False,"actual_outcome_verified":False,"grants_authority":False}
 
 def sealed(raw,key):
-    r=json.loads(raw)
+    if type(raw) is not str or len(raw)>131072:
+        raise ValueError("timeline_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique)
     if (type(r) is not dict or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
         raise ValueError("timeline_receipt_mismatch")
@@ -84,7 +86,9 @@ def _project(con,cycle,now,environ):
     corrected=corrections.verified_chain(con,cid)
     superseded=con.execute("SELECT previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cid,)).fetchone()
     if superseded:
-        r=json.loads(superseded[3])
+        if type(superseded[3]) is not str or len(superseded[3])>131072:
+            raise ValueError("timeline_supersession_limit")
+        r=json.loads(superseded[3],object_pairs_hook=unique)
         material={k:v for k,v in r.items() if k not in ("selective_replan","supersession_sha256")}
         if r.get("supersession_sha256")!=superseded[2] or digest(material)!=superseded[2] or r.get("previous_cycle_id")!=cid or r.get("current_cycle_id")!=superseded[1]:
             raise ValueError("timeline_supersession_invalid")

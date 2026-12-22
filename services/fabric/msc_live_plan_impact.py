@@ -372,6 +372,11 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadl
         raise ValueError("impact_preview_return_step_inventory_changed")
     available=[r for r in receipt["steps"] if r["native_footprint_available"]]
     if not available:
+        finished=datetime.now(timezone.utc)
+        if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
+            raise PermissionError("impact_preview_return_grant_or_clock_changed")
+        if review_deadline is not None and time.monotonic()>=review_deadline:
+            raise PermissionError("impact_preview_return_time_budget_exhausted")
         return
     steps={s["id"]:s for s in graph["steps"]}
     targets=parse_targets(cycle["observations"],graph)

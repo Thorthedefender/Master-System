@@ -1901,3 +1901,64 @@ The same-store hardening pass resumes at 164, stops at the existing forward gate
 **Validation:** 1,257/1,257 locally retrieved PR37 regression methods passed; compileall succeeded. Eleven additional regression methods (one retry chronology method plus ten targeted methods in `tests/test_pr37_repair_batch_164_144.py`) cover single-case latency regression, empty-demand holds, caller authority claims, missing mode history, historical health chronology, changed resume evidence, withdrawal batch atomicity, deferred terminal readback, resealed pause fields and prior fairness history. Two existing fixtures were corrected: equal-timestamp retry histories now intentionally fail closed, and divergence binds a real revision pin. The 5 ms per-case median latency floor is a local policy decision to suppress tiny-case timing noise, not hardware-calibrated acceptance. All 51 changed existing files match the exact baseline blob; 49 modified service paths, two modified test modules and one new test module. One PR36-native-integration-dependent test module remains excluded locally because the retrieved snapshot lacks its identity/integration dependency closure. No repository test removed. Local results are not clean-checkout official CI, native/external integration, physical resource verification or live Tower acceptance. No schema migration, external dispatch, expanded authority, manual Actions dispatch, merge, deployment or live system mutation. Master/Lab separation and direct HTTPS/LTE constraints are unchanged.
 
 **Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING, and transaction 185 remains paused. Next remaining partial in this pass: **PR37-145 — Decision feedback**.
+
+## Repair continuation — 145–184 and remaining partials 096–127 (50 transactions)
+
+Second-cycle hardening of the outstanding partial transactions, proceeding from 145 through the existing 184 forward gate then wrapping to earlier still-partial entries. No promotion of implementation or validation status.
+
+| Transaction | Native area | Repair |
+|---|---|---|
+| 145 | `msc_decision_feedback.py` | Adopt native observation feedback under an outer savepoint and verify source receipt and timestamp after insertion. |
+| 149 | `msc_decision_timeline.py` | Reject duplicate JSON keys and oversized approval and supersession receipts instead of projecting ambiguous evidence. |
+| 150 | `msc_planning_acceptance.py` | Independently reconnect a peer to verify cancellation visibility, foreign-key integrity and rollback absence. |
+| 151 | `msc_autonomy_modes.py` | Bound and strictly decode retained mode receipts to reject ambiguous duplicate keys. |
+| 152 | `msc_autonomy_allowlist.py` | Recheck plan revision, selected step and review pin after native descriptor resolution. |
+| 153 | `msc_autonomy_budget.py` | Check exact sealed budget/debit schemas and complete prior debit chain across new charges. |
+| 154 | `msc_autonomy_runs.py` | Compare exact run, checkpoint, terminal and budget on charge and close readback. |
+| 155 | `msc_autonomy_scheduler.py` | Pin archived nomination inventory across registry reconciliation and reject lost or altered history. |
+| 158 | `msc_autonomy_tasks.py` | Recheck cancellation, outstanding-attempt evidence and admission generation after task transition. |
+| 159 | `msc_autonomy_task_fairness.py` | Compare occupied capacity sets before and after fair reservation against independent native inventory. |
+| 160 | `msc_autonomy_review_leases.py` | Pin admission-control generation across claim, reservation and lease persistence. |
+| 161 | `msc_autonomy_dispatch_uncertainty.py` | Compare original attempt receipt before and after protective hold persistence. |
+| 162 | `msc_autonomy_attempts.py` | Preserve exact current task and lease identity while adopting acknowledgment. |
+| 163 | `msc_autonomy_retry_classification.py` | Revalidate exact native combined start/ack after classification and retry debit. |
+| 164 | `msc_autonomy_retry_backoff.py` | Recompute native retry schedule and complete debit evidence before returning timing. |
+| 165 | `msc_autonomy_retry_budget.py` | Require original task identity unchanged over debit insertion. |
+| 166 | `msc_autonomy_dead_letters.py` | Recompute native timing/hold evidence even when a schedule cache is supplied; cache is not authority. |
+| 167 | `msc_autonomy_scoped_replay.py` | Pin current admission generation across replay review and duplicate readback. |
+| 168 | `msc_autonomy_cancellation.py` | Strictly decode cancellation receipts and recheck current task, cancellation and hold state at status return. |
+| 169 | `msc_autonomy_pause.py` | Bound and strictly decode control history; recheck orphan evidence after local drain scan. |
+| 170 | `msc_autonomy_emergency_stop.py` | Read back exact emergency latch and recheck the stop grant inside the guarded write. |
+| 171 | `msc_autonomy_resume.py` | Bind the verified schedule-registry preview to the readiness evidence digest. |
+| 172 | `msc_autonomy_dependencies.py` | Enforce exact dependency manifest keys and bounded unambiguous JSON. |
+| 173 | `msc_autonomy_conflict_locks.py` | Delete only exact immutable lock receipt; verify task, original attempts and hold after settling. |
+| 174 | `msc_autonomy_resource_admission.py` | Check occupied registry before and after host sampling, not merely after measurement. |
+| 175 | `msc_autonomy_runs.py` | Recheck canonical active-run uniqueness before and after charge. |
+| 176 | `msc_autonomy_task_expiry.py` | Revalidate every settled expiry result before bounded sweep completion. |
+| 177 | `msc_autonomy_scheduler.py` | Restrict archive changes to precisely expected legacy additions, within configured history limits. |
+| 178 | `msc_autonomy_scheduler.py` | Read back each skipped slot from native nomination history after the complete batch. |
+| 179 | `msc_autonomy_review_leases.py` | Require bounded unambiguous exact lease receipt fields including supported legacy resource-pin shape. |
+| 180 | `msc_autonomy_idle_catalog.py` | Validate complete schedule registry and independently recheck active-run inventory before idle admission. |
+| 181 | `msc_autonomy_curiosity.py` | Enforce exact suggestion receipt schema and overall registry capacity even on a later page. |
+| 182 | `msc_autonomy_health_diagnosis.py` | Detect changed prior sample, mode or admission control during host measurement. |
+| 183 | `msc_autonomy_preauthorized_recovery.py` | Verify complete historical recovery ledger equals prior receipts plus new protective receipt. |
+| 184 | `msc_autonomy_outcome_verification.py` | Pin full recovery budget history through local outcome proof adoption. |
+| 096 | `msc_source_withdrawal.py` | Check entire bounded registry for unmatched withdrawal/tombstone pairs before and after each native write. |
+| 100 | `msc_reasoning_acceptance.py` | Apply existing per-case relative latency threshold and 5 ms floor to maximum duration as well as median. |
+| 105 | `msc_live_plan_feasibility.py` | Recheck final clock, grant policy and retained logical reservation after last native read; hold expired time budgets. |
+| 107 | `msc_live_plan_impact.py` | Check live reviewer expiry, policy and final deadline even when no footprint could be produced. |
+| 109 | `msc_priority_policy.py` | Reject nested metrics that falsely claim execution, dispatch or authorization. |
+| 111 | `msc_plan_resources.py` | An empty aggregate now explicitly holds instead of asserting a fitting resource envelope. |
+| 113 | `msc_evidence_sufficiency.py` | Reject malformed provenance rows and avoid counting unbounded origin identifiers as attributable. |
+| 114 | `msc_decision_outcome_journal.py` | Always resolve native persisted candidate when real cycle schema is available; caller copy cannot override it. |
+| 116 | `msc_goal_arbitration.py` | Pin bounded resource-specific expired-lock retirement ledger through new arbitration decision write. |
+| 117 | `msc_plan_preferences.py` | Strict duplicate-key decoding of historical attestation and repeat native revision/preference input validation. |
+| 120 | `msc_plan_rollback.py` | Prevent empty rehearsal input from certifying isolated rollback success. |
+| 121 | `msc_decision_scope.py` | Compare original verified scope receipt after final native targeted readback. |
+| 122 | `msc_execution_preconditions.py` | Revalidate actual source snapshot after final scope read and before all final local fences. |
+| 124 | `msc_deferred_decisions.py` | Check actual per-cycle status, dependency index and exact requested wake after final native event insert. |
+| 127 | `msc_plan_checkpoints.py` | Require exact uncertainty receipt plus expected journal cardinality after adoption. |
+
+**Validation:** 1,272/1,272 locally retrieved PR37 regression methods passed (17.522 seconds); compileall succeeded. Fifteen new targeted methods in `tests/test_pr37_repair_batch_145_127.py` exercise exact budget/lease receipt fields, duplicate mode/control/debit keys, changed stop grant, occupancy and control drift during sampling, source-observation rollback, wake-event rollback, unrelated withdrawal tombstone gaps, per-case maximum-latency regression, nested authority claims, empty resource aggregate and malformed provenance. All 46 modified service files matched the prior commit blob. One new test module. The existing 5 ms per-case noise floor and relative threshold are also applied to maximum latency; this remains an uncalibrated synthetic policy, not physical runtime acceptance. Additional bounded history and readback scans trade some local review cost for stronger evidence integrity; no native benchmark is claimed. One PR36-native-integration-dependent test module remains excluded locally because the retrieved snapshot lacks its identity/integration dependency closure. No repository test removed. Local results are not clean-checkout official CI, native/external integration, physical resource verification, or live Tower acceptance. No schema migration, external dispatch, expanded authority, manual Actions dispatch, merge, deployment, or live system mutation. Master/Lab separation and direct HTTPS/LTE constraints remain unchanged.
+
+**Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING, and transaction 185 remains paused. Next remaining partial in this pass: **PR37-129 — Compensation registry**.

@@ -25,11 +25,14 @@ def initial(cycle):
 FIELDS={"schema","cycle_id","event_no","outcome","previous_sha256","source_kind","source_sha256","native_effect_evidence_verified","execution_allowed","grants_authority","event_sha256"}
 
 def read(con,cycle_id,cycle=None,*,_pending_denial=False):
-    if cycle is None and any(r[1]=="result_json" for r in con.execute("PRAGMA table_info(cognitive_cycles)")):
+    if any(r[1]=="result_json" for r in con.execute("PRAGMA table_info(cognitive_cycles)")):
         backing=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cycle_id,)).fetchone()
         if backing is None:
             raise ValueError("decision_outcome_journal_cycle_missing")
-        cycle=json.loads(backing[0])
+        durable=json.loads(backing[0],object_pairs_hook=unique)
+        if cycle is not None and initial(cycle)!=initial(durable):
+            raise ValueError("decision_outcome_journal_durable_cycle_changed")
+        cycle=durable
     if cycle is not None and cycle.get("cycle_id")!=cycle_id:
         raise ValueError("decision_outcome_journal_cycle_mismatch")
     rows=con.execute("SELECT event_no,outcome,previous_sha256,receipt_json FROM cognitive_decision_outcome_journal WHERE cycle_id=? ORDER BY event_no LIMIT 3",(cycle_id,)).fetchall()

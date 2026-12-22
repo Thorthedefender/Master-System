@@ -57,7 +57,9 @@ def stored(con):
         raise ValueError("autonomy_mode_history_budget")
     used=set()
     for seq,prior,raw in rows:
-        r=json.loads(raw)
+        if type(raw) is not str or len(raw)>16384:
+            raise ValueError("autonomy_mode_receipt_limit")
+        r=json.loads(raw,object_pairs_hook=unique)
         if (type(r) is not dict or set(r)!={"schema","revision","previous_mode","previous_sha256","mode","grant_fingerprint","expires_at","changed_at","execution_allowed","grants_authority","mode_sha256"} or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
             or type(r.get("revision")) is not int or r.get("revision")!=seq or prior!=previous["mode_sha256"] or r.get("previous_sha256")!=prior
             or r.get("previous_mode")!=previous["mode"] or r.get("mode") not in MODES

@@ -337,6 +337,7 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
     receipt=seal(material,"config_sha256")
     by_id={r["schedule_id"]:r for r in desired}
     changes=[]
+    history_before=con.execute("SELECT schedule_id,sequence,receipt_json FROM cognitive_autonomy_nomination_history ORDER BY schedule_id,sequence LIMIT ?",(MAX_SCHEDULES*MAX_RETAINED_NOMINATIONS+1,)).fetchall()
     for sid in sorted(set(ids)|set(by_id)):
         prior=schedule_row(con,sid)
         if prior:
@@ -364,11 +365,13 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
             "grants_authority":False},"schedule_sha256")
         changes.append((sid,definition,prior,r))
     con.execute("INSERT INTO cognitive_autonomy_schedule_config VALUES(?,?)",(revision,json.dumps(receipt,sort_keys=True)))
+    expected_archive_additions=set()
     for sid,definition,prior,r in changes:
         if prior:
             previous,last=prior
             if last is not None and previous.get("history_start_sequence") is None:
                 archive(con,sid,last)
+                expected_archive_additions.add((sid,last["sequence"]))
             if con.execute("UPDATE cognitive_autonomy_schedules SET config_revision=?,next_due=?,receipt_json=? WHERE schedule_id=? AND receipt_json=?",
                 (revision,r["next_due"],json.dumps(r,sort_keys=True),sid,json.dumps(previous,sort_keys=True))).rowcount!=1:
                 raise PermissionError("scheduler_reconcile_schedule_conflict")
@@ -377,6 +380,11 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
                 (sid,definition["owner"],job_key(definition),revision,r["next_due"],json.dumps(r,sort_keys=True)))
     if config(con)!=receipt or {sid for (sid,) in con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules LIMIT 33")}!={sid for sid,_,_,_ in changes} or any(schedule_row(con,sid)!=(r,prior[1] if prior else None) for sid,_,prior,r in changes):
         raise ValueError("scheduler_reconcile_readback")
+    history_after=con.execute("SELECT schedule_id,sequence,receipt_json FROM cognitive_autonomy_nomination_history ORDER BY schedule_id,sequence LIMIT ?",(MAX_SCHEDULES*MAX_RETAINED_NOMINATIONS+1,)).fetchall()
+    prior_history={(row[0],row[1]):row[2] for row in history_before}
+    after_history={(row[0],row[1]):row[2] for row in history_after}
+    if len(history_before)>MAX_SCHEDULES*MAX_RETAINED_NOMINATIONS or len(history_after)>MAX_SCHEDULES*MAX_RETAINED_NOMINATIONS or set(after_history)-set(prior_history)!=expected_archive_additions-set(prior_history) or any(after_history.get(k)!=v for k,v in prior_history.items()):
+        raise ValueError("scheduler_reconcile_history_changed")
     if policy(environ)!=desired:
         raise PermissionError("scheduler_policy_changed_during_reconcile")
     return receipt
@@ -479,5 +487,7 @@ def settle_missed(con,now,*,after="",limit=8,environ=None):
         skipped.append(receipt)
     if admission.load(con)!=control or config(con)!=cfg or policy(environ)!=desired:
         raise PermissionError("scheduler_missed_settlement_context_changed")
+    if any(historical_nomination(con,r["schedule_id"],r["sequence"])!=r for r in skipped):
+        raise ValueError("scheduler_missed_batch_receipt_changed")
     return {"skipped":skipped,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,
             "task_created":False,"execution_allowed":False,"grants_authority":False}

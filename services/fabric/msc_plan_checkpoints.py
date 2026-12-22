@@ -239,7 +239,12 @@ def _report_uncertain(con,cycle,step_id,now):
         append_event(con,journal_event(cycle["cycle_id"],state["event_count"],state["last_event_sha256"],"uncertainty_reported",receipt,now))
     if load(con,cycle)!=rows:
         raise ValueError("checkpoint_uncertainty_baseline_changed")
-    journal(con,cycle,rows)
+    saved=journal(con,cycle,rows)
+    if saved is None or saved["event_count"]!=state["event_count"]+(0 if row else 1):
+        raise ValueError("checkpoint_uncertainty_journal_changed")
+    persisted=con.execute("SELECT receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? AND step_id=?",(cycle["cycle_id"],step_id)).fetchone()
+    if persisted is None or verify(json.loads(persisted[0]))!=receipt:
+        raise ValueError("checkpoint_uncertainty_receipt_changed")
     return receipt
 
 def recovery(con,cycle):

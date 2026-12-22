@@ -112,7 +112,8 @@ def record_bound(con,task,lease,reason,now):
         "retry_allowed":False,"execution_allowed":False,"grants_authority":False}
     receipt={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_dispatch_holds VALUES(?,?,?)",(tid,task["schedule_id"],json.dumps(receipt,sort_keys=True)))
-    if load(con,tid)!=receipt or tasks.load(con,tid)!=result or leases.load(con,tid)!=lease:
+    saved_origin=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempts WHERE attempt_id=?",(aid,)).fetchone()
+    if saved_origin!=origin or load(con,tid)!=receipt or tasks.load(con,tid)!=result or leases.load(con,tid)!=lease:
         raise ValueError("autonomy_dispatch_hold_readback")
     return receipt
 

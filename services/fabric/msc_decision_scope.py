@@ -160,7 +160,7 @@ def recheck_live(engine,cycle):
     native=native_target_recheck(engine,cycle,receipt,new)
     latest=engine._world_context(cycle["goal"],cycle["observations"])
     recheck_snapshot(receipt,latest,cycle["goal"],retained_view=cycle["world_context"]["relevant_entities"])
-    if native_target_recheck(engine,cycle,receipt,latest)!=native:
+    if native_target_recheck(engine,cycle,receipt,latest)!=native or verify_cycle_scope(cycle)!=receipt:
         raise ValueError("decision_scope_native_target_inventory_changed")
     return {**checked,**native,"live_sample_rechecked":True,
         "complete_world_inventory_verified":False,"external_target_scan_performed":False,

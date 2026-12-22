@@ -10,7 +10,7 @@ from services.fabric import msc_autonomy_review_leases as leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_plan_approval import expiry,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-CANCELLATION-1.0"
@@ -21,7 +21,7 @@ def load(con,tid):
         return None
     if len(row[0])>65536:
         raise ValueError("autonomy_cancellation_receipt_limit")
-    r=json.loads(row[0]);task=tasks.load(con,tid)
+    r=json.loads(row[0],object_pairs_hook=unique);task=tasks.load(con,tid)
     if (type(r) is not dict or set(r)!={"schema","task_id","schedule_id","nomination_sha256","previous_task_sha256","task_sha256","task_revision","recorded_at","lease_sha256","pending_at_cancellation","hold_sha256_at_cancellation","reconciliation_required_at_cancellation","future_work_allowed","external_worker_stopped","external_effect_verified","execution_allowed","grants_authority","receipt_sha256"} or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
         or r.get("task_sha256")!=task["task_sha256"] or type(r.get("task_revision")) is not int or r.get("task_revision")!=task["revision"]
         or r.get("schedule_id")!=task["schedule_id"] or r.get("nomination_sha256")!=task["nomination_sha256"]
@@ -132,6 +132,8 @@ def status(con,tid):
                 raise ValueError("autonomy_cancellation_evidence_missing")
     from services.fabric import msc_autonomy_conflict_locks as conflicts
     lock=conflicts.load(con,tid)
+    if tasks.load(con,tid)!=task or load(con,tid)!=r or uncertainty.load(con,tid)!=hold:
+        raise ValueError("autonomy_cancellation_status_changed")
     return {"schema":SCHEMA,"task_id":tid,"task_sha256":task["task_sha256"],"receipt":r,
         "legacy_cancellation":r is None,"unresolved_attempt_ids":unresolved,
         "reconciliation_required":bool(r is None or unresolved or hold or lock),"current_hold_sha256":hold["receipt_sha256"] if hold else None,

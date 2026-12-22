@@ -369,6 +369,10 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         or expected_task_sha256!=task["task_sha256"]):
         raise PermissionError("autonomy_task_revision_changed")
     state=task["state"]
+    control=None
+    if target=="RESERVED" or reason=="review_revalidated":
+        from services.fabric import msc_autonomy_pause as admission
+        control=admission.load(con)
     if target in ("RESERVED","QUEUED"):
         from services.fabric import msc_autonomy_cancellation as cancellation
         cancellation.require_not_cancelled(con,task)
@@ -430,9 +434,13 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
     if load(con,task_id)!=new:
         raise ValueError("autonomy_task_transition_readback")
     if target in ("RESERVED","QUEUED"):
+        cancellation.require_not_cancelled(con,new)
+        require_no_pending_attempt(con,new["schedule_id"])
         require_current(con,new,current,environ,new_work=reason!="reservation_released")
         if target=="RESERVED" or reason=="review_revalidated":
             admission.require_open(con)
+            if admission.load(con)!=control:
+                raise PermissionError("autonomy_task_transition_admission_changed")
             dependencies.require_satisfied(con,new,current)
         if target=="RESERVED":
             conflicts.require_fenced(con,new)

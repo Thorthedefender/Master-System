@@ -254,6 +254,14 @@ def run():
             require(con.execute("PRAGMA synchronous").fetchone()[0]>=2)
             require(con.execute("PRAGMA busy_timeout").fetchone()[0]>0)
             require(not con.in_transaction)
+            # A new connection must see the committed outcome and cancellation,
+            # not merely the connection-local scenario state.
+            with connect(path) as peer:
+                require(peer.execute("PRAGMA foreign_keys").fetchone()[0]==1)
+                require(peer.execute("PRAGMA foreign_key_check").fetchall()==[])
+                require(cancellation.get(peer,"old")==cancellation.get(con,"old"))
+                require(operations.lookup(peer,operations.bind("synthetic-rollback-operation","plan_checkpoint_review",fresh,{"uncertain_step_id":None})) is None)
+            require(not con.in_transaction)
         stage(CASES[11],integrity_case)
         def world_case():
             world=WorldModelStore(Path(tmp)/"world.sqlite3")

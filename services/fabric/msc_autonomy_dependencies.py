@@ -11,7 +11,7 @@ from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric import msc_autonomy_pause as admission
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_plan_approval import expiry,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-DEPENDENCIES-1.0"
@@ -52,8 +52,10 @@ def load(con,child):
         return None
     if row is None:
         raise ValueError("autonomy_dependency_manifest_missing")
-    r=json.loads(row[0])
-    if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("child_task_id")!=tid
+    if type(row[0]) is not str or len(row[0])>65536:
+        raise ValueError("autonomy_dependency_manifest_limit")
+    r=json.loads(row[0],object_pairs_hook=unique)
+    if (type(r) is not dict or set(r)!={"schema","child_task_id","nomination_sha256","project","owner","parents","recorded_at","execution_allowed","grants_authority","dependency_sha256"} or r.get("schema")!=SCHEMA or r.get("child_task_id")!=tid
         or r.get("nomination_sha256")!=child["nomination_sha256"]
         or (r.get("project"),r.get("owner"))!=(child["project"],child["owner"])
         or r.get("dependency_sha256")!=pin

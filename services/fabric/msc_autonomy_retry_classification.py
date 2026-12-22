@@ -149,7 +149,7 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
         from services.fabric import msc_autonomy_retry_budget as budget
         budget.debit(con,r,current)
         leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
-    if load(con,start,ack)!=r or uncertainty.authenticate(con,tid,generation,holder,token)!=lease:
+    if attempts.load(con,start["attempt_id"])!={"start":start,"ack":ack} or load(con,start,ack)!=r or uncertainty.authenticate(con,tid,generation,holder,token)!=lease:
         raise ValueError("autonomy_retry_classification_readback")
     return r
 

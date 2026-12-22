@@ -113,5 +113,10 @@ def reserve(con,task_id,expected_revision,expected_task_sha256,now,*,environ=Non
     choice=inspect(con,now,environ=environ)["selected"]
     if choice is None or (choice["task_id"],choice["revision"],choice["task_sha256"])!=(task_id,expected_revision,expected_task_sha256):
         raise PermissionError("autonomy_fairness_selection_changed")
-    return tasks.transition(con,task_id,expected_revision,expected_task_sha256,
+    before=occupied_tasks(con)
+    reserved=tasks.transition(con,task_id,expected_revision,expected_task_sha256,
                             "RESERVED","review_reservation",now,environ=environ)
+    from services.fabric import msc_autonomy_resource_admission as resources
+    if occupied_tasks(con)!=before|{task_id} or resources.occupied(con)!=before|{task_id}:
+        raise ValueError("autonomy_fairness_reservation_capacity_changed")
+    return reserved

@@ -106,7 +106,7 @@ def rehearse_variant(ids,reports,steps):
         results.append({"fault_after_forward_steps":point,"applied_sha256":digest(applied),
             "reversed_compensation_order":compensations,
             "isolated_models_restored":applied_ok and restored})
-    model_passed=(not skip and len(runnable)==len(relevant)
+    model_passed=(bool(ids) and not skip and len(runnable)==len(relevant)
                   and all(steps[k]["model_verification"] is not None
                           and steps[k]["model_verification"]["isolated_model_passed"] for k in runnable)
                   and all(r["isolated_models_restored"] for r in results))

@@ -28,7 +28,8 @@ def load(con,pid):
     if len(raw)>65536:
         raise ValueError("autonomy_curiosity_receipt_limit")
     r=json.loads(raw,object_pairs_hook=unique);task=tasks.load(con,tid)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("proposal_id"),r.get("task_id"),r.get("created_at"))!=(pid,tid,at)
+    fields={"schema","proposal_id","task_id","nomination_sha256","project","owner","evidence_sha256","kind","suggested_action","mode_sha256","evidence_revision","evidence_event_sha256","created_at","status","execution_allowed","grants_authority","data_access_allowed","task_created","invocation_allowed","receipt_sha256"}
+    if (type(r) is not dict or set(r) not in (fields,fields|{"source_review"}) or r.get("schema")!=SCHEMA or (r.get("proposal_id"),r.get("task_id"),r.get("created_at"))!=(pid,tid,at)
         or r.get("nomination_sha256")!=task["nomination_sha256"] or r.get("project")!=task["project"] or r.get("owner")!=task["owner"]
         or r.get("status")!="SUGGESTION_ONLY" or r.get("kind") not in KINDS or r.get("suggested_action")!=ACTION[r["kind"]]
         or pid!=proposal_identity(tid,r["kind"],r["evidence_sha256"],r.get("source_review"))
@@ -164,6 +165,8 @@ def page(con,*,after="",limit=8):
     scheduler.tx(con)
     if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_curiosity_page_invalid")
+    if con.execute("SELECT COUNT(*) FROM (SELECT proposal_id FROM cognitive_autonomy_curiosity LIMIT ?)",(MAX_PROPOSALS+1,)).fetchone()[0]>MAX_PROPOSALS:
+        raise ValueError("autonomy_curiosity_registry_limit")
     rows=con.execute("SELECT proposal_id FROM cognitive_autonomy_curiosity WHERE proposal_id>? ORDER BY proposal_id LIMIT ?",(after,limit+1)).fetchall()
     return {"items":[load(con,pid) for (pid,) in rows[:limit]],"next_after":rows[limit-1][0] if len(rows)>limit else None,
         "execution_allowed":False,"grants_authority":False}

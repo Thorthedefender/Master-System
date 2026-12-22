@@ -91,6 +91,8 @@ def sweep(con,now,*,after="",limit=8):
             WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT 1""",(tid,)).fetchone()
         if current>=expiry(task["expires_at"]) and (task["state"] not in tasks.TERMINAL or unresolved_expired):
             out.append(settle(con,tid,task["revision"],task["task_sha256"],current))
+    if any(tasks.load(con,r["task"]["task_id"])!=r["task"] or settle(con,r["task"]["task_id"],r["task"]["revision"],r["task"]["task_sha256"],current)!=r for r in out):
+        raise ValueError("autonomy_expiry_sweep_readback_changed")
     return {"schema":SCHEMA,"observed_at":scheduler.stamp(current),"settled":out,
         "scanned_count":min(limit,len(rows)),"next_after":rows[limit-1][0] if len(rows)>limit else None,
         "automatic_replay":False,"execution_allowed":False,"grants_authority":False}

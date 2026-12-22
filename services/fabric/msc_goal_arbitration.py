@@ -285,10 +285,13 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
                     raise PermissionError("goal_arbitration_unexpired_lock_missing")
             con.execute("INSERT INTO cognitive_goal_resource_locks VALUES(?,?,?,?,?)",
                 (resource_key,cycle_id,body["preferred_goal_id"],material["expires_at"],receipt["choice_sha256"]))
+    prior_retirements=con.execute("SELECT * FROM cognitive_goal_resource_lock_expirations WHERE resource_key=? ORDER BY previous_choice_sha256 LIMIT 65",(resource_key,)).fetchall()
+    if len(prior_retirements)>64:
+        raise PermissionError("goal_arbitration_retirement_history_budget")
     con.execute("INSERT INTO cognitive_goal_arbitration_decisions VALUES(?,?,?,?)",
         (cycle_id,conflict["conflict_id"],resource_key,json.dumps(receipt,sort_keys=True)))
     saved=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE cycle_id=? AND conflict_id=?",(cycle_id,conflict["conflict_id"])).fetchone()
-    if saved is None or json.loads(saved[0])!=receipt:
+    if saved is None or json.loads(saved[0])!=receipt or con.execute("SELECT * FROM cognitive_goal_resource_lock_expirations WHERE resource_key=? ORDER BY previous_choice_sha256 LIMIT 65",(resource_key,)).fetchall()!=prior_retirements:
         raise ValueError("goal_arbitration_choice_postcondition")
     if resource_key is not None:
         lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",(resource_key,)).fetchone()

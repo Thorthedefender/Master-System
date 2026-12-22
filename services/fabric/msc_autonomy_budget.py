@@ -45,8 +45,13 @@ def seal(r,key):
     return {**r,key:digest(r)}
 
 def verified(raw,key):
-    r=json.loads(raw)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA
+    if type(raw) is not str or len(raw)>16384:
+        raise ValueError("autonomy_budget_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique)
+    fields={"schema","run_id","execution_allowed","grants_authority",key}
+    fields|=({"cycle_id","binding_sha256","limits","policy_sha256","opened_at","expires_at","physical_limits_verified"} if key=="budget_sha256" else
+        {"sequence","attempt_id","parent_attempt_id","budget_sha256","previous_sha256","action_sha256","cost","cumulative","charged_at","refundable"})
+    if (type(r) is not dict or set(r)!=fields or r.get("schema")!=SCHEMA
         or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
         raise ValueError("autonomy_budget_receipt_invalid")
@@ -156,8 +161,8 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
         "refundable":False,"execution_allowed":False,"grants_authority":False},"debit_sha256")
     con.execute("INSERT INTO cognitive_autonomy_budget_debits VALUES(?,?,?,?)",
                 (run_id,r["sequence"],attempt_id,json.dumps(r,sort_keys=True)))
-    _,saved_total,saved_attempts,saved_head,_=load(con,run_id)
-    if saved_total!=total or saved_attempts.get(attempt_id)!=r or saved_head!=r["debit_sha256"]:
+    saved_base,saved_total,saved_attempts,saved_head,saved_last=load(con,run_id)
+    if saved_base!=base or saved_total!=total or saved_attempts!={**attempts,attempt_id:r} or saved_head!=r["debit_sha256"] or saved_last!=current:
         raise ValueError("autonomy_budget_debit_readback")
     if linked is not None:
         # The linked checkpoint advances inside the debit savepoint itself.

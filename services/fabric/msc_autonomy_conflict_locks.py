@@ -112,11 +112,16 @@ def settle(con,before,after,reason):
     ids=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? LIMIT ?",(before["task_id"],attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(ids)>attempts.MAX_ATTEMPTS:
         raise ValueError("autonomy_conflict_settlement_attempt_limit")
+    pairs={}
     for (aid,) in ids:
         pair=attempts.load(con,aid)
+        pairs[aid]=pair
         if pair is None or pair["start"]["task_id"]!=before["task_id"]:
             raise ValueError("autonomy_conflict_settlement_attempt_changed")
         if pair["ack"] is None or pair["ack"]["reason"] in ("dispatch_uncertain","lease_expired"):
             return
-    if con.execute("DELETE FROM cognitive_autonomy_conflict_locks WHERE task_id=? AND resource_key=?",(before["task_id"],r["resource_key"])).rowcount!=1 or load(con,before["task_id"]) is not None:
+    if con.execute("DELETE FROM cognitive_autonomy_conflict_locks WHERE task_id=? AND resource_key=? AND receipt_json=?",
+        (before["task_id"],r["resource_key"],json.dumps(r,sort_keys=True))).rowcount!=1 or load(con,before["task_id"]) is not None:
+        raise ValueError("autonomy_conflict_lock_settlement_invalid")
+    if tasks.load(con,after["task_id"])!=after or uncertainty.load(con,after["task_id"]) is not None or any(attempts.load(con,aid)!=p for aid,p in pairs.items()):
         raise ValueError("autonomy_conflict_lock_settlement_invalid")

@@ -353,4 +353,13 @@ def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE)
     saved=con.execute("SELECT review_receipt_sha256,event_json FROM cognitive_deferred_native_wake_events WHERE new_cycle_id=? AND after_cycle_id=?",(new_cycle["cycle_id"],after)).fetchone()
     if saved is None or saved[0]!=review["receipt_sha256"] or json.loads(saved[1])!=receipt:
         raise ValueError("deferred_native_wake_event_postcondition")
+    for item in status:
+        backing=con.execute("SELECT status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(item["cycle_id"],)).fetchone()
+        if backing is None or backing[0]!=item["status"]:
+            raise ValueError("deferred_native_wake_result_changed")
+        verify_dependency_index(con,json.loads(backing[1]))
+        if item["status"]=="review_requested":
+            replay=wake(con,item["cycle_id"],new_cycle,review,now)
+            if replay.get("wake_sha256")!=item["wake_sha256"] or replay.get("duplicate") is not True:
+                raise ValueError("deferred_native_wake_result_changed")
     return {**receipt,"duplicate":False}

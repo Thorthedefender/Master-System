@@ -100,7 +100,8 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
         WHERE json_extract(receipt_json,'$.reason') IN ('dispatch_uncertain','retry_classification_hold') LIMIT 1""").fetchone():
         raise PermissionError("autonomy_idle_unresolved_work")
     from services.fabric import msc_autonomy_runs as runs
-    if runs.stop_inventory(con,current)["active_count"]:
+    run_inventory=runs.stop_inventory(con,current)
+    if run_inventory["active_count"]:
         raise PermissionError("autonomy_idle_active_run")
     if check_due:
         for other in desired:
@@ -118,8 +119,9 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
                 raise PermissionError("autonomy_idle_ordinary_nomination_pending")
             if current>=expiry(row[0]["next_due"]) and windows.assess(other,current)["allowed"]:
                 raise PermissionError("autonomy_idle_ordinary_due_work")
+    scheduler.preview(con,environ=environ)
     admission.require_open(con)
-    if (not definition["enabled"] or grant(definition,current,environ=environ)!=g
+    if runs.stop_inventory(con,current)!=run_inventory or (not definition["enabled"] or grant(definition,current,environ=environ)!=g
         or admission.load(con)!=control or scheduler.config(con)!=cfg
         or scheduler.policy(environ)!=desired or status(con,environ=environ,now=current)!=mode):
         raise PermissionError("autonomy_idle_admission_changed")

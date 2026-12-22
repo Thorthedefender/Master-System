@@ -321,6 +321,16 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
             raise PermissionError("step_preflight_logical_reservation_changed")
         reservations.require_active_approval(con,reservations.verify(reservation),finished)
     store_or_check(con,review,record=False,now=finished)
+    final=datetime.now(timezone.utc)
+    if final<finished or final>=expiry(review["expires_at"]) or policy()!=grants or any(result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],final) is None for key,result in results.items()):
+        raise PermissionError("step_preflight_final_grant_or_clock_changed")
+    if resources and resources.get("reservation_sha256") is not None and (reservations.stamp(final)>=reservation[2] or con.execute(reservations.SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()!=reservation):
+        raise PermissionError("step_preflight_final_reservation_changed")
+    if time.monotonic()>=deadline:
+        for result in results.values():
+            result["native_read_preflight_passed"]=False
+            result["blockers"]=sorted(set(result["blockers"])|{"preflight_time_budget_exhausted"})
+    finished=final
     mandatory=[k for k in graph["required_closure"] if not results[k]["native_read_preflight_passed"]]
     material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),"finished_at":finished.isoformat(),

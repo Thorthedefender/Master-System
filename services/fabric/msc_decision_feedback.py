@@ -133,7 +133,20 @@ def observed(con,cycle,receipt,now):
     row=con.execute("SELECT created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],receipt["step_id"],receipt["observation_sha256"])).fetchone()
     if row is None or instant(row[0])>instant(now.isoformat() if hasattr(now,"isoformat") else now):
         raise ValueError("decision_feedback_observation_clock_regressed")
-    return persist(con,material,now)
+    if not con.in_transaction:
+        raise RuntimeError("decision_feedback_transaction_required")
+    con.execute("SAVEPOINT decision_feedback_observed")
+    try:
+        result=persist(con,material,now)
+        saved=con.execute("SELECT created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],receipt["step_id"],receipt["observation_sha256"])).fetchone()
+        if saved is None or instant(saved[0])!=instant(row[0]) or observation_material(con,cycle,receipt)!=material:
+            raise ValueError("decision_feedback_source_changed_during_write")
+    except BaseException:
+        con.execute("ROLLBACK TO decision_feedback_observed")
+        con.execute("RELEASE decision_feedback_observed")
+        raise
+    con.execute("RELEASE decision_feedback_observed")
+    return result
 
 
 def review_inventory(con,cycle):

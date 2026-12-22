@@ -162,6 +162,8 @@ def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
         raise PermissionError("autonomy_attempt_ack_start_changed")
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_attempt_clock_regressed")
+    before_task=tasks.load(con,start["task_id"])
+    before_lease=leases.load(con,start["task_id"])
     material={"schema":SCHEMA,"attempt_id":start["attempt_id"],"start_sha256":start["receipt_sha256"],
         "phase":"ACKNOWLEDGED","reason":reason,"recorded_at":scheduler.stamp(current),
         "hold_sha256":hold["receipt_sha256"] if hold else None,
@@ -170,7 +172,7 @@ def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
         material["classification_sha256"]=classification_sha256
     r=seal(material)
     con.execute("INSERT INTO cognitive_autonomy_attempt_acks VALUES(?,?)",(r["attempt_id"],json.dumps(r,sort_keys=True)))
-    if load(con,r["attempt_id"])!={"start":start,"ack":r}:
+    if load(con,r["attempt_id"])!={"start":start,"ack":r} or tasks.load(con,start["task_id"])!=before_task or leases.load(con,start["task_id"])!=before_lease:
         raise ValueError("autonomy_attempt_ack_readback")
     return r
 

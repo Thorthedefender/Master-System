@@ -35,6 +35,8 @@ def order_key(row):
     ctype,state=row["candidate_type"],row["review_state"]
     if ctype not in TYPES or state not in STATES or type(row["candidate_id"]) is not str or not 1<=len(row["candidate_id"])<=160 or type(row["metrics"]) is not dict:
         raise ValueError("invalid_review_priority_candidate")
+    if any(row["metrics"].get(k,False) is not False for k in ("execution_allowed","dispatch_allowed","grants_authority")):
+        raise ValueError("invalid_review_priority_metrics_authority")
     receipt=row["metrics"].get("review_priority")
     if receipt is None:
         # Historical rows have no policy receipt. Preserve score ordering but

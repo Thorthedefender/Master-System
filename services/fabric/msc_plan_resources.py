@@ -55,8 +55,8 @@ def aggregate(ids,limits,demands):
     return {"step_ids":list(ids),"known_demand_lower_bound":known,
         "total_reported_demand":None if missing else known,
         "reported_remaining_upper_bound":remaining,"missing_steps":missing,
-        "exceeded_dimensions":exceeded,"fits_reported_envelope":not missing and not exceeded,
-        "review_hold":bool(missing or exceeded),"reservation_created":False}
+        "exceeded_dimensions":exceeded,"fits_reported_envelope":bool(ids) and not missing and not exceeded,
+        "review_hold":not ids or bool(missing or exceeded),"reservation_created":False}
 
 
 def pressure(ids,limits,demands):

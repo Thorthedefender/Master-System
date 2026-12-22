@@ -147,6 +147,13 @@ def policy(environ):
     except (TypeError,ValueError,KeyError,OverflowError,RecursionError):
         raise PermissionError("source_withdrawal_policy_invalid") from None
 
+def require_registry_pairs(con):
+    if con.execute("SELECT COUNT(*) FROM (SELECT source_key FROM cognitive_source_withdrawals LIMIT ?)",(MAX_WITHDRAWALS+1,)).fetchone()[0]>MAX_WITHDRAWALS:
+        raise ValueError("source_withdrawal_registry_capacity")
+    for first,second in (("cognitive_source_withdrawals","cognitive_source_withdrawal_tombstones"),("cognitive_source_withdrawal_tombstones","cognitive_source_withdrawals")):
+        if con.execute(f"SELECT 1 FROM {first} a LEFT JOIN {second} b ON a.source_key=b.source_key WHERE b.source_key IS NULL LIMIT 1").fetchone():
+            raise ContextHold(["native_source_withdrawal_history_gap"])
+
 def withdraw(con,lane,reference,token,now,*,environ=None):
     from services.fabric.msc_plan_approval import expiry
     if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None:
@@ -159,7 +166,7 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
         and hmac.compare_digest(g["token_sha256"],hashed) and now<expiry(g["expires_at"])]
     if len(matches)!=1:
         raise PermissionError("source_withdrawal_grant_denied")
-    grant=matches[0];prior=load(con,source_key)
+    grant=matches[0];require_registry_pairs(con);prior=load(con,source_key)
     if prior is not None:
         if prior["grant_sha256"]!=digest(grant) or now<expiry(prior["recorded_at"]):
             raise PermissionError("source_withdrawal_grant_changed")
@@ -178,6 +185,7 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
         con.execute("INSERT INTO cognitive_source_withdrawal_tombstones VALUES(?,?)",(source_key,r["receipt_sha256"]))
         if load(con,source_key)!=r:
             raise ValueError("source_withdrawal_postcondition_failed")
+        require_registry_pairs(con)
         if grant not in policy(os.environ if environ is None else environ):
             raise PermissionError("source_withdrawal_policy_changed")
     except BaseException:

@@ -27,6 +27,7 @@ def _preview(con,current,control,*,environ=None,include_review_runs=False):
         raise PermissionError("autonomy_resume_not_stopped")
     drain=admission.drain(con,current,include_review_runs=include_review_runs)
     cfg=scheduler.config(con);desired=scheduler.policy(environ)
+    schedule_inventory=scheduler.preview(con,environ=environ)
     mode=status(con,environ=environ,now=current)
     blockers=[]
     if drain["unresolved_count"]:
@@ -94,7 +95,7 @@ def _preview(con,current,control,*,environ=None,include_review_runs=False):
             blockers.append("retained_schedule_hold")
     material={**({"review_run_inventory":drain["review_run_inventory"]} if drain["review_run_inventory"] is not None else {}),"schema":SCHEMA,"control_revision":control["revision"],"control_sha256":control["control_sha256"],
         "config_sha256":cfg["config_sha256"],"mode_sha256":mode.get("mode_sha256"),"mode":mode["effective_mode"],
-        "task_heads_sha256":digest(task_heads),"schedule_heads_sha256":digest(schedule_heads),"evidence_sha256":digest(evidence),
+        "task_heads_sha256":digest(task_heads),"schedule_heads_sha256":digest(schedule_heads),"evidence_sha256":digest([evidence,schedule_inventory["preview_sha256"]]),
         "unresolved_count":drain["unresolved_count"],"blockers":sorted(set(blockers)),
         "local_resume_ready":not blockers,"native_worker_quiescence_verified":False,
         "external_dispatch_available":False,"execution_allowed":False,"grants_authority":False}

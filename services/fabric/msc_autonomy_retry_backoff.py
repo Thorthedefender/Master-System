@@ -56,6 +56,8 @@ def inspect(con,sid,now):
     # A timing receipt never overrides policy, maintenance windows or task expiry.
     next_due=expiry(schedule[0]["next_due"])
     earliest=max(current,next_due,not_before or current)
+    if scheduler.schedule_row(con,sid)!=schedule or budget.validate(con,sid,tasks.require_no_pending_attempt(con,sid),current)!=journal:
+        raise ValueError("autonomy_retry_evidence_changed")
     return {"schema":SCHEMA,"schedule_id":sid,"transient_failure_count":count,
         "budget_head_sha256":journal["head_sha256"],"remaining_failure_budget":journal["remaining"],
         "max_transient_failures":MAX_TRANSIENT_FAILURES,"budget_exhausted":exhausted,

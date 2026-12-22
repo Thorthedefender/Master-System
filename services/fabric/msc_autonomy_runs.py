@@ -185,14 +185,16 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     if terminal is not None or not matches_binding(cycle,admission,run):
         raise PermissionError("autonomy_run_terminal_or_binding_changed")
     require_local_lifecycle(con,cycle["cycle_id"])
+    require_unique_active(con,run["binding"],exclude_run_id=run_id)
     debit=budget.charge(con,run_id,run["binding_sha256"],attempt_id,parent_attempt_id,cost,
         admission["admission_sha256"],now,environ=environ,linked_checkpoint_sha256=cp["checkpoint_sha256"])
     next_cp=checkpoint(run,*budget.load(con,run_id))
-    if load(con,run_id)[1]!=next_cp:
+    if load(con,run_id)!=(run,next_cp,None,base):
         raise ValueError("autonomy_run_charge_readback")
     if require_local_admission(con)!=control:
         raise PermissionError("autonomy_run_admission_changed")
     require_local_lifecycle(con,cycle["cycle_id"])
+    require_unique_active(con,run["binding"],exclude_run_id=run_id)
     return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}
 
 @atomic
@@ -218,7 +220,7 @@ def close(con,run_id,reason,now):
     if con.execute("UPDATE cognitive_autonomy_runs SET terminal_json=? WHERE run_id=? AND terminal_json IS NULL",
         (json.dumps(r,sort_keys=True),run_id)).rowcount!=1:
         raise ValueError("autonomy_run_terminal_conflict")
-    if load(con,run_id)[2]!=r:
+    if load(con,run_id)!=(run,cp,r,base):
         raise ValueError("autonomy_run_terminal_readback")
     return r
 

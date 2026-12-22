@@ -184,7 +184,7 @@ def inventory(con,tid,now):
 @atomic
 def verify_local(con,grant_id,kind,now):
     scheduler.tx(con);current=clock(now)
-    recovery.validate_budget_history(con)
+    history=recovery.validate_budget_history(con)
     material,task,rec=backing(con,grant_id,kind)
     if current<expiry(task["changed_at"]) or current<expiry(rec["recorded_at"]):
         raise PermissionError("autonomy_outcome_clock_regressed")
@@ -204,7 +204,7 @@ def verify_local(con,grant_id,kind,now):
     r={**material,"proof_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_outcome_proofs VALUES(?,?,?,?,?)",
         (pid,task["task_id"],grant_id,kind,json.dumps(r,sort_keys=True)))
-    if load(con,pid)!=r or tasks.load(con,task["task_id"])!=task or recovery.load(con,grant_id)!=rec:
+    if recovery.validate_budget_history(con)!=history or load(con,pid)!=r or tasks.load(con,task["task_id"])!=task or recovery.load(con,grant_id)!=rec:
         raise ValueError("autonomy_outcome_proof_readback_failed")
     if kind=="local_hold_noop" and not current_hold(con,task,rec):
         raise ValueError("autonomy_outcome_noop_readback_changed")

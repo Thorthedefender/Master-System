@@ -78,8 +78,11 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
         elif con.execute("UPDATE cognitive_autonomy_emergency_latch SET revision=?,control_sha256=? WHERE singleton=1 AND revision=? AND control_sha256=?",
             (receipt["revision"],receipt["control_sha256"],*prior_latch)).rowcount!=1:
             raise ValueError("autonomy_emergency_latch_changed")
-        if admission.load(con)!=receipt:
+        saved_latch=con.execute("SELECT revision,control_sha256 FROM cognitive_autonomy_emergency_latch WHERE singleton=1").fetchone()
+        if admission.load(con)!=receipt or saved_latch is None or tuple(saved_latch)!=(receipt["revision"],receipt["control_sha256"]):
             raise ValueError("autonomy_emergency_stop_persistence_invalid")
+        if grant not in policy(os.environ if environ is None else environ):
+            raise PermissionError("autonomy_emergency_stop_grant_changed")
         try:
             admission.require_open(con)
         except PermissionError:

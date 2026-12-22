@@ -111,6 +111,8 @@ def record(con,now,*,environ=None,sample=None):
     if seq>MAX_SAMPLES:
         raise PermissionError("autonomy_health_registry_capacity")
     actual=resources.measure(con) if sample is None else sample
+    if load(con)!=old or status(con,environ=environ,now=current)!=mode or pause.load(con)!=control:
+        raise PermissionError("autonomy_health_measurement_context_changed")
     source="native_host" if sample is None else "supplied_sample"
     state,events=advance(old["state"] if old else initial(),actual,seq,current,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),
                          old is not None and (old["mode_sha256"],old["control_sha256"],old.get("measurement_source","legacy_unspecified"))!=(mode["mode_sha256"],control["control_sha256"],source))

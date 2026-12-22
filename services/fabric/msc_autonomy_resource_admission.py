@@ -106,8 +106,11 @@ def occupied(con,*,now=None):
 
 def inspect(con,now,*,sample=None):
     scheduler.tx(con);current=clock(now)
+    before=occupied(con,now=current)
     actual=measure(con) if sample is None else sample
-    active=len(occupied(con,now=current))
+    if occupied(con,now=current)!=before:
+        raise PermissionError("autonomy_resource_inventory_changed")
+    active=len(before)
     blockers=evaluate(actual,active)
     material={"schema":SCHEMA,"measured_at":scheduler.stamp(current),"sample":dict(actual),
         "active_reservations":active,"blockers":blockers,"admitted":not blockers,

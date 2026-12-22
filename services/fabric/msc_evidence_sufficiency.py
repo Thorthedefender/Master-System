@@ -24,12 +24,14 @@ def source_diversity(manifest):
     groups={}
     unattributed=0;rows=0;duplicates=0
     for item in items:
-        if type(item) is not dict or item.get("lane") not in SOURCE_LANES:
+        if type(item) is not dict or type(item.get("lane")) is not str:
+            raise ValueError("evidence_source_provenance_invalid")
+        if item["lane"] not in SOURCE_LANES:
             continue
         rows+=1
         origin=item.get("origin")
         source_ref=item.get("source_reference_sha256")
-        if type(origin) is not str or not origin or type(source_ref) is not str or len(source_ref)!=64 or any(c not in "0123456789abcdef" for c in source_ref):
+        if type(origin) is not str or not 1<=len(origin)<=160 or type(source_ref) is not str or len(source_ref)!=64 or any(c not in "0123456789abcdef" for c in source_ref):
             unattributed+=1
             continue
         source_key=digest([origin,source_ref])

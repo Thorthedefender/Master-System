@@ -90,6 +90,7 @@ def request(con,tid,pin,key,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
+    control=admission.load(con)
     grant=authorize(tid,pin,key,token,current,environ)
     p=preview(con,tid,current,environ=environ)
     if p["preview_sha256"]!=pin:
@@ -113,7 +114,7 @@ def request(con,tid,pin,key,token,now,*,environ=None):
         if current<expiry(r["recorded_at"]):
             raise PermissionError("autonomy_replay_clock_regressed")
         admission.require_open(con)
-        if authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
+        if admission.load(con)!=control or authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
             raise PermissionError("autonomy_replay_policy_or_preview_changed")
         return r
     if con.execute("SELECT 1 FROM cognitive_autonomy_replay_reviews WHERE grant_id=?",(grant["grant_id"],)).fetchone():
@@ -130,6 +131,6 @@ def request(con,tid,pin,key,token,now,*,environ=None):
     if saved is None or tuple(saved[:2])!=(grant["grant_id"],tid) or json.loads(saved[2])!=r:
         raise ValueError("autonomy_replay_persistence_invalid")
     admission.require_open(con)
-    if authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
+    if admission.load(con)!=control or authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
         raise PermissionError("autonomy_replay_policy_or_preview_changed")
     return r

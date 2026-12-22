@@ -172,7 +172,7 @@ def _attest(con,cycle,grant,now):
         (cycle["cycle_id"],)).fetchone()
     if old is not None:
         if (old[0]!=rev["revision_sha256"] or old[1]!=preference["preference_sha256"]
-            or json.loads(old[2])!=receipt):
+            or json.loads(old[2],object_pairs_hook=unique)!=receipt):
             raise PermissionError("owner_preference_attestation_conflict")
         if expiry(old[3])>now:
             raise PermissionError("owner_preference_attestation_clock_regressed")
@@ -181,8 +181,10 @@ def _attest(con,cycle,grant,now):
         (cycle["cycle_id"],rev["revision_sha256"],preference["preference_sha256"],
             json.dumps(receipt,sort_keys=True),now.astimezone(timezone.utc).isoformat()))
     saved=con.execute("SELECT revision_sha256,pref_sha256,receipt_json,created_at FROM cognitive_owner_preference_attestations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
-    if saved is None or saved[0]!=rev["revision_sha256"] or saved[1]!=preference["preference_sha256"] or json.loads(saved[2])!=receipt or expiry(saved[3])!=now:
+    if saved is None or saved[0]!=rev["revision_sha256"] or saved[1]!=preference["preference_sha256"] or json.loads(saved[2],object_pairs_hook=unique)!=receipt or expiry(saved[3])!=now:
         raise ValueError("owner_preference_attestation_postcondition")
+    if verify_cycle_plan_revision(cycle)!=rev or verify_cycle_preferences(cycle)!=preference or digest(current["current"])!=receipt["current_rows_sha256"] or digest(current["historical"])!=receipt["historical_rows_sha256"]:
+        raise ValueError("owner_preference_attestation_source_changed")
     return receipt
 
 def history(con,cycle,grant,now):

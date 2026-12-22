@@ -8,7 +8,7 @@ from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_task_fairness as fairness
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,ID,HEX
+from services.fabric.msc_plan_approval import expiry,ID,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-REVIEW-LEASE-1.0"
@@ -23,8 +23,11 @@ def load(con,tid):
     if row is None:
         return None
     generation,raw=row
-    r=json.loads(raw)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
+    if type(raw) is not str or len(raw)>65536:
+        raise ValueError("autonomy_lease_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique)
+    fields={"schema","task_id","generation","holder","token_sha256","task_revision","task_sha256","issued_at","expires_at","execution_allowed","grants_authority","lease_sha256"}
+    if (type(r) is not dict or set(r) not in (fields,fields|{"resource_admission"}) or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
         or r.get("generation")!=generation or r.get("lease_sha256")!=digest({k:v for k,v in r.items() if k!="lease_sha256"})
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
         raise ValueError("autonomy_lease_receipt_invalid")
@@ -69,6 +72,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     if type(holder) is not str or not ID.fullmatch(holder) or type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
         raise ValueError("autonomy_lease_claim_invalid")
     task=tasks.load(con,tid);prior=load(con,tid)
+    from services.fabric import msc_autonomy_pause as admission
+    control=admission.load(con)
     from services.fabric import msc_autonomy_cancellation as cancellation
     cancellation.require_not_cancelled(con,task)
     if task["state"]!="QUEUED":
@@ -113,6 +118,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     if latest is None or latest[0]["schedule_sha256"]!=schedule[0]["schedule_sha256"]:
         raise PermissionError("autonomy_lease_schedule_changed")
     windows.require_continuous_lease(latest[0]["definition"],current,expiry(receipt["expires_at"]))
+    if admission.load(con)!=control:
+        raise PermissionError("autonomy_lease_admission_changed")
     return {"lease":receipt,"token":token,"task":reserved,"execution_allowed":False}
 
 def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=True):

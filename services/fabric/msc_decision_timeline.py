@@ -71,9 +71,7 @@ def _project(con,cycle,now,environ):
     denied=rejections.matching(con,cycle) is not None
     cancelled=cancellation.get(con,cid)
     paused,resumed=pause.latest(con,cid)
-    corrected=con.execute("SELECT previous_cycle_id,current_cycle_id,correction_sha256,receipt_json FROM cognitive_decision_corrections WHERE previous_cycle_id=?",(cid,)).fetchone()
-    if corrected:
-        corrections.read_receipt(corrected)
+    corrected=corrections.verified_chain(con,cid)
     superseded=con.execute("SELECT previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cid,)).fetchone()
     if superseded:
         r=json.loads(superseded[3])
@@ -124,6 +122,7 @@ def _project(con,cycle,now,environ):
         "revision_sha256":rev["revision_sha256"],"validity":validity,"deferred_status":queue,
         "review_record_count":len(recorded),"configured_unexpired_review_count":current_count,"revoked_review_count":revoked_count,
         "reviewer_authenticated_now":False,"pause_generation":paused["generation"] if paused else None,
+        "verified_correction_link_count":len(corrected),"correction_terminal_current_verified":False,
         "steps":[{"number":aliases[k],"mandatory":k in required,
             "prerequisites":[aliases[d] for d in steps[k]["depends_on"]],
             "status":"reconciliation_held" if k in uncertain else "not_verified"} for k in order],

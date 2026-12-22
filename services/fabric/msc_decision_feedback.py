@@ -33,19 +33,25 @@ def _persist(con,receipt,now):
         raise RuntimeError("decision_feedback_transaction_required")
     if any(receipt.get(k) is not False for k in ("native_effect_verified","policy_changed","learning_dispatched","automatic_adjustment_allowed","execution_allowed","grants_authority")) or receipt.get("verified_outcome") is not None or receipt.get("prediction_error") is not None:
         raise ValueError("decision_feedback_authority_invalid")
+    from services.fabric.msc_plan_timing import instant
+    at=instant(now)
     receipt={**receipt,"feedback_sha256":digest(receipt)}
-    row=con.execute("""SELECT feedback_sha256,revision_sha256,receipt_json
+    row=con.execute("""SELECT feedback_sha256,revision_sha256,receipt_json,created_at
         FROM cognitive_decision_feedback_receipts WHERE cycle_id=? AND source_kind=? AND source_sha256=?""",
         (receipt["cycle_id"],receipt["source_kind"],receipt["source_sha256"])).fetchone()
     if row:
         if row[0]!=receipt["feedback_sha256"] or row[1]!=receipt["revision_sha256"] or json.loads(row[2])!=receipt:
             raise ValueError("decision_feedback_receipt_mismatch")
+        if instant(row[3])>at:
+            raise PermissionError("decision_feedback_clock_regressed")
         return receipt
+    if con.execute("SELECT COUNT(*) FROM cognitive_decision_feedback_receipts WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()[0]>=128:
+        raise PermissionError("decision_feedback_inventory_capacity")
     con.execute("INSERT INTO cognitive_decision_feedback_receipts VALUES(?,?,?,?,?,?,?)",
         (receipt["feedback_sha256"],receipt["cycle_id"],receipt["revision_sha256"],receipt["source_kind"],
          receipt["source_sha256"],json.dumps(receipt,sort_keys=True),now))
-    saved=con.execute("SELECT feedback_sha256,revision_sha256,receipt_json FROM cognitive_decision_feedback_receipts WHERE cycle_id=? AND source_kind=? AND source_sha256=?",(receipt["cycle_id"],receipt["source_kind"],receipt["source_sha256"])).fetchone()
-    if saved is None or saved[0]!=receipt["feedback_sha256"] or saved[1]!=receipt["revision_sha256"] or json.loads(saved[2])!=receipt:
+    saved=con.execute("SELECT feedback_sha256,revision_sha256,receipt_json,created_at FROM cognitive_decision_feedback_receipts WHERE cycle_id=? AND source_kind=? AND source_sha256=?",(receipt["cycle_id"],receipt["source_kind"],receipt["source_sha256"])).fetchone()
+    if saved is None or saved[0]!=receipt["feedback_sha256"] or saved[1]!=receipt["revision_sha256"] or json.loads(saved[2])!=receipt or instant(saved[3])!=at:
         raise ValueError("decision_feedback_write_postcondition")
     return receipt
 

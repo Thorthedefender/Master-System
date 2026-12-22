@@ -24,6 +24,6 @@ class PlanningAcceptanceTests(unittest.TestCase):
         self.assertFalse(verify_cycle_outcome(c)["success_verified"])
 
     def test_matrix_includes_new_native_and_rollback_cases(self):
-        for name in ("native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure"):
+        for name in ("native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure","native_rejection_publication_fence"):
             self.assertIn(name,CASES)
-        self.assertEqual(len(CASES),16)
+        self.assertEqual(len(CASES),17)

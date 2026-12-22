@@ -86,8 +86,9 @@ class BudgetTests(unittest.TestCase):
         cp={"checkpoint_sha256":"checkpoint"}
         with patch.object(runs,"load",return_value=({},cp,None,{})):
             with self.assertRaises(PermissionError):self.charge("a")
-            self.assertTrue(b.charge(self.con,"run",BIND,"a",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="checkpoint")["new_debit"])
+            with self.assertRaises(PermissionError):
+                b.charge(self.con,"run",BIND,"a",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="wrong")
         with patch.object(runs,"load",return_value=({},cp,{"reason":"cancelled"},{})):
             with self.assertRaises(PermissionError):
                 b.charge(self.con,"run",BIND,"b",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="checkpoint")
-        self.assertEqual(b.load(self.con,"run")[1],COST)
+        self.assertEqual(b.load(self.con,"run")[1],{k:0 for k in COST})

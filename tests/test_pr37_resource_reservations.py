@@ -108,7 +108,7 @@ class ReservationTests(unittest.TestCase):
         self.con.execute(approval.DDL)
         self.con.execute(approval.REVOCATIONS_DDL)
         c,r=fixture("a")
-        r.update(grant_id="grant-a",scope_sha256="scope")
+        r.update(grant_id="grant-a",scope_sha256="scope",schema=approval.SCHEMA,execution_allowed=False,grants_authority=False)
         r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         reserve(self.con,c,r,NOW,environ=self.env)
         self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?,?)",

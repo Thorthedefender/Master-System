@@ -1,4 +1,5 @@
 """PR37-159: bounded, owner-fair local review reservation selection."""
+from services.fabric.msc_autonomy_atomic import atomic
 from collections import defaultdict
 from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_scheduler as scheduler
@@ -17,7 +18,15 @@ def inspect(con,now,*,environ=None):
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks ORDER BY task_id LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
     if len(ids)>tasks.MAX_TASKS:
         raise ValueError("autonomy_fairness_registry_limit")
-    active=defaultdict(int);counts=defaultdict(int);last={};eligible=[];held=0
+    active=defaultdict(int);counts=defaultdict(int);last={};eligible=[];held=0;reserved=0
+    # Retained locks, uncertainty and unacknowledged attempts consume capacity
+    # even when the task is no longer in RESERVED state.
+    occupied={r[0] for r in con.execute("""SELECT task_id FROM cognitive_autonomy_conflict_locks
+        UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
+        UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
+        ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL""")}
+    if not occupied<={r[0] for r in ids}:
+        raise ValueError("autonomy_fairness_orphan_capacity")
     for (tid,) in ids:
         task=tasks.load(con,tid);owner=(task["project"],task["owner"])
         if current<expiry(task["changed_at"]):
@@ -31,6 +40,8 @@ def inspect(con,now,*,environ=None):
                 counts[owner]+=1
                 last[owner]=max(last.get(owner,at),at)
         if task["state"]=="RESERVED":
+            reserved+=1
+        if task["state"]=="RESERVED" or tid in occupied:
             active[owner]+=1
         if task["state"]!="QUEUED":
             continue
@@ -60,15 +71,16 @@ def inspect(con,now,*,environ=None):
         return (owner in last,last.get(owner,expiry(t["created_at"])),counts[owner],
                 expiry(t["created_at"]),t["task_id"])
     available.sort(key=rank)
-    reserved=sum(active.values())
-    selected=available[0] if available and reserved<MAX_RESERVED else None
+    capacity_used=sum(active.values())
+    selected=available[0] if available and capacity_used<MAX_RESERVED else None
     oldest=max((int((current-expiry(t["created_at"])).total_seconds()) for t in eligible),default=0)
     return {"selected":selected,"eligible_count":len(eligible),"policy_held_count":held,
-            "reserved_count":reserved,"oldest_eligible_age_seconds":oldest,
+            "reserved_count":reserved,"occupied_capacity_count":capacity_used,"oldest_eligible_age_seconds":oldest,
             "owner_capacity_blocked":len(eligible)-len(available),
-            "global_capacity_blocked":reserved>=MAX_RESERVED,
+            "global_capacity_blocked":capacity_used>=MAX_RESERVED,
             "execution_allowed":False,"grants_authority":False}
 
+@atomic
 def reserve(con,task_id,expected_revision,expected_task_sha256,now,*,environ=None):
     """Selection and mutation must share one immediate transaction."""
     if type(expected_revision) is not int or expected_revision<1:

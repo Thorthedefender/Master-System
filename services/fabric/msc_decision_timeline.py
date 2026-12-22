@@ -31,6 +31,22 @@ def project(con,cycle,now,*,environ):
     except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
         return unavailable()
 
+def local_source_status(con,cycle):
+    """Read only the local withdrawal fence, not live provider data or grants."""
+    from services.fabric import msc_source_withdrawal as withdrawal
+    from services.fabric.msc_context_manifest import ContextHold
+    ev=cycle["evidence"]
+    deps=ev.get("source_dependencies")
+    if deps is None:
+        return "unavailable"
+    try:
+        withdrawal.verify_cycle_registry(con,cycle["cycle_id"],deps,ev.get("domain_adapter",{}),ev.get("source_dependency_registry"))
+    except ContextHold as exc:
+        return "withdrawn" if "native_source_explicitly_withdrawn" in exc.gaps else "unavailable"
+    except (ValueError,TypeError,KeyError,sqlite3.Error):
+        return "unavailable"
+    return "no_local_withdrawal_detected"
+
 def _project(con,cycle,now,environ):
     rev=verify_cycle_plan_revision(cycle)
     cid=cycle["cycle_id"]
@@ -93,9 +109,10 @@ def _project(con,cycle,now,environ):
             queue="expired"
     state=recovery(con,cycle) if load(con,cycle) is not None else None
     uncertain=set(state["reconciliation_held_steps"]) if state else set()
+    source_status=local_source_status(con,cycle)
     status=("cancelled" if cancelled else "corrected" if corrected else "superseded" if superseded else
             "denied" if denied else "paused" if paused and not resumed else
-            "expired" if validity=="expired" else "reconciliation_held" if uncertain else
+            "source_withdrawn" if source_status=="withdrawn" else "expired" if validity=="expired" else "reconciliation_held" if uncertain else
             "deferred" if queue=="waiting" else "review_held")
     if not uncertain<=set(steps):
         raise ValueError("timeline_checkpoint_invalid")
@@ -107,4 +124,4 @@ def _project(con,cycle,now,environ):
             "prerequisites":[aliases[d] for d in steps[k]["depends_on"]],
             "status":"reconciliation_held" if k in uncertain else "not_verified"} for k in order],
         "native_verified_completed_count":0,"actual_outcome_verified":False,
-        "current_source_revalidated":False,"execution_allowed":False,"grants_authority":False}
+        "local_source_withdrawal_status":source_status,"current_source_revalidated":False,"execution_allowed":False,"grants_authority":False}

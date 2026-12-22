@@ -247,6 +247,8 @@ def recovery(con,cycle):
                 or r.get("execution_allowed") is not False or r.get("postcondition_verified") is not False
                 or r.get("status") not in ("unknown","diverged","matched_projection_only")):
                 raise ValueError("checkpoint_divergence_binding_changed")
+            from services.fabric.msc_effect_divergence import verify_observation
+            verify_observation(cycle,base[key],r)
             if r["status"]!="matched_projection_only" and key not in held:
                 raise ValueError("checkpoint_divergence_uncertainty_missing")
     affected=set(held)

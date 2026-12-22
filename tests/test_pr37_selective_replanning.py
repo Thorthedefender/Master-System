@@ -41,3 +41,15 @@ class ReplanningTests(unittest.TestCase):
                 with self.assertRaises(ValueError):assess(c,c,s)
     def test_unknown_checkpoint_denied(self):
         with self.assertRaises(ValueError):compare(graph(),graph(),global_change=False,protected=["x"])
+
+    def test_domain_revision_change_invalidates_all_retained_steps(self):
+        from copy import deepcopy
+        a={"declared":True,"scope_admitted":True,"cycle_id":"old","revision_sha256":"r","scope_sha256":"s","objective_sha256":"o"}
+        b={**a,"cycle_id":"new","revision_sha256":"n"}
+        c={"evidence":{"plan_graph":graph(),"source_dependencies":{"dependencies":[],"world_revision":1,"rule_revision":"r"},
+            "domain_adapter":{"typed":True,"native_evidence":{"source_revision_sha256":"old"}}},"observations":{},"constraints":[]}
+        fresh=deepcopy(c);fresh["evidence"]["domain_adapter"]["native_evidence"]["source_revision_sha256"]="new"
+        with patch("services.fabric.msc_selective_replanning.verify_cycle_plan_revision",side_effect=[a,b]):
+            result=assess(c,fresh)
+        self.assertTrue(result["global_input_or_source_change"])
+        self.assertEqual(result["affected_steps"],["a","b","c"])

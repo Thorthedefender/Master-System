@@ -127,7 +127,7 @@ def read_footprint(con,inputs):
         total=con.execute("SELECT COUNT(*) FROM "+table).fetchone()[0]
         tables.append({"table":table,"returned_record_count":min(limit,len(rows)),"total_records":total,
             "selection_boundary_ambiguous":ambiguous,
-            "selected_identity_sha256":None if ambiguous else digest([[r[k] for k in ids] for r in rows[:limit]])})
+            "selected_identity_sha256":None if ambiguous else digest(sorted([[r[k] for k in ids] for r in rows[:limit]]))})
     # The native summary also aggregates the predictions table, and temporal
     # and freshness metadata are read for selected entities/relations.
     return {"effect":"read_only","tables":tables,"returned_record_count":sum(r["returned_record_count"] for r in tables),
@@ -135,6 +135,24 @@ def read_footprint(con,inputs):
         "additional_read_dependencies":["world_temporal_observations","in_memory_freshness"],
         "full_route_executed":False,"project_isolation_verified":False,
         "expected_world_writes":[],"expected_external_effects":[]}
+
+def verify_observe_triggers(con):
+    """Reject unexpected trigger side effects rather than claiming a full footprint."""
+    expected={}
+    for table in ("world_entities","world_events"):
+        for action in ("INSERT","UPDATE","DELETE"):
+            name=f"revision_{table}_{action.lower()}"
+            expected[name]=f"CREATE TRIGGER {name} AFTER {action} ON {table} BEGIN UPDATE world_snapshot_revision SET revision=revision+1 WHERE singleton=1; END"
+    expected["world_subscription_capture"]="CREATE TRIGGER world_subscription_capture AFTER INSERT ON world_events BEGIN INSERT INTO world_subscription_feed(event_id,event_type) VALUES(NEW.event_id,NEW.event_type); END"
+    def normalized(sql):
+        return "".join(sql.lower().split()).replace("ifnotexists","")
+    rows=con.execute("SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('world_entities','world_events','world_snapshot_revision','world_subscription_feed') LIMIT 16").fetchall()
+    if {r["name"]:normalized(r["sql"]) for r in rows}!= {k:normalized(v) for k,v in expected.items()}:
+        raise ValueError("impact_native_trigger_contract_changed")
+    from services.fabric.msc_world_subscription import position
+    _,head=position(con)
+    if head>=2**63-1:
+        raise ValueError("impact_subscription_capacity_exhausted")
 
 def observe_footprint(con,revision,world,inputs,goal,target_ids):
     inputs_valid("world.observe",inputs)
@@ -156,6 +174,7 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
     # temporally tracked entity without metadata. Temporal writes are not
     # supported by this adapter.
     temporal.check_write(con,eid,None,existing)
+    verify_observe_triggers(con)
     proposed=_merge_state(existing["state"],_safe(inputs["state"])) if existing else _safe(inputs["state"])
     candidate={"entity_id":eid,"kind":inputs["kind"],"name":inputs["name"],"state":proposed,
         "source_kind":None,"source_ref":None}
@@ -168,7 +187,10 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
         "before_state_sha256":digest(existing["state"]) if existing else None,"expected_state_sha256":digest(proposed),
         "state_changed":existing is None or canonical(existing["state"])!=canonical(proposed),
         "expected_world_writes":[{"table":"world_entities","operation":"update" if existing else "insert","count":1},
-            {"table":"world_events","operation":"insert","count":1}],
+            {"table":"world_events","operation":"insert","count":1},
+            {"table":"world_subscription_feed","operation":"insert","count":1},
+            {"table":"world_snapshot_revision","operation":"update","count":1},
+            {"table":"sqlite_sequence","operation":"advance_allocator","count":1}],
         "expected_revision_increment":2,"expected_metadata_update":True,
         "expected_external_effects":["in_memory_freshness_update"]+(["fabric_sensor_fusion_pulse"] if world.fabric is not None else []),
         "cross_store_effect_count_verified":False,"full_route_executed":False,"project_isolation_verified":False}
@@ -200,7 +222,8 @@ def inspect(con,engine,cycle,review,now):
         blockers=[]
         if not supported: blockers.append("native_impact_adapter_unsupported")
         if grant is None: blockers.append("exact_impact_preview_grant_missing")
-        if graph["review_hold"]: blockers.append("candidate_contract_held")
+        # A held plan still needs a read-only impact preview. Its original
+        # blockers remain visible; the preview never lifts them.
         if step["capability_id"]=="world.observe" and (not targets or len({i for ids in target_map.values() for i in ids})>targets["maximum_records"]):
             blockers.append("declared_target_budget_missing_or_exceeded")
         if grant is not None and not blockers: matched_grants[key]=grant
@@ -226,7 +249,7 @@ def inspect(con,engine,cycle,review,now):
                         inputs=matched_grants[key]["inputs"]
                         result["native_footprint"]=read_footprint(world_con,inputs) if step["capability_id"]=="world.state" else observe_footprint(world_con,revision,world,inputs,cycle["goal"],target_map.get(key,[]))
                         result["native_footprint_available"]=True
-                    except (ValueError,TypeError,KeyError,PermissionError,sqlite3.Error,OverflowError,RecursionError):
+                    except (ValueError,TypeError,KeyError,PermissionError,sqlite3.Error,OverflowError,RecursionError,RuntimeError):
                         result["blockers"].append("native_impact_target_or_read_held")
         except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,RuntimeError):
             revision=None
@@ -254,7 +277,7 @@ def inspect(con,engine,cycle,review,now):
             "reported_estimate":variant["reported_estimate"],"reported_resource_envelope":variant["reported_resource_envelope"],
             "candidate_blockers":variant["blockers"],"actual_impact_verified":False,"review_hold":True})
     material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
-        "review_receipt_sha256":review["receipt_sha256"],"candidate_preview_sha256":static["preview_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],"candidate_preview_sha256":static["preview_sha256"],"impact_policy_sha256":digest(grants),
         "world_revision":revision,"checked_at":now.isoformat(),"finished_at":finished.isoformat(),
         "steps":list(results.values()),"variants":variants,"preview_only":True,
         "mutation_performed":False,"dispatch_performed":False,"actual_effect_verified":False,

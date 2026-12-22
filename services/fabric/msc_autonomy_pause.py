@@ -20,7 +20,7 @@ def genesis():
     return {"schema":SCHEMA,"revision":0,"state":"OPEN","control_sha256":digest([SCHEMA,"genesis"])}
 
 def load(con):
-    previous=genesis();last_stop=None
+    previous=genesis();last_stop=None;used_grants=set()
     rows=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_admission_controls ORDER BY revision LIMIT ?",(MAX_HISTORY+1,)).fetchall()
     if len(rows)>MAX_HISTORY:
         raise ValueError("autonomy_control_history_limit")
@@ -38,6 +38,11 @@ def load(con):
             raise ValueError("autonomy_control_deadline_invalid")
         if previous["revision"] and changed<expiry(previous["changed_at"]):
             raise ValueError("autonomy_control_clock_invalid")
+        if r["state"] in ("EMERGENCY_STOPPED","OPEN"):
+            fingerprint=r.get("grant_fingerprint")
+            if type(fingerprint) is not str or fingerprint in used_grants:
+                raise ValueError("autonomy_control_grant_reused")
+            used_grants.add(fingerprint)
         if r["state"]=="EMERGENCY_STOPPED":
             if (deadline!=changed or not changed<expiry(r["grant_expires_at"])
                 or any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("grant_id","operator"))
@@ -52,7 +57,7 @@ def load(con):
                 raise ValueError("autonomy_resume_control_invalid")
         previous=r
     latch=con.execute("SELECT revision,control_sha256 FROM cognitive_autonomy_emergency_latch WHERE singleton=1").fetchone()
-    if latch!=last_stop:
+    if (tuple(latch) if latch is not None else None)!=last_stop:
         raise ValueError("autonomy_emergency_latch_mismatch")
     return previous
 
@@ -110,6 +115,7 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
     from services.fabric import msc_autonomy_cancellation as cancellation
     from services.fabric import msc_autonomy_conflict_locks as conflicts
+    from services.fabric import msc_autonomy_review_leases as leases
     scheduler.tx(con);current=clock(now);control=load(con)
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_drain_page_invalid")
@@ -124,8 +130,12 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
         task=tasks.load(con,tid)
         hold=uncertainty.load(con,tid)
         lock=conflicts.load(con,tid)
+        lease=leases.load(con,tid)
+        if lease and current<expiry(lease["issued_at"]):
+            raise PermissionError("autonomy_drain_clock_regressed")
+        cancellation_missing=False
         if task["state"]=="CANCELLED":
-            cancellation.status(con,tid)  # Validate retained cancellation evidence before reporting quiescence.
+            cancellation_missing=cancellation.status(con,tid)["legacy_cancellation"]
         rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
         if len(rows)>attempts.MAX_ATTEMPTS:
             raise ValueError("autonomy_drain_attempt_limit")
@@ -143,7 +153,7 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
             event=tasks.verify(raw,"event_sha256")
             if event["reason"]=="dispatch_uncertain":
                 retained_uncertainty.append(event["event_sha256"])
-        if task["state"]=="RESERVED" or pending or hold or lock or retained_uncertainty:
+        if task["state"]=="RESERVED" or pending or hold or lock or retained_uncertainty or cancellation_missing:
             unresolved.append({"task_id":tid,"state":task["state"],"task_sha256":task["task_sha256"],
                 "pending_attempt_ids":pending,"hold_sha256":hold["receipt_sha256"] if hold else None,
                 "uncertainty_event_sha256":retained_uncertainty,

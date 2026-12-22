@@ -139,6 +139,32 @@ def verified_original(con,row):
         raise ValueError("decision_rejection_denial_missing")
     return receipt,original,old
 
+def stable_native_identity(cycle):
+    """Compare native evidence without treating elapsed sampling age as new evidence.
+    Keep the original stored fingerprints intact for historic receipt verification.
+    """
+    source=cycle["evidence"]["source_dependencies"]
+    world=cycle.get("world_context",{}).get("relevant_entities",[])
+    rows={r["entity_id"]:r for r in world}
+    if len(rows)!=len(world):
+        raise ValueError("rejection_duplicate_world_projection")
+    native={}
+    for dep in source["dependencies"]:
+        key=digest([dep["lane"],dep["reference"]])
+        if key in native:
+            raise ValueError("rejection_dependency_duplicate")
+        value=dep["projection_sha256"]
+        if dep["lane"]=="world" and dep["reference"] in rows:
+            row=rows[dep["reference"]]
+            if digest(row)!=value:
+                raise ValueError("rejection_world_projection_mismatch")
+            freshness=row.get("freshness")
+            if type(freshness) is dict:
+                value=digest({**row,"freshness":{k:v for k,v in freshness.items() if k!="age_seconds"}})
+        native[key]=value
+    native["rule_revision"]=source["rule_revision"]
+    return digest(native)
+
 def matching(con,cycle):
     revision,proposal,native=identity(cycle)
     row=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
@@ -152,14 +178,29 @@ def matching(con,cycle):
     budget=[MAX_EQUIVALENCE_SEARCH]
     # Bounded lookup of unchanged native evidence, followed by immutable
     # original-cycle verification. Do not claim general semantic equivalence.
-    rows=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
-        FROM cognitive_decision_rejections WHERE native_evidence_sha256=? ORDER BY cycle_id LIMIT 65""",(native,)).fetchall()
+    if cycle.get("world_context",{}).get("relevant_entities"):
+        # Age-dependent historic fingerprints cannot be looked up by the current
+        # native hash alone. Bound the fallback to the same admitted objective/scope.
+        rows=con.execute("""SELECT r.rejection_sha256,r.proposal_sha256,r.native_evidence_sha256,r.receipt_json,r.cycle_id
+            FROM cognitive_decision_rejections r LEFT JOIN cognitive_cycles c ON c.cycle_id=r.cycle_id
+            WHERE r.native_evidence_sha256=? OR r.proposal_sha256=? OR
+            (json_extract(c.result_json,'$.evidence.plan_revision.scope_sha256')=? AND
+             json_extract(c.result_json,'$.evidence.plan_revision.objective_sha256')=?)
+            ORDER BY r.cycle_id LIMIT 65""",(native,proposal,revision["scope_sha256"],revision["objective_sha256"])).fetchall()
+    else:
+        rows=con.execute("""SELECT rejection_sha256,proposal_sha256,native_evidence_sha256,receipt_json,cycle_id
+            FROM cognitive_decision_rejections WHERE native_evidence_sha256=? ORDER BY cycle_id LIMIT 65""",(native,)).fetchall()
+    stable=stable_native_identity(cycle)
     if len(rows)>64:
         raise PermissionError("decision_rejection_equivalence_budget_exceeded")
     for prior in rows:
         receipt,original,old=verified_original(con,prior)
         if (old["scope_sha256"],old["objective_sha256"])!=(revision["scope_sha256"],revision["objective_sha256"]):
             continue
+        if prior[2]!=native and stable_native_identity(original)!=stable:
+            continue
+        if prior[1]==proposal:
+            return receipt
         old_shape=structural_identity(original)
         if (shape is not None and old_shape is not None and shape==old_shape) or (
             (shape is None or old_shape is None) and equivalent_graph(cycle,original,budget)):

@@ -3,6 +3,7 @@
 Nominations are local bookkeeping, never a worker claim or a dispatch.
 Only the trusted internal coordinator may reconcile operator environment policy.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 import os
 from datetime import timedelta
@@ -252,6 +253,7 @@ def preview(con,*,environ=None):
         "cadence":cadence.assess(desired),"execution_allowed":False,"grants_authority":False}
     return seal(result,"preview_sha256")
 
+@atomic
 def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=None):
     """Apply only exact server policy; caller cannot supply schedules or owner."""
     tx(con); current=clock(now); desired=policy(environ); old=config(con)
@@ -318,8 +320,11 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
         else:
             con.execute("INSERT INTO cognitive_autonomy_schedules VALUES(?,?,?,?,?,NULL,?)",
                 (sid,definition["owner"],job_key(definition),revision,r["next_due"],json.dumps(r,sort_keys=True)))
+    if config(con)!=receipt or any(schedule_row(con,sid)[0]!=r for sid,_,_,r in changes):
+        raise ValueError("scheduler_reconcile_readback")
     return receipt
 
+@atomic
 def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now,*,environ=None):
     """CAS consumes one due slot, never creates/claims a worker. No catch-up burst."""
     tx(con);current=clock(now);admission.require_open(con);cfg=config(con)
@@ -371,4 +376,6 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     if last is not None and r.get("history_start_sequence") is None:
         archive(con,schedule_id,last)
     archive(con,schedule_id,receipt)
+    if schedule_row(con,schedule_id)!=(new,receipt) or historical_nomination(con,schedule_id,count)!=receipt:
+        raise ValueError("scheduler_nomination_readback")
     return receipt

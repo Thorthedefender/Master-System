@@ -1,7 +1,7 @@
 """PR37-139: per-action durable local postconditions, not external effect proof."""
 import json
 from services.fabric.msc_goal_normalization import digest
-from services.fabric.msc_decision_idempotency import lookup,reconcile_deferred,reconcile_checkpoints
+from services.fabric.msc_decision_idempotency import lookup,reconcile_deferred,reconcile_checkpoints,SELECT as OP_SELECT,clock
 from services.fabric.msc_plan_approval import store_or_check
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 
@@ -20,14 +20,20 @@ def check(con,binding,cycle,review,now):
         or review.get("scope_sha256")!=rev["scope_sha256"]
         or review.get("operator_review_attested") is not True or review.get("execution_approval") is not False):
         raise PermissionError("local_postcondition_binding_denied")
-    store_or_check(con,review,record=False,now=now)
+    if store_or_check(con,review,record=False,now=now)!=review:
+        raise PermissionError("local_postcondition_review_changed")
     op=lookup(con,binding)
     if op is None:
         return {"schema":SCHEMA,"status":"missing_operation_receipt","local_postcondition_verified":False,
                 "external_effect_verified":False,"plan_step_completed":False,"execution_allowed":False}
+    operation_row=con.execute(OP_SELECT,(binding["key_sha256"],)).fetchone()
+    if operation_row is None or clock(operation_row[5])>clock(now):
+        raise ValueError("local_postcondition_operation_clock_invalid")
     action=binding["action"]
     result=op["result"]
     # Reconstruct the bounded action parameter domain and pin the exact grant.
+    if action=="plan_checkpoint_review" and (type(result.get("uncertainties")) is not list or len(result["uncertainties"])>32):
+        raise ValueError("local_postcondition_uncertainty_budget")
     parameters=[{}] if action!="plan_checkpoint_review" else [
         {"uncertain_step_id":key} for key in [None,*[r["step_id"] for r in result["uncertainties"]]]]
     matches=[p for p in parameters if binding["payload_sha256"]==digest({"action":action,
@@ -54,18 +60,19 @@ def check(con,binding,cycle,review,now):
         "plan_step_completed":False,"transport_status_used_as_proof":False,
         "execution_allowed":False,"grants_authority":False}
     receipt["postcondition_sha256"]=digest(receipt)
-    old=con.execute("SELECT operation_sha256,receipt_json FROM cognitive_local_postconditions WHERE key_sha256=?",
+    old=con.execute("SELECT operation_sha256,receipt_json,created_at FROM cognitive_local_postconditions WHERE key_sha256=?",
                     (binding["key_sha256"],)).fetchone()
     if old:
-        if old[0]!=op["operation_sha256"] or json.loads(old[1])!=receipt:
+        if (old[0]!=op["operation_sha256"] or json.loads(old[1])!=receipt
+            or not clock(operation_row[5])<=clock(old[2])<=clock(now)):
             raise ValueError("local_postcondition_receipt_mismatch")
     else:
         con.execute("SAVEPOINT local_postcondition_write")
         try:
             con.execute("INSERT INTO cognitive_local_postconditions VALUES(?,?,?,?)",
                         (binding["key_sha256"],op["operation_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
-            saved=con.execute("SELECT operation_sha256,receipt_json FROM cognitive_local_postconditions WHERE key_sha256=?",(binding["key_sha256"],)).fetchone()
-            if saved is None or saved[0]!=op["operation_sha256"] or json.loads(saved[1])!=receipt:
+            saved=con.execute("SELECT operation_sha256,receipt_json,created_at FROM cognitive_local_postconditions WHERE key_sha256=?",(binding["key_sha256"],)).fetchone()
+            if saved is None or saved[0]!=op["operation_sha256"] or json.loads(saved[1])!=receipt or clock(saved[2])!=clock(now):
                 raise ValueError("local_postcondition_write_mismatch")
         except BaseException:
             con.execute("ROLLBACK TO local_postcondition_write")

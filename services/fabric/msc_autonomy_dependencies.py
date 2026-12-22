@@ -172,11 +172,13 @@ def progress(con,now,*,after="",limit=8,environ=None):
     if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_dependency_progress_page_invalid")
     rows=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks WHERE state='HELD'
-        AND task_id>? AND json_extract(receipt_json,'$.reason')='dependency_declared'
+        AND task_id>?
         ORDER BY task_id LIMIT ?""",(after,limit+1)).fetchall()
     progressed=[];held=[]
     for (tid,) in rows[:limit]:
         child=tasks.load(con,tid)
+        if child["reason"]!="dependency_declared":
+            continue
         if not inspect(con,child,current)["all_satisfied"]:
             held.append({"task_id":tid,"reason":"dependency_unresolved"});continue
         try:

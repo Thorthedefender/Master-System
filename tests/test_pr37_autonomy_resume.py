@@ -110,3 +110,12 @@ class ResumeTests(unittest.TestCase):
             self.assertFalse(pin["local_resume_ready"])
             self.assertEqual(pin["review_run_inventory"],active)
             with self.assertRaises(PermissionError):self.apply(pin,self.resume_grant(pin))
+
+    def test_native_row_factory_stop_resume_with_nonempty_task_evidence(self):
+        self.con.row_factory=sqlite3.Row
+        self.stop()
+        pin=r.preview(self.con,self.now,environ=self.e)
+        self.assertTrue(pin["local_resume_ready"])
+        result=self.apply(pin,self.resume_grant(pin))
+        self.assertEqual(result["state"],"OPEN")
+        self.assertEqual(p.load(self.con),result)

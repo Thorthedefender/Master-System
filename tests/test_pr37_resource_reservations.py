@@ -88,7 +88,8 @@ class ReservationTests(unittest.TestCase):
             try:
                 b.execute("BEGIN IMMEDIATE")
                 self.assertEqual(sweep(b,NOW+timedelta(seconds=30)),1);b.commit()
-                self.assertTrue(release(b,"a","cancelled",NOW)["duplicate"])
+                b.execute("BEGIN IMMEDIATE")
+                self.assertTrue(release(b,"a","cancelled",NOW+timedelta(seconds=30))["duplicate"])
             finally:b.close()
 
     def test_failed_admission_rolls_back_expiry_sweep(self):
@@ -100,3 +101,32 @@ class ReservationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):reserve(self.con,c,r,later,environ=self.env)
         self.assertEqual(self.con.execute("SELECT status FROM cognitive_resource_reservations WHERE cycle_id='a'").fetchone()[0],"active")
         self.assertIsNone(self.con.execute("SELECT 1 FROM cognitive_resource_reservations WHERE cycle_id='b'").fetchone())
+
+    def test_exact_durable_revocation_releases_only_matching_reservation(self):
+        from services.fabric.msc_resource_reservations import reconcile_revoked
+        from services.fabric import msc_plan_approval as approval
+        self.con.execute(approval.DDL)
+        self.con.execute(approval.REVOCATIONS_DDL)
+        c,r=fixture("a")
+        r.update(grant_id="grant-a",scope_sha256="scope")
+        r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        reserve(self.con,c,r,NOW,environ=self.env)
+        self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?,?)",
+            ("grant-a","a","a",json.dumps(r),NOW.isoformat()))
+        self.assertEqual(reconcile_revoked(self.con,NOW),0)
+        approval.revoke(self.con,r,NOW)
+        self.assertEqual(reconcile_revoked(self.con,NOW),1)
+        self.assertEqual(reconcile_revoked(self.con,NOW),0)
+        self.assertEqual(json.loads(self.con.execute("SELECT release_json FROM cognitive_resource_reservations").fetchone()[0])["reason"],"review_revoked")
+        self.assertTrue(self.reserve("b")["created"])
+
+    def test_release_and_sweep_require_caller_transaction(self):
+        self.con.commit()
+        for call in (lambda:release(self.con,"a","cancelled",NOW),lambda:sweep(self.con,NOW)):
+            with self.assertRaises(RuntimeError):call()
+
+    def test_released_reservation_replay_cannot_regress_clock(self):
+        self.reserve("a")
+        release(self.con,"a","cancelled",NOW+timedelta(seconds=1))
+        with self.assertRaises(ValueError):release(self.con,"a","cancelled",NOW)
+        with self.assertRaises(PermissionError):self.reserve("a")

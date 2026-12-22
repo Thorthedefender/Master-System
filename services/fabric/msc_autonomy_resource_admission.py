@@ -37,8 +37,10 @@ def measure(con):
             if quota!="max":
                 capacity=min(capacity,int(quota)*1000//int(period))
             ceiling=(group/"memory.max").read_text().strip()
-            if ceiling!="max":
-                available=min(available,max(0,int(ceiling)-int((group/"memory.current").read_text().strip())))
+            high=group/"memory.high"
+            ceilings=[int(v) for v in (ceiling,high.read_text().strip() if high.exists() else "max") if v!="max"]
+            if ceilings:
+                available=min(available,max(0,min(ceilings)-int((group/"memory.current").read_text().strip())))
             if group==root:
                 break
             group=group.parent
@@ -73,13 +75,13 @@ def evaluate(sample,active):
     return blockers
 
 def occupied(con):
+    from services.fabric import msc_autonomy_tasks as tasks
     rows=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks WHERE state='RESERVED'
         UNION SELECT task_id FROM cognitive_autonomy_conflict_locks
         UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
         UNION SELECT task_id FROM cognitive_autonomy_task_events WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain'
         UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
-            ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL""").fetchall()
-    from services.fabric import msc_autonomy_tasks as tasks
+            ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL LIMIT ?""",(tasks.MAX_TASKS+1,)).fetchall()
     if len(rows)>tasks.MAX_TASKS:
         raise ValueError("autonomy_resource_registry_limit")
     ids={tid for (tid,) in rows}
@@ -107,6 +109,13 @@ def require_start_capacity(con,task,lease,now,*,sample=None):
     """Measure again before a new attempt; count its own reservation only once."""
     scheduler.tx(con);current=clock(now)
     require_pinned(lease)
+    from services.fabric import msc_autonomy_tasks as tasks
+    from services.fabric import msc_autonomy_review_leases as leases
+    from services.fabric.msc_plan_approval import expiry
+    if (tasks.load(con,task["task_id"])!=task or leases.load(con,task["task_id"])!=lease
+        or (lease["task_id"],lease["task_revision"],lease["task_sha256"])!=(task["task_id"],task["revision"],task["task_sha256"])
+        or not expiry(lease["issued_at"])<=current<expiry(lease["expires_at"])):
+        raise PermissionError("autonomy_resource_reservation_changed")
     ids=occupied(con)
     if task["task_id"] not in ids or task["state"]!="RESERVED":
         raise PermissionError("autonomy_resource_reservation_missing")
@@ -131,7 +140,7 @@ def verify_start_capacity(receipt,start):
 
 def require_pinned(lease):
     r=lease.get("resource_admission")
-    if (type(r) is not dict or r.get("schema")!=SCHEMA
+    if (type(r) is not dict or set(r)!={"schema","measured_at","sample","active_reservations","blockers","admitted","execution_allowed","grants_authority","resource_sha256"} or r.get("schema")!=SCHEMA
         or r.get("resource_sha256")!=digest({k:v for k,v in r.items() if k!="resource_sha256"})
         or r.get("admitted") is not True or r.get("blockers")!=[]
         or r.get("execution_allowed") is not False or r.get("grants_authority") is not False

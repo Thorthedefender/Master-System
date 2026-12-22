@@ -64,3 +64,28 @@ class PreconditionsTests(unittest.TestCase):
             review={"cycle_id":"cycle","revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],"execution_approval":False}
             with self.assertRaises(ValueError):
                 check_same_store_fence(con,SimpleNamespace(),candidate,review,datetime.now(timezone.utc))
+
+    def test_final_source_recheck_after_health_probe_fails_closed(self):
+        import sqlite3,json
+        from contextlib import ExitStack
+        from datetime import datetime,timezone
+        from services.fabric.msc_execution_preconditions import check_same_store_fence
+        c=cycle()
+        review={"cycle_id":"cycle","revision_sha256":c["evidence"]["plan_revision"]["revision_sha256"],
+            "operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT)")
+            con.execute("CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT)")
+            con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",("cycle",json.dumps(c)))
+            with ExitStack() as stack:
+                for name in ("msc_plan_approval.store_or_check","msc_plan_cancellation.require_active",
+                    "msc_plan_pause.require_unpaused","msc_decision_corrections.require_not_corrected",
+                    "msc_decision_rejections.require_not_rejected","msc_decision_validity.require_current"):
+                    stack.enter_context(patch("services.fabric."+name))
+                stack.enter_context(patch("services.fabric.msc_plan_revision.verify_registered",return_value=c["evidence"]["plan_revision"]))
+                stack.enter_context(patch("services.fabric.msc_decision_scope.recheck_live",return_value={"snapshot_matched":True}))
+                stack.enter_context(patch("services.fabric.msc_execution_preconditions.core_health",return_value={"brain":True}))
+                stack.enter_context(patch("services.fabric.msc_execution_preconditions.verify_current_cycle",
+                    side_effect=[None,None,ContextHold(["retained_world_revision_changed"])]))
+                with self.assertRaises(ContextHold):
+                    check_same_store_fence(con,SimpleNamespace(),c,review,datetime.now(timezone.utc))

@@ -54,7 +54,7 @@ class IsolationTests(unittest.TestCase):
         from services.fabric.msc_goal_normalization import digest
         g=graph();g["declared"]=True
         c={"cycle_id":"c","evidence":{"plan_graph":g}}
-        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","execution_approval":False,"grants_authority":False}
+        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"grants_authority":False}
         def report(field,flag,pin):
             r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
                 field:[{"step_id":k,flag:k!="b","blockers":["probe_failed"] if k=="b" else []} for k in g["order"]]}
@@ -64,6 +64,7 @@ class IsolationTests(unittest.TestCase):
                 report("steps","native_footprint_available","live_impact_sha256"),[])
         self.assertEqual(result["isolation"]["optional_held_steps"],["b","d"])
         self.assertEqual(result["isolation"]["mandatory_held_steps"],[])
+        self.assertEqual(result["direct_hold_reasons"],[{"step_id":"b","blockers":["native_footprint_available_held","native_read_preflight_passed_held","probe_failed"]}])
         self.assertFalse(result["execution_allowed"])
 
     def test_live_probe_rejects_resealed_authority_and_invalid_row(self):
@@ -72,7 +73,7 @@ class IsolationTests(unittest.TestCase):
         from services.fabric.msc_goal_normalization import digest
         g=graph();g["declared"]=True
         c={"cycle_id":"c","evidence":{"plan_graph":g}}
-        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","execution_approval":False,"grants_authority":False}
+        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"grants_authority":False}
         def report(field,flag,pin):
             r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
                 field:[{"step_id":k,flag:True,"blockers":[]} for k in g["order"]]}

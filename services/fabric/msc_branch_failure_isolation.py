@@ -109,8 +109,9 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
     if not graph["declared"]:
         return None
     held=set()
+    causes={}
     if (review.get("cycle_id")!=cycle["cycle_id"] or review.get("revision_sha256")!=rev["revision_sha256"]
-        or review.get("execution_approval") is not False or review.get("grants_authority") is not False):
+        or review.get("operator_review_attested") is not True or review.get("execution_approval") is not False or review.get("grants_authority") is not False):
         raise PermissionError("native_branch_operator_binding")
     for report,pin,field,flag in ((feasibility,"live_feasibility_sha256","step_checks","native_read_preflight_passed"),(impact,"live_impact_sha256","steps","native_footprint_available")):
         if (report.get(pin)!=digest({k:v for k,v in report.items() if k!=pin})
@@ -127,6 +128,14 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
                 raise ValueError("native_branch_probe_row_invalid")
             if r[flag] is not True or r["blockers"]:
                 held.add(r["step_id"])
+                causes.setdefault(r["step_id"],set()).update([*r["blockers"],flag+"_held"] if r[flag] is not True else r["blockers"])
+    if uncertainties:
+        from services.fabric.msc_plan_checkpoints import baseline,uncertainty_receipt
+        allowed={r["step_id"]:uncertainty_receipt(r) for r in baseline(cycle)}
+        if type(uncertainties) is not list or any(type(r) is not dict or r.get("step_id") not in allowed or r!=allowed[r["step_id"]] for r in uncertainties):
+            raise ValueError("native_branch_checkpoint_uncertainty_binding")
+        for row in uncertainties:
+            causes.setdefault(row["step_id"],set()).add("checkpoint_reconciliation_required")
     # A deliberately excluded branch does not become uncertain solely because
     # it was not probed. Retained checkpoint uncertainty still wins.
     held-=set(cycle["evidence"].get("plan_branches",{}).get("excluded_steps",[]))
@@ -134,5 +143,5 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
     material={"schema":"MSC-NATIVE-BRANCH-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],
         "feasibility_sha256":feasibility["live_feasibility_sha256"],"impact_sha256":impact["live_impact_sha256"],
-        "native_probe_held_steps":sorted(held),"isolation":result,"execution_allowed":False,"grants_authority":False}
+        "native_probe_held_steps":sorted(held),"direct_hold_reasons":[{"step_id":k,"blockers":sorted(causes[k])} for k in graph["order"] if k in causes and (k in held or "checkpoint_reconciliation_required" in causes[k])],"isolation":result,"execution_allowed":False,"grants_authority":False}
     return {**material,"native_isolation_sha256":digest(material)}

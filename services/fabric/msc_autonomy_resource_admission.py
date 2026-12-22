@@ -74,7 +74,8 @@ def evaluate(sample,active):
         blockers.append("disk_reserve")
     return blockers
 
-def occupied(con):
+def occupied(con,*,now=None):
+    from services.fabric.msc_plan_approval import expiry
     from services.fabric import msc_autonomy_tasks as tasks
     rows=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks WHERE state='RESERVED'
         UNION SELECT task_id FROM cognitive_autonomy_conflict_locks
@@ -88,15 +89,17 @@ def occupied(con):
     from services.fabric import msc_autonomy_conflict_locks as conflicts
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
     for tid in ids:
-        tasks.load(con,tid)
-        conflicts.load(con,tid)
-        uncertainty.load(con,tid)
+        task=tasks.load(con,tid)
+        lock=conflicts.load(con,tid)
+        hold=uncertainty.load(con,tid)
+        if now is not None and any(expiry(at)>now for at in (task["changed_at"],lock["acquired_at"] if lock else task["changed_at"],hold["reported_at"] if hold else task["changed_at"])):
+            raise PermissionError("autonomy_resource_clock_regressed")
     return ids
 
 def inspect(con,now,*,sample=None):
     scheduler.tx(con);current=clock(now)
     actual=measure(con) if sample is None else sample
-    active=len(occupied(con))
+    active=len(occupied(con,now=current))
     blockers=evaluate(actual,active)
     material={"schema":SCHEMA,"measured_at":scheduler.stamp(current),"sample":dict(actual),
         "active_reservations":active,"blockers":blockers,"admitted":not blockers,

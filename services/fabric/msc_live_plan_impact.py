@@ -344,7 +344,8 @@ def inspect(con,engine,cycle,review,now,*,compensation_step_id=None,review_deadl
 
 def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadline=None):
     """Recheck the preview policy after the outer source revalidation."""
-    if receipt.get("live_impact_sha256")!=digest({k:v for k,v in receipt.items() if k!="live_impact_sha256"}):
+    if (receipt.get("live_impact_sha256")!=digest({k:v for k,v in receipt.items() if k!="live_impact_sha256"})
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False):
         raise ValueError("impact_preview_receipt_changed")
     grants=policy()
     if digest(grants)!=receipt["impact_policy_sha256"] or now<expiry(receipt["finished_at"]):
@@ -361,10 +362,13 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadl
     if (receipt["cycle_id"]!=cycle["cycle_id"] or receipt["revision_sha256"]!=rev["revision_sha256"]
         or receipt["review_receipt_sha256"]!=review["receipt_sha256"]):
         raise PermissionError("impact_preview_return_binding_changed")
+    graph=cycle["evidence"]["plan_graph"]
+    if ([r["step_id"] for r in receipt["steps"]]!=graph["order"]
+        or len(receipt["steps"])>32):
+        raise ValueError("impact_preview_return_step_inventory_changed")
     available=[r for r in receipt["steps"] if r["native_footprint_available"]]
     if not available:
         return
-    graph=cycle["evidence"]["plan_graph"]
     steps={s["id"]:s for s in graph["steps"]}
     targets=parse_targets(cycle["observations"],graph)
     target_map=targets["steps"] if targets else {}

@@ -68,3 +68,40 @@ class OutcomeTests(unittest.TestCase):
         out=v.assess_task(self.con,self.task["task_id"],self.now)
         self.assertEqual(out["status"],"uncertain_effect")
         self.assertFalse(out["task_success_verified"])
+
+    def test_assessment_distinguishes_current_hold_from_historical_proof(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        proof=self.verify("local_hold_noop")
+        before=v.assess_task(self.con,pin["task_id"],self.now)
+        self.assertEqual(before["local_proofs"][0]["proof_sha256"],proof["proof_sha256"])
+        self.assertTrue(before["local_proofs"][0]["current_local_hold_verified"])
+        held=t.load(self.con,pin["task_id"])
+        self.transition("CANCELLED","operator_cancelled",held)
+        after=v.assess_task(self.con,pin["task_id"],self.now)
+        self.assertFalse(after["local_proofs"][0]["current_local_hold_verified"])
+        self.assertFalse(after["task_success_verified"])
+
+    def test_missing_native_lease_invalidates_local_proof(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        proof=self.verify("local_recovery_effect")
+        self.con.execute("DELETE FROM cognitive_autonomy_review_leases WHERE task_id=?",(pin["task_id"],))
+        with self.assertRaises(ValueError):v.load(self.con,proof["proof_id"])
+
+    def test_future_proof_cannot_be_replayed_or_assessed(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        earlier=self.now;self.now+=timedelta(seconds=1)
+        self.verify("local_recovery_effect")
+        with self.assertRaises(PermissionError):
+            v.verify_local(self.con,"recovery-one","local_recovery_effect",earlier)
+        with self.assertRaises(PermissionError):v.assess_task(self.con,pin["task_id"],earlier)
+
+    def test_corrupt_insert_rolls_back_only_proof_unit(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        self.con.execute("""CREATE TEMP TRIGGER corrupt_proof AFTER INSERT ON cognitive_autonomy_outcome_proofs
+            BEGIN UPDATE cognitive_autonomy_outcome_proofs SET receipt_json='{}' WHERE proof_id=NEW.proof_id; END""")
+        with self.assertRaises(ValueError):self.verify("local_recovery_effect")
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_outcome_proofs").fetchone()[0],0)
+        self.assertEqual(t.load(self.con,pin["task_id"])["state"],"HELD")
+        self.assertTrue(self.con.in_transaction)
+        self.con.execute("DROP TRIGGER corrupt_proof")
+        self.assertTrue(self.verify("local_recovery_effect")["local_effect_verified"])

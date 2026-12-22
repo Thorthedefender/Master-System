@@ -75,6 +75,31 @@ def inspect(cycle,review,attestations,now,*,environ=None):
     deps={(r["lane"],digest(r["reference"]),r["projection_sha256"]) for r in rows}
     if len(deps)!=len(rows):
         raise ValueError("evidence_attestation_dependency_duplicate")
+    # Join retained native manifest provenance to exact dependency projections.
+    # Distinct memory IDs from the same declared source must not inflate the
+    # count. These are correlation exclusions, never authentication of origin.
+    parent={ref:ref for _,ref,_ in deps}
+    def find(ref):
+        while parent[ref]!=ref:
+            ref=parent[ref]
+        return ref
+    def join(a,b):
+        a,b=find(a),find(b)
+        if a!=b: parent[max(a,b)]=min(a,b)
+    origins={}
+    manifest=cycle.get("context_manifest",{}).get("items",[])
+    if type(manifest) is not list or len(manifest)>320:
+        raise ValueError("evidence_attestation_manifest_budget")
+    for item in manifest:
+        lane={"memory":"memory","world_entity":"world","association":"association"}.get(item.get("lane"))
+        if lane is None: continue
+        ref=digest(item.get("reference"))
+        if (lane,ref,item.get("observed_projection_sha256")) not in deps: continue
+        origin,source=item.get("origin"),item.get("source_reference_sha256")
+        if type(origin) is str and origin and type(source) is str and HEX.fullmatch(source):
+            group=(origin,source)
+            if group in origins: join(ref,origins[group])
+            else: origins[group]=ref
     edges={};pins=set()
     for signed in attestations:
         if type(signed) is not dict or set(signed)!=FIELDS|{"signature"}:
@@ -96,7 +121,7 @@ def inspect(cycle,review,attestations,now,*,environ=None):
         pins.add(pin)
         # Memory and association can reference the same native record. Count
         # its reference once even across lanes and authority credentials.
-        edges.setdefault(authority["trust_group"],set()).add(m["reference_sha256"])
+        edges.setdefault(authority["trust_group"],set()).add(find(m["reference_sha256"]))
     count=count_disjoint(edges)
     material={"schema":"MSC-LIVE-EVIDENCE-CORROBORATION-1.0","cycle_id":cycle["cycle_id"],
         "revision_sha256":rev["revision_sha256"],"review_receipt_sha256":review["receipt_sha256"],

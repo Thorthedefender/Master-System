@@ -58,3 +58,23 @@ class ScheduleRevisionTests(unittest.TestCase):
         forged=s.seal({**{k:v for k,v in first.items() if k!="nomination_sha256"},"mode_sha256":"changed"},"nomination_sha256")
         self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=? WHERE sequence=1",(json.dumps(forged,sort_keys=True),))
         with self.assertRaises(ValueError):s.historical_nomination(self.con,"schedule-one",1)
+
+    def test_direct_read_rejects_resealed_disabled_tombstone(self):
+        import json
+        self.apply([definition()]);self.apply([],1,NOW+timedelta(seconds=1))
+        head=s.schedule_row(self.con,"schedule-one")[0]
+        head["definition"]["interval_seconds"]=120
+        forged=s.seal({k:v for k,v in head.items() if k!="schedule_sha256"},"schedule_sha256")
+        self.con.execute("UPDATE cognitive_autonomy_schedules SET receipt_json=?",(json.dumps(forged,sort_keys=True),))
+        with self.assertRaisesRegex(ValueError,"tombstone_binding_invalid"):
+            s.schedule_row(self.con,"schedule-one")
+
+    def test_direct_read_rejects_shortened_retained_nomination_deadline(self):
+        import json
+        self.apply([definition()]);first=self.nominate()
+        head=s.schedule_row(self.con,"schedule-one")[0]
+        head["next_due"]=s.stamp(NOW+timedelta(seconds=61))
+        forged=s.seal({k:v for k,v in head.items() if k!="schedule_sha256"},"schedule_sha256")
+        self.con.execute("UPDATE cognitive_autonomy_schedules SET next_due=?,receipt_json=?",(head["next_due"],json.dumps(forged,sort_keys=True)))
+        with self.assertRaisesRegex(ValueError,"nomination_binding_invalid"):
+            s.schedule_row(self.con,"schedule-one")

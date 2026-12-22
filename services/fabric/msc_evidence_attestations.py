@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import os
+from datetime import datetime
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_approval import ID,HEX,expiry,unique
@@ -56,6 +57,8 @@ def count_disjoint(edges):
     return len(assigned)
 
 def inspect(cycle,review,attestations,now,*,environ=None):
+    if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("evidence_attestation_clock_unverified")
     if type(attestations) is not list or len(attestations)>32:
         raise ValueError("evidence_attestation_budget")
     rev=verify_cycle_plan_revision(cycle)
@@ -66,7 +69,12 @@ def inspect(cycle,review,attestations,now,*,environ=None):
         or expiry(review["expires_at"])<=now):
         raise PermissionError("evidence_attestation_review_binding")
     authorities=policy(environ)
-    deps={(r["lane"],digest(r["reference"]),r["projection_sha256"]) for r in cycle["evidence"]["source_dependencies"]["dependencies"]}
+    rows=cycle["evidence"]["source_dependencies"]["dependencies"]
+    if type(rows) is not list or len(rows)>30:
+        raise ValueError("evidence_attestation_dependency_budget")
+    deps={(r["lane"],digest(r["reference"]),r["projection_sha256"]) for r in rows}
+    if len(deps)!=len(rows):
+        raise ValueError("evidence_attestation_dependency_duplicate")
     edges={};pins=set()
     for signed in attestations:
         if type(signed) is not dict or set(signed)!=FIELDS|{"signature"}:

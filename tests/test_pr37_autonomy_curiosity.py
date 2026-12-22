@@ -91,5 +91,7 @@ class CuriosityTests(unittest.TestCase):
             q.load(self.con,proposal["proposal_id"])
 
     def test_terminal_task_cannot_supply_new_curiosity_proposal(self):
+        from services.fabric import msc_autonomy_review_leases as leases
+        self.con.execute(leases.DDL)
         self.task=t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"CANCELLED","operator_cancelled",self.now,environ=self.e)
         with self.assertRaises(PermissionError):self.propose()

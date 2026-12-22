@@ -50,3 +50,13 @@ class ActiveRunTests(unittest.TestCase):
         self.a["mode_revision"]=2
         self.a["admission_sha256"]=digest({k:v for k,v in self.a.items() if k!="admission_sha256"})
         self.assertEqual(r.binding(self.c,self.a)["active_key_sha256"],first)
+
+    def test_inconsistent_active_key_rolls_back_open_and_budget(self):
+        from unittest.mock import patch
+        binding=r.binding(self.c,self.a)
+        self.assertEqual(binding["active_key_sha256"],r.active_key(binding,binding["active_revision_material"]))
+        binding["active_key_sha256"]="0"*64
+        with patch.object(r,"binding",return_value=binding):
+            with self.assertRaisesRegex(ValueError,"active_run_key_invalid"):self.open()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_runs").fetchone()[0],0)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_budgets").fetchone()[0],0)

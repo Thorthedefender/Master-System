@@ -5,6 +5,7 @@ reservation is bookkeeping only. RUNNING/SUCCEEDED are defined but cannot
 be reached by the native review-only lane until an independently authorized
 worker and verified completion adapter exist.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from types import MappingProxyType
 from services.fabric.msc_goal_normalization import digest
@@ -173,6 +174,7 @@ def persist_event(con,e):
     con.execute("INSERT INTO cognitive_autonomy_task_events VALUES(?,?,?)",
                 (e["task_id"],e["revision"],json.dumps(e,sort_keys=True)))
 
+@atomic
 def materialize(con,nomination,now,*,environ=None):
     """Use the current persisted nomination, never caller-invented task work."""
     scheduler.tx(con);current=clock(now)
@@ -190,6 +192,8 @@ def materialize(con,nomination,now,*,environ=None):
     existing=con.execute("SELECT 1 FROM cognitive_autonomy_tasks WHERE task_id=?",(tid,)).fetchone()
     if existing:
         saved=load(con,tid)
+        if current<expiry(saved["created_at"]):
+            raise PermissionError("autonomy_task_clock_regressed")
         if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
             raise ValueError("autonomy_task_nomination_changed")
         return saved
@@ -231,6 +235,8 @@ def materialize(con,nomination,now,*,environ=None):
     con.execute("INSERT INTO cognitive_autonomy_tasks VALUES(?,?,?,?,?,?)",
         (tid,sid,nomination["sequence"],1,"QUEUED",json.dumps(task,sort_keys=True)))
     persist_event(con,e)
+    if load(con,tid)!=task:
+        raise ValueError("autonomy_task_materialization_readback")
     return task
 
 def require_no_dispatch_hold(con,sid):
@@ -316,6 +322,7 @@ def require_current(con,task,now,environ,*,new_work=True):
             if nomination["nomination_sha256"]!=task["nomination_sha256"] or nomination.get("idle_catalog")!=receipt:
                 raise PermissionError("autonomy_idle_nomination_grant_changed")
 
+@atomic
 def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,now,*,environ=None,dependency_sha256=None,recovery_grant_sha256=None):
     scheduler.tx(con);current=clock(now);task=load(con,task_id)
     if (type(expected_revision) is not int or expected_revision!=task["revision"]
@@ -378,4 +385,6 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
     if target=="CANCELLED":
         from services.fabric import msc_autonomy_cancellation as cancellation
         cancellation.record_transition(con,task,new,current)
+    if load(con,task_id)!=new:
+        raise ValueError("autonomy_task_transition_readback")
     return new

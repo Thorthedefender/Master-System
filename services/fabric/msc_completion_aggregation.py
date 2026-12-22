@@ -122,7 +122,7 @@ def current_review(cycle,state,isolation=None):
             or state["execution_allowed"] is not False or state["grants_authority"] is not False
             or state["verified_completed_steps"]!=[]):
             raise ValueError("completion_checkpoint_binding_invalid")
-        held.update(state["reconciliation_held_steps"])
+        held.update(r["step_id"] for r in state["uncertainties"])
     if isolation is not None:
         if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
             or isolation["cycle_id"]!=cycle["cycle_id"] or isolation["revision_sha256"]!=rev["revision_sha256"]

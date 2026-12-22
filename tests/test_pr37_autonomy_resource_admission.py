@@ -60,3 +60,14 @@ class ResourceTests(unittest.TestCase):
         claim=self.claim();self.con.commit()
         with sqlite3.connect(self.path) as peer:
             self.assertEqual(r.require_pinned(l.load(peer,self.task["task_id"])),claim["lease"]["resource_admission"])
+
+    def test_new_attempt_remeasures_and_denies_pressure(self):
+        from services.fabric import msc_autonomy_attempts as attempts
+        l=self.claim()
+        args=(self.con,l["task"]["task_id"],l["lease"]["generation"],"review-one",l["token"],self.now)
+        with patch.object(r,"measure",return_value={**RESOURCE_SAMPLE,"disk_free_bytes":0}):
+            with self.assertRaises(PermissionError):
+                attempts.start(*args,environ=self.e,recheck_resources=True)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts").fetchone()[0],0)
+        with patch.object(r,"measure",return_value=RESOURCE_SAMPLE):
+            self.assertEqual(attempts.start(*args,environ=self.e,recheck_resources=True)["phase"],"STARTED")

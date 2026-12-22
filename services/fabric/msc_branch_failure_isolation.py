@@ -129,6 +129,8 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
             if r[flag] is not True or r["blockers"]:
                 held.add(r["step_id"])
                 causes.setdefault(r["step_id"],set()).update([*r["blockers"],flag+"_held"] if r[flag] is not True else r["blockers"])
+    if type(uncertainties) is not list or len(uncertainties)>32:
+        raise ValueError("native_branch_checkpoint_uncertainty_inventory")
     if uncertainties:
         from services.fabric.msc_plan_checkpoints import baseline,uncertainty_receipt
         allowed={r["step_id"]:uncertainty_receipt(r) for r in baseline(cycle)}

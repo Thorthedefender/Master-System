@@ -36,6 +36,15 @@ class ReasoningAcceptanceTests(unittest.TestCase):
             row["median_ms"]=10
             row["max_ms"]=10
         self.assertFalse(compare(self.c,self.a,self.b)["latency_passed"])
+    def test_incomplete_baseline_cannot_certify_candidate(self):
+        for outcome in ("error","unstable"):
+            baseline=copy.deepcopy(self.a);baseline["rows"][0]["outcome"]=outcome
+            r=compare(self.c,baseline,self.b)
+            self.assertFalse(r["synthetic_gate_passed"])
+            self.assertEqual(r["baseline_incomplete_cases"],[baseline["rows"][0]["id"]])
+    def test_report_rejects_extra_authority_claim_and_noninteger_repeat(self):
+        for changes in ({"deployment_authorized":True},{"repeats":float(self.b["repeats"])}):
+            with self.assertRaises(ValueError):compare(self.c,self.a,{**self.b,**changes})
     def test_corpus_identity_mismatch(self):
         self.b["corpus_sha256"]="0"*64
         with self.assertRaises(ValueError):

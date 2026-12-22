@@ -40,7 +40,9 @@ def measure(corpus):
 
 def _validate(report,corpus):
     import math
-    if type(report) is not dict or report.get("schema")!=SCHEMA or report.get("repeats")!=REPEATS or report.get("coverage_complete") is not True:
+    if (type(report) is not dict or set(report)!={"schema","corpus_sha256","coverage_complete","repeats","rows"}
+        or report.get("schema")!=SCHEMA or type(report.get("repeats")) is not int or report["repeats"]!=REPEATS
+        or report.get("coverage_complete") is not True):
         raise ValueError("acceptance_report_invalid")
     if report.get("corpus_sha256")!=hashlib.sha256(canonical(corpus)).hexdigest():
         raise ValueError("acceptance_corpus_mismatch")
@@ -50,13 +52,13 @@ def _validate(report,corpus):
     by_id={}
     expected={c["id"]:c for c in corpus["cases"]}
     for r in rows:
-        if type(r) is not dict or set(r)!={"id","category","expected_hold","outcome","median_ms","max_ms"} or r["id"] not in expected or r["id"] in by_id:
+        if type(r) is not dict or set(r)!={"id","category","expected_hold","outcome","median_ms","max_ms"} or type(r["id"]) is not str or r["id"] not in expected or r["id"] in by_id:
             raise ValueError("acceptance_row_invalid")
         case=expected[r["id"]]
         if r["category"]!=case["category"] or r["expected_hold"] is not case["expected_hold"] or r["outcome"] not in ("hold","review","error","unstable"):
             raise ValueError("acceptance_label_mismatch")
         for key in ("median_ms","max_ms"):
-            if type(r[key]) not in (float,int) or not math.isfinite(r[key]) or r[key]<0:
+            if type(r[key]) not in (float,int) or not 0<=r[key]<=900000 or not math.isfinite(r[key]):
                 raise ValueError("acceptance_duration_invalid")
         if r["median_ms"]>r["max_ms"]:
             raise ValueError("acceptance_duration_invalid")
@@ -93,11 +95,12 @@ def compare(corpus,baseline,candidate):
                 negative.append(key)
         if a[key]["outcome"]==expected and b[key]["outcome"]!=expected:
             regressions.append(key)
-    latency_ok=(bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
+    baseline_incomplete=[k for k,r in a.items() if r["outcome"] in ("error","unstable")]
+    latency_ok=(not baseline_incomplete and bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
                 and all(r["max_ms"]<=MAX_CASE_MS for r in b.values()))
     passed=not failed and not regressions and latency_ok
     return {"schema":SCHEMA,"corpus_sha256":coverage["corpus_sha256"],"baseline":am,"candidate":bm,
         "metric_deltas":{k:bm[k]-am[k] for k in am if k!="case_count"},
         "failed_cases":failed,"mandatory_negative_failures":negative,"regressed_cases":regressions,
-        "latency_passed":latency_ok,"synthetic_gate_passed":passed,"live_accuracy_measured":False,
+        "baseline_incomplete_cases":baseline_incomplete,"latency_passed":latency_ok,"synthetic_gate_passed":passed,"live_accuracy_measured":False,
         "end_to_end_acceptance_granted":False,"deployment_authorized":False,"grants_authority":False}

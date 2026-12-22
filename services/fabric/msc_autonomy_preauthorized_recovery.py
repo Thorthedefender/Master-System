@@ -3,6 +3,7 @@
 Only an expired, never-started reservation may be placed in HELD. No
 external calls, process restarts, filesystem changes or automatic requeue.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import hashlib
 import hmac
 import json
@@ -81,6 +82,8 @@ def load(con,grant_id):
         or (r.get("task_id"),r.get("generation"))!=(tid,generation) or r.get("action")!=ACTION
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","external_effect_verified","automatic_requeue"))
+        or type(r.get("generation")) is not int or not 1<=generation<=tasks.MAX_EVENTS
+        or type(r.get("prior_revision")) is not int or r["prior_revision"]<2
         or type(r.get("result_revision")) is not int or r["result_revision"]!=r["prior_revision"]+1
         or r["result_revision"]>task["revision"]):
         raise ValueError("autonomy_recovery_receipt_invalid")
@@ -93,6 +96,9 @@ def load(con,grant_id):
             raise ValueError("autonomy_recovery_event_changed")
         if state=="HELD" and (e["reason"]!="preauthorized_recovery_hold" or e.get("recovery_grant_sha256")!=r["grant_sha256"] or e["previous_event_sha256"]!=r["prior_event_sha256"] or e["changed_at"]!=r["recorded_at"]):
             raise ValueError("autonomy_recovery_postcondition_invalid")
+    if (tasks.at_revision(con,tid,r["prior_revision"])["task_sha256"]!=r["prior_task_sha256"]
+        or tasks.at_revision(con,tid,r["result_revision"])["task_sha256"]!=r["result_task_sha256"]):
+        raise ValueError("autonomy_recovery_historical_task_pin_changed")
     if (task["project"],task["owner"])!=(r["project"],r["owner"]):
         raise ValueError("autonomy_recovery_scope_changed")
     if attempts.load(con,attempts.identity(tid,generation)) is not None:
@@ -121,6 +127,7 @@ def validate_budget_history(con):
         raise ValueError("autonomy_recovery_budget_history_mismatch")
     return receipts
 
+@atomic
 def apply(con,tid,action,pin,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
     if action!=ACTION or type(tid) is not str or not HEX.fullmatch(tid) or type(pin) is not str or not HEX.fullmatch(pin):
@@ -165,4 +172,6 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
         "grants_authority":False,"external_effect_verified":False,"automatic_requeue":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_recovery_receipts VALUES(?,?,?,?)",(g["grant_id"],tid,p["generation"],json.dumps(r,sort_keys=True)))
-    return {"receipt":load(con,g["grant_id"]),"new_recovery":True,"execution_allowed":False}
+    if load(con,g["grant_id"])!=r:
+        raise ValueError("autonomy_recovery_persistence_invalid")
+    return {"receipt":r,"new_recovery":True,"execution_allowed":False}

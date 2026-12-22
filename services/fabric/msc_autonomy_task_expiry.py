@@ -1,4 +1,5 @@
 """PR37-176: explicit bounded expiry settlement for local review work."""
+from services.fabric.msc_autonomy_atomic import atomic
 from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric import msc_autonomy_attempts as attempts
@@ -18,6 +19,7 @@ def require_live(task,now):
     if task["state"] in tasks.TERMINAL:
         raise PermissionError("autonomy_task_terminal")
 
+@atomic
 def settle(con,tid,revision,task_sha,now):
     """Expire the task without losing any unresolved effect evidence."""
     scheduler.tx(con);current=clock(now);task=tasks.load(con,tid)
@@ -47,11 +49,14 @@ def settle(con,tid,revision,task_sha,now):
             raise PermissionError("autonomy_expiry_clock_regressed")
         if pair["ack"] is None:
             pending.append(aid)
+    if pending and lease is None:
+        raise ValueError("autonomy_expiry_pending_lease_missing")
     return {"schema":SCHEMA,"task":tasks.load(con,tid),"unresolved_attempt_ids":pending,
         "hold_sha256":hold["receipt_sha256"] if hold else None,
         "reconciliation_required":bool(pending or hold),"deadline_elapsed":True,
         "reopen_allowed":False,"external_effect_verified":False,"execution_allowed":False,"grants_authority":False}
 
+@atomic
 def sweep(con,now,*,after="",limit=8):
     """Explicit bounded keyset scan; no scheduling, sleeps, or external calls."""
     scheduler.tx(con);current=clock(now)
@@ -63,7 +68,10 @@ def sweep(con,now,*,after="",limit=8):
         task=tasks.load(con,tid)
         if current<expiry(task["changed_at"]):
             raise PermissionError("autonomy_expiry_clock_regressed")
-        if current>=expiry(task["expires_at"]) and task["state"] not in tasks.TERMINAL:
+        unresolved_expired=task["state"]=="EXPIRED" and con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a
+            LEFT JOIN cognitive_autonomy_attempt_acks k ON a.attempt_id=k.attempt_id
+            WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT 1""",(tid,)).fetchone()
+        if current>=expiry(task["expires_at"]) and (task["state"] not in tasks.TERMINAL or unresolved_expired):
             out.append(settle(con,tid,task["revision"],task["task_sha256"],current))
     return {"schema":SCHEMA,"observed_at":scheduler.stamp(current),"settled":out,
         "scanned_count":min(limit,len(rows)),"next_after":rows[limit-1][0] if len(rows)>limit else None,

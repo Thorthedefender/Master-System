@@ -104,6 +104,11 @@ class ReviewBudget:
         if self.horizon["declared"] and elapsed>self.horizon["limits"]["max_elapsed_ms"]:
             raise PermissionError("planning_review_horizon_exhausted")
         return now-self.started
+    def deadline_seconds(self):
+        """Absolute monotonic deadline for cooperative native SQL progress handlers."""
+        if not self.horizon["declared"]:
+            return None
+        return (self.started+self.horizon["limits"]["max_elapsed_ms"]*1000000)/1000000000
     def finish(self,cycle):
         elapsed=self.check("final_budget_verification")
         result=live_budget(cycle,elapsed)

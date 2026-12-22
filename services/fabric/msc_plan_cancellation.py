@@ -67,7 +67,7 @@ def verify_cleanup(con,receipt):
             run,_,terminal,_=runs.load(con,row[0])
             if terminal is None or run["binding"]["revision_sha256"]!=receipt["revision_sha256"]:
                 raise ValueError("plan_cancellation_review_run_not_closed")
-            if receipt.get("local_review_run_terminal_sha256") not in (None,terminal["terminal_sha256"]):
+            if "local_review_run_terminal_sha256" in receipt and receipt["local_review_run_terminal_sha256"]!=terminal["terminal_sha256"]:
                 raise ValueError("plan_cancellation_review_run_binding")
         elif receipt.get("local_review_run_terminal_sha256") is not None:
             raise ValueError("plan_cancellation_review_run_missing")

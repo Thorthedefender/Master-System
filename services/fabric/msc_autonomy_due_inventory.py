@@ -41,7 +41,7 @@ def load(con):
             raise ValueError("due_inventory_cursor_invalid")
     return r
 
-def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None):
+def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None,check_retry=False):
     scheduler.tx(con)
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
@@ -96,7 +96,16 @@ def page(con,expected_revision,now,*,limit=MAX_PAGE,environ=None):
                 idle.require_idle(con,definition,current,environ=environ)
             except PermissionError:
                 continue
-        items.append({"maintenance_window":window,"schedule_id":sid,"next_due":due,"schedule_sha256":r["schedule_sha256"],
+        timing=None
+        if check_retry:
+            from services.fabric import msc_autonomy_retry_backoff as backoff
+            try:
+                timing=backoff.require_admission(con,sid,current)
+            except PermissionError as exc:
+                if str(exc) not in ("autonomy_retry_budget_exhausted","autonomy_retry_backoff_active","autonomy_dispatch_reconciliation_required","autonomy_attempt_reconciliation_required","autonomy_retry_classification_hold"):
+                    raise
+                continue
+        items.append({**({"retry_timing":timing} if check_retry else {}),"maintenance_window":window,"schedule_id":sid,"next_due":due,"schedule_sha256":r["schedule_sha256"],
                       "owner":definition["owner"],"action":definition["action"],
                       "config_revision":cfg["revision"],"claim_allowed":False,
                       "missed_run_preview":missed_runs.assess(definition,due,current)})

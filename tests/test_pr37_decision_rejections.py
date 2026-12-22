@@ -208,6 +208,12 @@ class NativeRejectionPublicationTests(unittest.TestCase):
                 inputs,preflight=request.preflight_http(body,headers)
                 with bind_preflight(preflight,entrypoint="server_integrated"):
                     first=engine.run(**inputs)["cycle"]
+                    from services.fabric.msc_decision_matrix import DecisionEvidenceStore
+                    matrices=DecisionEvidenceStore(root/"decisions.sqlite3",fabric,cycle_engine=engine)
+                    matrices.build(first)
+                    before=matrices.state()
+                    self.assertEqual(before["recent"][0]["current_rejection_status"],"not_rejected")
+                    self.assertTrue(before["bounded_review_queue"]["selected"])
                     pin=first["evidence"]["plan_revision"]
                     review_body={"cycle_id":first["cycle_id"],"project":"legacy-shared","scope_sha256":pin["scope_sha256"],
                         "revision_sha256":pin["revision_sha256"],"action":approval.ACTION}
@@ -218,6 +224,10 @@ class NativeRejectionPublicationTests(unittest.TestCase):
                     with patch.dict("os.environ",{approval.ENV:json.dumps([grant])}):
                         engine.record_plan_review(review_headers,review_body)
                         engine.reject_decision(review_headers,review_body,"owner_review_denial")
+                    after=matrices.state()
+                    self.assertEqual(after["recent"][0]["current_rejection_status"],"denied")
+                    self.assertEqual(after["recent"][0]["candidates"],before["recent"][0]["candidates"])
+                    self.assertEqual(after["bounded_review_queue"]["selected"],[])
                     restarted=CognitiveCycleEngine(root/"cycles.sqlite3",fabric,logic,memory,world)
                     with self.assertRaises(ContextHold) as held:
                         restarted.run(**inputs)
@@ -229,3 +239,25 @@ class NativeRejectionPublicationTests(unittest.TestCase):
                     new=restarted.run(**inputs)["cycle"]
                     self.assertNotEqual(new["cycle_id"],first["cycle_id"])
                     self.assertFalse(new["action"]["may_execute"])
+
+    def test_matrix_overlay_fails_closed_when_core_inventory_unavailable(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.fabric.msc_decision_matrix import DecisionEvidenceStore
+        with tempfile.TemporaryDirectory() as directory:
+            core=SimpleNamespace(decision_rejection_inventory=lambda ids:{"a":"denied","b":"not_rejected"})
+            store=DecisionEvidenceStore(Path(directory)/"decisions.sqlite3",cycle_engine=core)
+            for cid in ("a","b","c"):
+                store.build({"cycle_id":cid,"goal":"Review fixture","candidate_plan":["Review"],"confidence":0.5})
+            report=store.state()
+            statuses={m["cycle_id"]:m["current_rejection_status"] for m in report["recent"]}
+            self.assertEqual(statuses,{"a":"denied","b":"not_rejected","c":"unavailable"})
+            allowed=next(m["matrix_id"] for m in report["recent"] if m["cycle_id"]=="b")
+            self.assertTrue(report["bounded_review_queue"]["selected"])
+            self.assertEqual({r["matrix_id"] for r in report["bounded_review_queue"]["selected"]},{allowed})
+            def failed(ids):raise sqlite3.OperationalError("unavailable")
+            core.decision_rejection_inventory=failed
+            held=store.state()
+            self.assertEqual(held["bounded_review_queue"]["selected"],[])
+            self.assertEqual(len(held["recent"]),3)

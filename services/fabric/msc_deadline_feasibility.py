@@ -141,6 +141,13 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
             raise ValueError("live_deadline_feasibility_binding")
         resource_check=feasibility.get("resource_check")
         capacity_blockers=list(resource_check["blockers"]) if resource_check else ["live_capacity_evidence_missing"]
+    # Review permission expires independently of the requested task deadline.
+    expiry_candidates=[instant(review["expires_at"])] if "expires_at" in review else []
+    validity=cycle["evidence"].get("decision_validity")
+    if validity and validity.get("expires_at"):
+        expiry_candidates.append(instant(validity["expires_at"]))
+    review_end=min(expiry_candidates) if expiry_candidates else None
+    window_ms=delta_ms(review_end-now) if review_end else None
     by_step={r["step_id"]:r for r in material["rows"]}
     dependencies={r["id"]:r["depends_on"] for r in graph["steps"]}
     risk={}
@@ -155,6 +162,8 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
             row["status"]="known_duration_lower_bound_exceeds_window"
         elif capacity_blockers and row["status"]=="fits_reported_projection_only":
             row["status"]="current_capacity_held"
+        elif window_ms is not None and row["status"]=="fits_reported_projection_only" and row["review_wave_finish_ms"]>=window_ms:
+            row["status"]="current_review_window_insufficient"
         elif inherited and row["status"]=="fits_reported_projection_only":
             row["status"]="prerequisite_deadline_miss_risk"
         risk[key]=inherited or row["status"]!="fits_reported_projection_only"
@@ -163,7 +172,8 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
         "candidate_deadline_sha256":original["deadline_sha256"],"native_parallel_sha256":parallel["native_parallel_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),**material,
         "live_feasibility_sha256":feasibility["live_feasibility_sha256"] if feasibility else None,
-        "current_capacity_blockers":capacity_blockers,"physical_capacity_reserved":False,
+        "current_capacity_blockers":capacity_blockers,"current_review_window_remaining_ms":window_ms,
+        "current_review_window_expires_at":review_end.isoformat() if review_end else None,"physical_capacity_reserved":False,
         "duration_source":"caller_reported_elapsed_ms","historical_metrics_verified":False,"completion_guaranteed":False,
         "execution_allowed":False,"grants_authority":False}
     return {**result,"live_deadline_sha256":digest(result)}

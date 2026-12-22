@@ -109,6 +109,10 @@ def _pause(con,cycle,review,now):
     if p is not None and r is None:
         if p["review_receipt_sha256"]!=review["receipt_sha256"] or p["revision_sha256"]!=rev["revision_sha256"]:
             raise PermissionError("plan_pause_binding_changed")
+        # Do not replay a stale checkpoint as if it still described the pause.
+        state=recovery(con,cycle)
+        if digest(state)!=p["checkpoint_sha256"]:
+            raise PermissionError("plan_pause_checkpoint_changed")
         return p
     n=1 if p is None else p["generation"]+1
     if n>MAX_GENERATIONS:
@@ -141,7 +145,9 @@ def _resume(con,cycle,review,expected_pause_sha256,now):
     if now<instant(r["resumed_at"] if r else p["paused_at"]):
         raise PermissionError("plan_resume_clock_regressed")
     state=recovery(con,cycle)
-    if state["uncertainties"] or state["reconciliation_held_steps"] or digest(state)!=p["checkpoint_sha256"]:
+    if (state["uncertainties"] or state["reconciliation_held_steps"] or digest(state)!=p["checkpoint_sha256"]
+        or state.get("verified_completed_steps",[])!=[] or state.get("execution_allowed",False) is not False
+        or state.get("automatic_retry_allowed",False) is not False):
         raise PermissionError("plan_resume_reconciliation_required")
     if r is not None:
         if r["review_receipt_sha256"]!=review["receipt_sha256"]:

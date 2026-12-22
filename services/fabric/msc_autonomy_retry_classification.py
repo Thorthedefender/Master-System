@@ -146,6 +146,7 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
     if disposition=="LOCAL_TRANSIENT":
         from services.fabric import msc_autonomy_retry_budget as budget
         budget.debit(con,r,current)
+        leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
     if load(con,start,ack)!=r:
         raise ValueError("autonomy_retry_classification_readback")
     return r

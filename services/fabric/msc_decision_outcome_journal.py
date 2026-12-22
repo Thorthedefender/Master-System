@@ -76,10 +76,17 @@ def append_original(con,cycle,*,_pending_denial=False):
     old=read(con,cycle["cycle_id"],cycle,_pending_denial=_pending_denial)
     if old["events"]:
         return old["events"][0]
-    con.execute("INSERT INTO cognitive_decision_outcome_journal VALUES(?,?,?,?,?)",
-        (cycle["cycle_id"],0,expected["outcome"],None,json.dumps(expected,sort_keys=True)))
-    if read(con,cycle["cycle_id"],cycle,_pending_denial=_pending_denial)["events"]!=[expected]:
-        raise ValueError("decision_outcome_journal_original_postcondition")
+    con.execute("SAVEPOINT decision_outcome_initial")
+    try:
+        con.execute("INSERT INTO cognitive_decision_outcome_journal VALUES(?,?,?,?,?)",
+            (cycle["cycle_id"],0,expected["outcome"],None,json.dumps(expected,sort_keys=True)))
+        if read(con,cycle["cycle_id"],cycle,_pending_denial=_pending_denial)["events"]!=[expected]:
+            raise ValueError("decision_outcome_journal_original_postcondition")
+    except BaseException:
+        con.execute("ROLLBACK TO decision_outcome_initial")
+        con.execute("RELEASE decision_outcome_initial")
+        raise
+    con.execute("RELEASE decision_outcome_initial")
     return expected
 def append_review_denial(con,cycle,rejection):
     if not con.in_transaction:

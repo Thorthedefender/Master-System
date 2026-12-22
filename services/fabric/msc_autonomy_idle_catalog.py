@@ -96,7 +96,6 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     if runs.stop_inventory(con,current)["active_count"]:
         raise PermissionError("autonomy_idle_active_run")
     if check_due:
-        desired=scheduler.policy(environ)
         for other in desired:
             if not other["enabled"] or other.get("idle_only") is True or other["action"] not in ALLOW[mode["effective_mode"]]:
                 continue
@@ -112,6 +111,10 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
                 raise PermissionError("autonomy_idle_ordinary_nomination_pending")
             if current>=expiry(row[0]["next_due"]) and windows.assess(other,current)["allowed"]:
                 raise PermissionError("autonomy_idle_ordinary_due_work")
+    admission.require_open(con)
+    if (not definition["enabled"] or grant(definition,current,environ=environ)!=g
+        or scheduler.policy(environ)!=desired or status(con,environ=environ,now=current)!=mode):
+        raise PermissionError("autonomy_idle_admission_changed")
     return {"schema":SCHEMA,"grant_id":g["grant_id"],"grant_sha256":digest(g),"grant_expires_at":g["expires_at"],
         "definition_sha256":digest(definition),"mode_sha256":mode["mode_sha256"],"execution_allowed":False,"grants_authority":False}
 

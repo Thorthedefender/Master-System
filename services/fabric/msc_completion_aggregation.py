@@ -135,7 +135,12 @@ def current_review(cycle,state,isolation=None,*,parallel=None,deadline=None):
             or state["execution_allowed"] is not False or state["grants_authority"] is not False
             or state["verified_completed_steps"]!=[]):
             raise ValueError("completion_checkpoint_binding_invalid")
-        add([r["step_id"] for r in state["uncertainties"]],"checkpoint_uncertainty")
+        seeds=[r["step_id"] for r in state["uncertainties"]]
+        add(seeds,"checkpoint_uncertainty")
+        if "reconciliation_held_steps" in state:
+            from services.fabric.msc_selective_replanning import downstream
+            if state["reconciliation_held_steps"]!=sorted(downstream(ev["plan_graph"],seeds)):
+                raise ValueError("completion_checkpoint_hold_mismatch")
     if isolation is not None:
         if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
             or isolation["cycle_id"]!=cycle["cycle_id"] or isolation["revision_sha256"]!=rev["revision_sha256"]

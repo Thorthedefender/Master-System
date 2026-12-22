@@ -90,8 +90,16 @@ def load(con,source_key):
         return None
     if any(v is None for v in row):
         raise ContextHold(["native_source_withdrawal_history_gap"])
-    from services.fabric.msc_plan_approval import expiry
-    r=json.loads(row[1])
+    from services.fabric.msc_plan_approval import expiry,unique,HEX,ID
+    if type(row[1]) is not str or len(row[1])>16384:
+        raise ValueError("source_withdrawal_receipt_limit")
+    r=json.loads(row[1],object_pairs_hook=unique)
+    fields={"schema","source_key","grant_id","operator","grant_sha256","recorded_at","withdrawn","grants_authority","historical_records_deleted","automatic_reauthorization","receipt_sha256"}
+    if (type(r) is not dict or set(r)!=fields
+        or r["historical_records_deleted"] is not False or r["automatic_reauthorization"] is not False
+        or any(type(r[k]) is not str or not HEX.fullmatch(r[k]) for k in ("source_key","grant_sha256","receipt_sha256"))
+        or any(type(r[k]) is not str or not ID.fullmatch(r[k]) for k in ("grant_id","operator"))):
+        raise ValueError("source_withdrawal_receipt_invalid")
     if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("source_key")!=source_key
         or r.get("grant_id")!=row[0] or r.get("withdrawn") is not True or r.get("grants_authority") is not False
         or r.get("receipt_sha256")!=row[2] or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})):

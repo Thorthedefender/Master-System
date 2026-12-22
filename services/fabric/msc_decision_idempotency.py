@@ -50,13 +50,21 @@ def verify(binding,row):
 
 def lookup(con,binding):
     row=con.execute(SELECT,(binding["key_sha256"],)).fetchone()
-    return verify(binding,row) if row is not None else None
+    if row is None:
+        # An independently retained local postcondition forbids recreating
+        # a lost operation receipt after a restart.
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_local_postconditions'").fetchone() and con.execute("SELECT 1 FROM cognitive_local_postconditions WHERE key_sha256=?",(binding["key_sha256"],)).fetchone():
+            raise ValueError("decision_operation_orphan_postcondition")
+        return None
+    return verify(binding,row)
 
 def record(con,binding,result,now):
     if not con.in_transaction:
         raise RuntimeError("decision_operation_transaction_required")
     if type(result) is not dict:
         raise ValueError("decision_operation_result_invalid")
+    if lookup(con,binding) is not None:
+        raise ValueError("decision_operation_already_recorded")
     receipt={**binding,"status":"review_recorded","result":result,
         "native_effect_verified":False,"execution_allowed":False,"grants_authority":False}
     receipt["operation_sha256"]=digest(receipt)
@@ -87,6 +95,8 @@ def atomic_local(con,binding,apply,reconcile,now):
         result=apply()
         reconcile(result)
         receipt=record(con,binding,result,now)
+        if lookup(con,binding)!=receipt:
+            raise ValueError("decision_operation_write_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO decision_local_operation")
         con.execute("RELEASE decision_local_operation")

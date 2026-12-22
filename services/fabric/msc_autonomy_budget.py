@@ -3,6 +3,7 @@
 All attempted work is precharged, including nested attempts and retries.
 There are no refunds or resets; this is not physical resource enforcement.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 import os
 from datetime import timedelta
@@ -55,6 +56,7 @@ def require_tx(con):
     if not con.in_transaction:
         raise RuntimeError("autonomy_budget_transaction_required")
 
+@atomic
 def open_budget(con,run_id,cycle_id,binding,limits,expires_at,now,*,environ=None):
     require_tx(con)
     current=clock(now)
@@ -75,6 +77,8 @@ def open_budget(con,run_id,cycle_id,binding,limits,expires_at,now,*,environ=None
     if con.execute("SELECT 1 FROM cognitive_autonomy_budgets WHERE cycle_id=? OR run_id=?",(cycle_id,run_id)).fetchone():
         raise PermissionError("autonomy_budget_already_exists")
     con.execute("INSERT INTO cognitive_autonomy_budgets VALUES(?,?,?)",(run_id,cycle_id,json.dumps(r,sort_keys=True)))
+    if load(con,run_id)[0]!=r:
+        raise ValueError("autonomy_budget_open_readback")
     return r
 
 def load(con,run_id):
@@ -111,6 +115,7 @@ def load(con,run_id):
         attempts[key]=r;prior=r["debit_sha256"];last=at
     return base,used,attempts,prior,last
 
+@atomic
 def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,now,*,environ=None):
     require_tx(con)
     current=clock(now)
@@ -139,4 +144,7 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
         "refundable":False,"execution_allowed":False,"grants_authority":False},"debit_sha256")
     con.execute("INSERT INTO cognitive_autonomy_budget_debits VALUES(?,?,?,?)",
                 (run_id,r["sequence"],attempt_id,json.dumps(r,sort_keys=True)))
+    _,saved_total,saved_attempts,saved_head,_=load(con,run_id)
+    if saved_total!=total or saved_attempts.get(attempt_id)!=r or saved_head!=r["debit_sha256"]:
+        raise ValueError("autonomy_budget_debit_readback")
     return {"receipt":r,"new_debit":True,"work_may_start":False}

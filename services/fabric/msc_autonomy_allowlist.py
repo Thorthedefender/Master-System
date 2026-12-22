@@ -5,6 +5,7 @@ dispatcher. No arbitrary URL, callback, command, arguments or target list is
 accepted. Human-initiated routes keep their existing independent boundaries.
 """
 from types import MappingProxyType
+from dataclasses import asdict
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_autonomy_modes import status,MODES
@@ -52,7 +53,8 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
         raise PermissionError("autonomy_action_mode_denied")
     native=REGISTRY.resolve(cap,entrypoint,revision=revision)
     expected_permission="existing_inspection_boundary" if effect=="metadata_read" else "native_candidate_only_no_external_execution"
-    if ((native.method,native.route)!=(method,route) or native.permission_requirement!=expected_permission
+    if ((native.capability_id,native.revision,native.method,native.route)!=(cap,revision,method,route) or native.lifecycle!="active"
+        or native.minimum_layer!=(0 if effect=="metadata_read" else 1) or native.permission_requirement!=expected_permission
         or (effect=="metadata_read" and native.prerequisites!=())):
         raise PermissionError("autonomy_action_adapter_changed")
     pin=verify_cycle_plan_revision(cycle)
@@ -76,6 +78,7 @@ def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_i
         "mode":mode["effective_mode"],"mode_revision":mode["revision"],"mode_sha256":mode["mode_sha256"],
         **expected,"step_id":request["step_id"],"step_sha256":digest(steps[0]),
         "review_receipt_sha256":review["receipt_sha256"],"effect_class":effect,
+        "native_descriptor_sha256":digest(asdict(native)),
         "disposition":"allowlisted_review_only","action_allowlisted":True,
         "claim_allowed":False,"invocation_allowed":False,"execution_allowed":False,
         "native_dispatch_adapter_available":False,"scope_expansion_allowed":False,"grants_authority":False}

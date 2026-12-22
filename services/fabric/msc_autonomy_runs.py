@@ -96,7 +96,7 @@ def matches_binding(cycle,admission,run):
         current.pop("active_key_sha256")
     return current==run["binding"]
 
-def require_unique_active(con,material):
+def require_unique_active(con,material,*,exclude_run_id=None):
     if con.execute("SELECT 1 FROM cognitive_autonomy_budgets b LEFT JOIN cognitive_autonomy_runs r ON b.run_id=r.run_id WHERE r.run_id IS NULL LIMIT 1").fetchone():
         raise ValueError("autonomy_active_run_orphan_budget")
     if con.execute("SELECT 1 FROM cognitive_autonomy_runs r LEFT JOIN cognitive_autonomy_budgets b ON r.run_id=b.run_id WHERE b.run_id IS NULL LIMIT 1").fetchone():
@@ -114,7 +114,7 @@ def require_unique_active(con,material):
                 raise ValueError("autonomy_active_run_duplicate_binding")
             seen.add(key)
         same_scope=all(old[k]==material[k] for k in ("project","scope_sha256","objective_sha256"))
-        if old.get("active_key_sha256")==material["active_key_sha256"] or ("active_key_sha256" not in old and same_scope):
+        if rid!=exclude_run_id and (old.get("active_key_sha256")==material["active_key_sha256"] or ("active_key_sha256" not in old and same_scope)):
             raise PermissionError("autonomy_equivalent_active_run")
 
 def checkpoint(run,base,used,attempts,head,last):
@@ -171,6 +171,7 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
         (run_id,cycle["cycle_id"],json.dumps(run,sort_keys=True),json.dumps(cp,sort_keys=True)))
     if load(con,run_id)!=(run,cp,None,base):
         raise ValueError("autonomy_run_open_readback")
+    require_unique_active(con,material,exclude_run_id=run_id)
     if require_local_admission(con)!=control:
         raise PermissionError("autonomy_run_admission_changed")
     require_local_lifecycle(con,cycle["cycle_id"])

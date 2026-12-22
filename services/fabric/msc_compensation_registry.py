@@ -172,7 +172,7 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
     key=(cycle["cycle_id"],step_id,committed["rehearsal_sha256"])
     con.execute("SAVEPOINT compensation_rehearsal_history")
     try:
-        registered=con.execute("SELECT receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()
+        registered=con.execute("SELECT receipt_json,created_at FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()
         if registered is None or json.loads(registered[0])!=reg:
             raise ValueError("compensation_rehearsal_registry_missing")
         # Validate all retained bounded history, not just today's matching key.
@@ -181,8 +181,10 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
             raise ValueError("compensation_rehearsal_history_budget")
         from services.fabric.msc_plan_timing import instant
         at=instant(now.isoformat())
+        if instant(registered[1])>at:
+            raise ValueError("compensation_rehearsal_before_registration")
         for registry_pin,rehearsal_pin,raw,created_at in history:
-            if instant(created_at)>at:
+            if not instant(registered[1])<=instant(created_at)<=at:
                 raise PermissionError("compensation_rehearsal_clock_regressed")
             h=json.loads(raw)
             if (registry_pin!=reg["registry_sha256"] or h.get("registry_sha256")!=registry_pin
@@ -201,7 +203,7 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
             con.execute("INSERT INTO cognitive_compensation_rehearsals VALUES(?,?,?,?,?,?)",
                 (*key[:2],reg["registry_sha256"],key[2],json.dumps(receipt,sort_keys=True),now.isoformat()))
         saved=con.execute(query,key).fetchone()
-        if saved is None or saved[0]!=reg["registry_sha256"] or json.loads(saved[1])!=receipt or instant(saved[2])!=(at if prior is None else instant(prior[2])):
+        if saved is None or saved[0]!=reg["registry_sha256"] or json.loads(saved[1])!=receipt or instant(saved[2])!=(at if prior is None else instant(prior[2])) or con.execute("SELECT receipt_json,created_at FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()!=registered:
             raise ValueError("compensation_rehearsal_history_changed")
     except BaseException:
         con.execute("ROLLBACK TO compensation_rehearsal_history")

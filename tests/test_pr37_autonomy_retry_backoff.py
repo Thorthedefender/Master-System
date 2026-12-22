@@ -24,12 +24,18 @@ class BackoffTests(unittest.TestCase):
         return self.release(l)
     def advance(self):
         self.now=expiry(self.status()["not_before"])
-    def test_equal_timestamp_uses_debit_order(self):
+    def test_equal_timestamp_violates_retained_backoff(self):
         rows=[{'attempt_id':'a','recorded_at':s.stamp(self.now)},{'attempt_id':'z','recorded_at':s.stamp(self.now)}]
         journal={'ordered_attempt_ids':['z','a'],'head_sha256':'head','remaining':2}
-        with patch.object(t,'require_no_pending_attempt',return_value=rows),patch.object(b.budget,'validate',return_value=journal):
-            result=self.status()
-        self.assertEqual(result['last_delay_seconds'],b.delay(self.task['schedule_id'],'a',2))
+        with patch.object(t,'require_no_pending_attempt',return_value=rows),patch.object(b.budget,'validate',return_value=journal),patch("services.fabric.msc_autonomy_attempts.load",return_value={"start":{"recorded_at":s.stamp(self.now)}}):
+            with self.assertRaisesRegex(ValueError,"started_before_backoff"):
+                self.status()
+    def test_retained_debit_order_sets_second_delay(self):
+        q=self.failure();self.advance();self.failure(q)
+        result=self.status()
+        rows=t.require_no_pending_attempt(self.con,self.task["schedule_id"])
+        journal=b.budget.validate(self.con,self.task["schedule_id"],rows,self.now)
+        self.assertEqual(result["last_delay_seconds"],b.delay(self.task["schedule_id"],journal["ordered_attempt_ids"][-1],2))
     def test_initial_state_has_no_delay(self):
         r=self.status()
         self.assertTrue(r["local_review_eligible"]);self.assertIsNone(r["not_before"])

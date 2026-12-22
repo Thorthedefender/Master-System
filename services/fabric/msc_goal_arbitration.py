@@ -256,6 +256,9 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
             lock_origin(con,resource_key,lock)
             con.execute("INSERT INTO cognitive_goal_resource_lock_expirations VALUES(?,?,?,?)",
                 (resource_key,lock[3],lock[0],now.astimezone(timezone.utc).isoformat()))
+            expiration=con.execute("SELECT * FROM cognitive_goal_resource_lock_expirations WHERE resource_key=? AND previous_choice_sha256=?",(resource_key,lock[3])).fetchone()
+            if expiration is None or tuple(expiration)!=(resource_key,lock[3],lock[0],now.astimezone(timezone.utc).isoformat()):
+                raise ValueError("goal_arbitration_lock_expiration_postcondition")
             if con.execute("DELETE FROM cognitive_goal_resource_locks WHERE resource_key=? AND receipt_sha256=?",
                 (resource_key,lock[3])).rowcount!=1:
                 raise ValueError("goal_arbitration_expired_lock_changed")

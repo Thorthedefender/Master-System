@@ -152,6 +152,14 @@ def current_review(cycle,state,isolation=None,*,parallel=None,deadline=None):
             or isolation["cycle_id"]!=cycle["cycle_id"] or isolation["revision_sha256"]!=rev["revision_sha256"]
             or isolation["execution_allowed"] is not False or isolation["grants_authority"] is not False):
             raise ValueError("completion_isolation_binding_invalid")
+        if "isolation" in isolation:
+            classified=isolation["isolation"]
+            if classified.get("isolation_sha256")!=digest({k:v for k,v in classified.items() if k!="isolation_sha256"}) or classified.get("graph_sha256")!=ev["plan_graph"].get("graph_sha256") or classified.get("native_completion_verified") is not False:
+                raise ValueError("completion_isolation_classification_invalid")
+            held_rows={r["step_id"] for r in classified["steps"] if r["state"] in ("failed","uncertain","dependency_held")}
+            if not set(isolation["native_probe_held_steps"])<=held_rows:
+                raise ValueError("completion_isolation_hold_mismatch")
+            add(sorted(held_rows),"native_classification_hold")
         add(isolation["native_probe_held_steps"],"native_probe_hold")
     if parallel is not None:
         verify_live(parallel,"native_parallel_sha256")

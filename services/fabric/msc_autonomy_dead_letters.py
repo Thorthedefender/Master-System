@@ -71,6 +71,8 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
             evidence.append(fence["receipt"]["receipt_sha256"])
         else:
             reasons.add("cancellation_evidence_unavailable")
+        if fence["reconciliation_required"] and fence.get("current_hold_sha256") is not None:
+            evidence.append(fence["current_hold_sha256"])
     # Retained lifecycle events are independent local evidence of a hold.
     # A deleted quarantine row must not erase the reason from the inventory.
     for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
@@ -138,6 +140,8 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
             if reason=="schedule_attempt_unresolved" and not unresolved_schedule_attempt(con,sid,current):
                 reason=None
             cache[sid]=(reason,None)
+    if tasks.load(con,tid)!=task:
+        raise ValueError("autonomy_dead_letter_task_changed")
     schedule_reason,budget_head=cache[sid]
     if schedule_reason:
         reasons.add(schedule_reason)
@@ -176,7 +180,8 @@ def page(con,now,*,after="",limit=8):
         ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),
         ("cognitive_autonomy_retry_debits","attempt_id","cognitive_autonomy_attempts","attempt_id"),
         ("cognitive_autonomy_dispatch_holds","task_id","cognitive_autonomy_tasks","task_id"),
-        ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id")):
+        ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_tasks","schedule_id","cognitive_autonomy_schedules","schedule_id")):
         if con.execute(f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone():
             raise ValueError("autonomy_dead_letter_orphan_evidence")
     cache={};entries=[]

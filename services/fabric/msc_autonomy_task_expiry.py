@@ -76,6 +76,10 @@ def sweep(con,now,*,after="",limit=8):
     scheduler.tx(con);current=clock(now)
     if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_expiry_page_invalid")
+    if con.execute("SELECT COUNT(*) FROM (SELECT task_id FROM cognitive_autonomy_tasks LIMIT ?)",(tasks.MAX_TASKS+1,)).fetchone()[0]>tasks.MAX_TASKS:
+        raise ValueError("autonomy_expiry_registry_limit")
+    if con.execute("SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_tasks t ON a.task_id=t.task_id WHERE t.task_id IS NULL LIMIT 1").fetchone():
+        raise ValueError("autonomy_expiry_orphan_attempt")
     rows=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE task_id>? ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
     out=[]
     for (tid,) in rows[:limit]:

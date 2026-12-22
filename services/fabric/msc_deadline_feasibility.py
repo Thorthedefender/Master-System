@@ -141,10 +141,12 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
             or feasibility.get("review_receipt_sha256")!=review["receipt_sha256"] or feasibility.get("execution_allowed") is not False
             or feasibility.get("grants_authority") is not False):
             raise ValueError("live_deadline_feasibility_binding")
-        if parallel.get("feasibility_sha256") not in (None,feasibility["live_feasibility_sha256"]):
+        if parallel.get("feasibility_sha256") not in (None,feasibility["live_feasibility_sha256"]) or (parallel.get("sampled_wave_capacity_checked") is True and parallel.get("feasibility_sha256")!=feasibility["live_feasibility_sha256"]):
             raise ValueError("live_deadline_capacity_snapshot_changed")
         resource_check=feasibility.get("resource_check")
-        capacity_blockers=list(resource_check["blockers"]) if resource_check else ["live_capacity_evidence_missing"]
+        capacity_blockers=resource_check["blockers"] if resource_check else ["live_capacity_evidence_missing"]
+        if type(capacity_blockers) is not list or len(capacity_blockers)>64 or any(type(b) is not str or not 1<=len(b)<=160 for b in capacity_blockers):
+            raise ValueError("live_deadline_capacity_blockers_invalid")
     # Review permission expires independently of the requested task deadline.
     expiry_candidates=[instant(review["expires_at"])] if "expires_at" in review else []
     validity=cycle["evidence"].get("decision_validity")

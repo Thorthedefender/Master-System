@@ -1840,3 +1840,64 @@ At baseline commit `c60951223ad0ba7b1307d1241d7f22f63298d0cd`, inspected the alr
 **Validation:** 1,246/1,246 local retrieved PR37 regression methods passed (13.330 seconds); compileall succeeded; 12 additional targeted regression methods passed, including 10 in `tests/test_pr37_repair_batch_178_163.py` and one each in feedback and timeline. Negative cases cover stale fairness cursor, malformed rollback fixture, resource ID bounds, atomic deferred wake failure, native capacity discrepancy, missing health-history pin, corrupted schedule index, changed budget policy, historical final OFF slot, feedback chronology and missing cancellation cleanup. Feedback fixture now includes the actual observation timestamp column. All 50 modified existing file blobs were checked against the exact baseline; 48 service paths, two modified test files and one new test module. One PR36-native-integration-dependent test module remains excluded locally because the retrieved snapshot lacks its identity/integration dependency closure. No repository test removed. This is not clean-checkout official CI, complete native integration, physical resource verification, or live Tower acceptance. No schema migration, external dispatch, expanded authority, manual Actions dispatch, merge, deployment, or live system mutation. Master/Lab separation and direct HTTPS/LTE constraints are unchanged.
 
 **Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING because outstanding broader native/external acceptance requirements are not satisfied; transaction 185 remains paused. Next remaining partial in this pass: **PR37-164 — Retry backoff policy**.
+
+## Repair continuation — 164–184 and remaining partials 096–144 (50 transactions)
+
+The same-store hardening pass resumes at 164, stops at the existing forward gate, and returns to earlier still-partial entries. This is not an implementation-status promotion. Each item remains PARTIAL_VALIDATION_PENDING.
+
+| Transaction | Native area | Repair |
+|---|---|---|
+| 164 | `msc_autonomy_retry_backoff.py` | Verify the next attempt started after the preceding retry gate; reject impossible chronology. |
+| 165 | `msc_autonomy_retry_budget.py` | Join native task and attempt schedule identities, rejecting mismatches rather than losing failures. |
+| 166 | `msc_autonomy_dead_letters.py` | Check complete bounded task registry, orphan schedule evidence and exact task readback. |
+| 167 | `msc_autonomy_scoped_replay.py` | Pin current native schedule and definition before replay review issuance. |
+| 168 | `msc_autonomy_cancellation.py` | Check historical hold/lease chronology and exact cancellation status readback. |
+| 169 | `msc_autonomy_pause.py` | Reject extra control receipt fields and verify drain control remains unchanged. |
+| 170 | `msc_autonomy_emergency_stop.py` | Compare-and-set independent emergency latch; revalidate live grant on idempotent replay. |
+| 171 | `msc_autonomy_resume.py` | Compare the complete readiness snapshot after guarded reopen, preserving prior control context. |
+| 172 | `msc_autonomy_dependencies.py` | Pin declaration event and verify parent bindings/control again after write. |
+| 173 | `msc_autonomy_conflict_locks.py` | Verify retained attempt and hold receipts before releasing conflict lock. |
+| 174 | `msc_autonomy_resource_admission.py` | Independently validate pending attempt evidence and pin measured capacity inventory across recheck. |
+| 175 | `msc_autonomy_runs.py` | Repeat canonical active-run uniqueness check after opening the exact run. |
+| 176 | `msc_autonomy_task_expiry.py` | Reject incomplete task inventories at registry limit or with orphaned attempts. |
+| 177 | `msc_autonomy_scheduler.py` | Verify exact complete schedule inventory and prior nomination across reconciliation. |
+| 178 | `msc_autonomy_scheduler.py` | Validate full bounded native schedule preview before selecting missed runs. |
+| 179 | `msc_autonomy_review_leases.py` | Use and pin the original nomination's historical configuration for lease/maintenance checks. |
+| 180 | `msc_autonomy_idle_catalog.py` | Validate terminal clocks and cancellation evidence before classifying workload as idle. |
+| 181 | `msc_autonomy_curiosity.py` | Check exact proposal status and original native historical mode identity. |
+| 182 | `msc_autonomy_health_diagnosis.py` | Prove each health sample occurred during its pinned historical mode/control interval. |
+| 183 | `msc_autonomy_preauthorized_recovery.py` | Recheck grant, current control/mode and stored protective receipt on duplicate requests. |
+| 184 | `msc_autonomy_outcome_verification.py` | Verify complete independent recovery evidence and proof inventory readback. |
+| 096 | `msc_source_withdrawal.py` | Reread every native source fence after the final batch write, rolling back if any changed. |
+| 100 | `msc_reasoning_acceptance.py` | Add per-case median latency fence so fast aggregate cases cannot mask a regression; 5 ms floor for tiny cases. |
+| 105 | `msc_live_plan_feasibility.py` | Require readable native probe and retained live logical reservation after the last capacity/policy check. |
+| 107 | `msc_live_plan_impact.py` | Honor the final review deadline even when no footprint can be returned. |
+| 109 | `msc_priority_policy.py` | Reject malformed candidate rows and embedded claims of execution authority. |
+| 111 | `msc_plan_resources.py` | Do not treat empty plan demand as sufficient capacity evidence. |
+| 113 | `msc_evidence_sufficiency.py` | Deny unsupported independence or effect claims in internal evidence. |
+| 114 | `msc_decision_outcome_journal.py` | Resolve and validate the durable candidate source from native cycle schema on read. |
+| 116 | `msc_goal_arbitration.py` | Verify immutable expired-lock retirement evidence before replacement succeeds. |
+| 117 | `msc_plan_preferences.py` | Check persisted precedence, holds, and immutable cycle identity of historical attestations. |
+| 120 | `msc_plan_rollback.py` | Independently verify each isolated rollback model fixture before prefix exercise. |
+| 121 | `msc_decision_scope.py` | Repeat native selected target and scope readback after final context verification. |
+| 122 | `msc_execution_preconditions.py` | Recheck same-store fences after the final scope read. |
+| 124 | `msc_deferred_decisions.py` | CAS expiry/supersession and verify immutable receipt/dependency index. |
+| 127 | `msc_plan_checkpoints.py` | Enforce per-step event chronology including legacy and uncertainty checkpoints. |
+| 129 | `msc_compensation_registry.py` | Verify rehearsal chronology and unchanged native registration after journal update. |
+| 130 | `msc_branch_failure_isolation.py` | Reject reordered native rows, duplicate blockers and dispatch/effect assertions. |
+| 131 | `msc_parallel_plan.py` | Validate native capacity and disallow duplicate footprint tables. |
+| 132 | `msc_resource_reservations.py` | CAS immutable reservation release and compare prior active inventory after admission. |
+| 133 | `msc_deadline_feasibility.py` | Validate native capacity blocker bounds and sampled-wave feasibility identity. |
+| 134 | `msc_planning_horizon.py` | Sample final review clock after final potentially costly horizon verification. |
+| 135 | `msc_selective_replanning.py` | Require genuine protected checkpoint uncertainty rather than allowing fabricated revision claims. |
+| 136 | `msc_effect_divergence.py` | Independently validate fresh observation and exact persisted divergence receipt. |
+| 138 | `msc_decision_idempotency.py` | Always reconcile native backing state again after operation receipt insertion. |
+| 139 | `msc_local_postconditions.py` | Reverify actual backing action inside the receipt adoption savepoint. |
+| 140 | `msc_completion_aggregation.py` | Compare held branches with the classified native branch projection. |
+| 141 | `msc_plan_cancellation.py` | Preserve exact cancellation creation timestamp across cleanup. |
+| 142 | `msc_plan_pause.py` | Reject re-sealed pause/resume receipts with extraneous fields or authority claims. |
+| 144 | `msc_planning_fairness.py` | Validate unchanged complete prior fairness history before accepting nomination. |
+
+**Validation:** 1,257/1,257 locally retrieved PR37 regression methods passed; compileall succeeded. Eleven additional regression methods (one retry chronology method plus ten targeted methods in `tests/test_pr37_repair_batch_164_144.py`) cover single-case latency regression, empty-demand holds, caller authority claims, missing mode history, historical health chronology, changed resume evidence, withdrawal batch atomicity, deferred terminal readback, resealed pause fields and prior fairness history. Two existing fixtures were corrected: equal-timestamp retry histories now intentionally fail closed, and divergence binds a real revision pin. The 5 ms per-case median latency floor is a local policy decision to suppress tiny-case timing noise, not hardware-calibrated acceptance. All 51 changed existing files match the exact baseline blob; 49 modified service paths, two modified test modules and one new test module. One PR36-native-integration-dependent test module remains excluded locally because the retrieved snapshot lacks its identity/integration dependency closure. No repository test removed. Local results are not clean-checkout official CI, native/external integration, physical resource verification or live Tower acceptance. No schema migration, external dispatch, expanded authority, manual Actions dispatch, merge, deployment or live system mutation. Master/Lab separation and direct HTTPS/LTE constraints are unchanged.
+
+**Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING, and transaction 185 remains paused. Next remaining partial in this pass: **PR37-145 — Decision feedback**.

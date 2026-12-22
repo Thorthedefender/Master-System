@@ -78,6 +78,8 @@ def check(con,binding,cycle,review,now,*,allow_adoption=True):
                 raise ValueError("local_postcondition_write_mismatch")
             if con.execute(OP_SELECT,(binding["key_sha256"],)).fetchone()!=operation_row or lookup(con,binding)!=op:
                 raise ValueError("local_postcondition_operation_changed")
+            if check(con,binding,cycle,review,now,allow_adoption=False)!=receipt:
+                raise ValueError("local_postcondition_native_backing_changed")
         except BaseException:
             con.execute("ROLLBACK TO local_postcondition_write")
             con.execute("RELEASE local_postcondition_write")

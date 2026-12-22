@@ -122,11 +122,12 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
             or report.get("grants_authority") is not False):
             raise ValueError("native_branch_review_binding")
         rows=report[field]
-        if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
+        if type(rows) is not list or [r["step_id"] for r in rows]!=graph["order"]:
             raise ValueError("native_branch_review_inventory")
         for r in rows:
             if (type(r.get(flag)) is not bool or type(r.get("blockers")) is not list
-                or len(r["blockers"])>64 or any(type(b) is not str or not 1<=len(b)<=160 for b in r["blockers"])):
+                or len(r["blockers"])>64 or any(type(b) is not str or not 1<=len(b)<=160 for b in r["blockers"])
+                or len(set(r["blockers"]))!=len(r["blockers"]) or any(r.get(k,False) is not False for k in ("dispatch_allowed","execution_allowed","grants_authority","execution_grant_verified","actual_effect_verified"))):
                 raise ValueError("native_branch_probe_row_invalid")
             if r[flag] is not True or r["blockers"]:
                 held.add(r["step_id"])

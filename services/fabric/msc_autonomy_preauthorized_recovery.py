@@ -160,6 +160,8 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
     if prior:
         if prior["grant_sha256"]!=digest(g) or current<expiry(prior["recorded_at"]):
             raise PermissionError("autonomy_recovery_grant_changed")
+        if g not in policy(environ) or pause.load(con)!=control or status(con,environ=environ,now=current)!=mode or prior not in validate_budget_history(con):
+            raise PermissionError("autonomy_recovery_replay_context_changed")
         return {"receipt":prior,"new_recovery":False,"execution_allowed":False}
     p=preview(con,tid,current,environ=environ)
     if p["preview_sha256"]!=pin:

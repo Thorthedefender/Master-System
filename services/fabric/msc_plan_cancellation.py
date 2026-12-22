@@ -83,8 +83,10 @@ def cancel(con,cycle,review,reason,now):
         raise RuntimeError("plan_cancellation_transaction_required")
     con.execute("SAVEPOINT plan_cancel_local")
     try:
+        initial=con.execute("SELECT created_at FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
         receipt=_cancel(con,cycle,review,reason,now)
-        if get(con,cycle["cycle_id"])!=receipt:
+        saved=con.execute("SELECT created_at FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+        if saved is None or instant(saved[0])!=instant(initial[0] if initial else now.isoformat()) or get(con,cycle["cycle_id"])!=receipt:
             raise ValueError("plan_cancellation_write_mismatch")
         verify_cleanup(con,receipt)
     except BaseException:

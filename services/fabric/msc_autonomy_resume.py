@@ -20,6 +20,9 @@ FIELDS={"grant_id","operator","token_sha256","expected_revision","preview_sha256
 def preview(con,now,*,environ=None,include_review_runs=False):
     scheduler.tx(con);current=clock(now)
     control=admission.load(con)
+    return _preview(con,current,control,environ=environ,include_review_runs=include_review_runs)
+
+def _preview(con,current,control,*,environ=None,include_review_runs=False):
     if control["state"] not in ("PAUSED","EMERGENCY_STOPPED"):
         raise PermissionError("autonomy_resume_not_stopped")
     drain=admission.drain(con,current,include_review_runs=include_review_runs)
@@ -134,7 +137,7 @@ def resume(con,revision,pin,token,now,*,environ=None,include_review_runs=False):
             and (g["expected_revision"],g["preview_sha256"])==(revision,pin)]
     if len(grants)!=1:
         raise PermissionError("autonomy_resume_grant_denied")
-    g=grants[0];p=preview(con,current,environ=environ,include_review_runs=include_review_runs)
+    g=grants[0];prior=admission.load(con);p=preview(con,current,environ=environ,include_review_runs=include_review_runs)
     if (p["control_revision"],p["preview_sha256"])!=(revision,pin) or not p["local_resume_ready"]:
         raise PermissionError("autonomy_resume_readiness_denied")
     material={"schema":admission.SCHEMA,"revision":revision+1,"state":"OPEN","previous_sha256":p["control_sha256"],
@@ -150,7 +153,7 @@ def resume(con,revision,pin,token,now,*,environ=None,include_review_runs=False):
         # Keep the last emergency latch as independent historical evidence.
         if admission.load(con)!=r:
             raise ValueError("autonomy_resume_persistence_invalid")
-        if admission.drain(con,current,include_review_runs=include_review_runs)["unresolved_count"]:
+        if _preview(con,current,prior,environ=environ,include_review_runs=include_review_runs)!=p:
             raise PermissionError("autonomy_resume_drain_changed_during_write")
         if g not in policy(os.environ if environ is None else environ):
             raise PermissionError("autonomy_resume_grant_changed_during_write")

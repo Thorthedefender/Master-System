@@ -62,6 +62,12 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     excluded=False
     for (tid,) in rows:
         task=tasks.load(con,tid)
+        if current<expiry(task["changed_at"]):
+            raise PermissionError("autonomy_idle_clock_regressed")
+        if task["state"]=="CANCELLED":
+            from services.fabric import msc_autonomy_cancellation as cancellation
+            if cancellation.status(con,tid)["reconciliation_required"]:
+                raise PermissionError("autonomy_idle_unresolved_work")
         if tid==exclude_task_id:
             if (task["state"] in tasks.TERMINAL or (task["schedule_id"],task["owner"],task["project"],task["action"])!=
                 (definition["schedule_id"],definition["owner"],definition["project"],definition["action"])):

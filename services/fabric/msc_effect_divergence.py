@@ -188,6 +188,7 @@ def _inspect(con,engine,cycle,step_id,review,now,*,source_current=True):
     if not source_current:
         receipt["source_revalidation_passed"]=False
     receipt["observation_sha256"]=digest(receipt)
+    verify_observation(cycle,base[0],receipt)
     # Adopt any historical checkpoint baseline before inserting a new divergence.
     # Otherwise adoption would see a new divergence without its uncertainty fence.
     initialize(con,cycle,now)
@@ -207,6 +208,6 @@ def _inspect(con,engine,cycle,step_id,review,now,*,source_current=True):
         report_uncertain(con,cycle,step_id,now)
     from services.fabric.msc_plan_timing import instant
     saved=con.execute("SELECT created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
-    if saved is None or instant(saved[0])!=instant(prior[2] if prior else now.isoformat()):
+    if saved is None or instant(saved[0])!=instant(prior[2] if prior else now.isoformat()) or [r for r in load(con,cycle) or [] if r["step_id"]==step_id]!=base:
         raise ValueError("effect_divergence_timestamp_changed")
     return receipt

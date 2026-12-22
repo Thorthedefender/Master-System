@@ -53,6 +53,8 @@ def assess(evidence,manifest,graph,seed):
     impact=evidence["plan_impact"]
     claims=evidence["claim_verification"]
     steps=impact["steps"]
+    if type(steps) is not list or len(steps)>32 or any(type(s) is not dict for s in steps) or impact.get("actual_effect_verified") is not False:
+        raise ValueError("evidence_impact_inventory_invalid")
     effects={s["declared_effect"] for s in steps}
     risks={s["reported_estimate"]["maximum_reported_risk"] for s in steps
            if type(s.get("reported_estimate")) is dict and "maximum_reported_risk" in s["reported_estimate"]}

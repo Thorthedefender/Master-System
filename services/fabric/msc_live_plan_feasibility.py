@@ -246,6 +246,12 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
     if (len(static_rows)!=len(static["steps"]) or len(steps)!=len(graph["steps"])
         or len(graph["order"])!=len(steps) or set(static_rows)!=set(steps) or set(graph["order"])!=set(steps)):
         raise ValueError("step_preflight_inventory_changed")
+    preceding=set()
+    for key in graph["order"]:
+        deps=steps[key]["depends_on"]
+        if type(deps) is not list or len(deps)!=len(set(deps)) or not set(deps)<=preceding:
+            raise ValueError("step_preflight_dependency_order_changed")
+        preceding.add(key)
     started=time.monotonic()
     deadline=min(started+MAX_PREFLIGHT_SECONDS,review_deadline) if review_deadline is not None else started+MAX_PREFLIGHT_SECONDS
     grants=policy()
@@ -288,6 +294,8 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
                 probe=probe_world(engine,grant["inputs"],capability=cap.capability_id,review_deadline=deadline)
             except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,RuntimeError):
                 blockers.append("native_read_probe_failed")
+        if not blockers and (type(probe) is not dict or probe.get("native_store_readable") is not True):
+            blockers.append("native_read_probe_unverified")
         results[key]={"step_id":key,"capability_id":step["capability_id"],"capability_revision":step["capability_revision"],
             "descriptor_matched":matched,"step_preflight_grant_verified":grant is not None,
             "step_preflight_grant_sha256":digest(grant) if grant else None,
@@ -307,6 +315,11 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
             raise PermissionError("step_preflight_descriptor_changed")
         if result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],finished) is None:
             raise PermissionError("step_preflight_grant_expired")
+    if resources and resources.get("reservation_sha256") is not None:
+        reservation=con.execute(reservations.SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+        if reservation is None or reservation[3]!="active" or reservations.stamp(finished)>=reservation[2] or reservations.verify(reservation)["reservation_sha256"]!=resources["reservation_sha256"]:
+            raise PermissionError("step_preflight_logical_reservation_changed")
+        reservations.require_active_approval(con,reservations.verify(reservation),finished)
     store_or_check(con,review,record=False,now=finished)
     mandatory=[k for k in graph["required_closure"] if not results[k]["native_read_preflight_passed"]]
     material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],

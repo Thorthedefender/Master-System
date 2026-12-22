@@ -190,12 +190,15 @@ def _wake(con,old_id,new_cycle,review,now):
         raise ValueError("deferred_status_binding_invalid")
     if status!="waiting":
         return {"status":status,"execution_allowed":False}
-    if now>=instant(expires):
-        con.execute("UPDATE cognitive_deferred_decisions SET status='expired' WHERE cycle_id=? AND status='waiting'",(old_id,))
-        return {"status":"expired","execution_allowed":False}
-    if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(old_id,)).fetchone():
-        con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status='waiting'",(old_id,))
-        return {"status":"superseded","execution_allowed":False}
+    terminal="expired" if now>=instant(expires) else ("superseded" if con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(old_id,)).fetchone() else None)
+    if terminal:
+        if con.execute("UPDATE cognitive_deferred_decisions SET status=? WHERE cycle_id=? AND status='waiting' AND receipt_json=?",(terminal,old_id,raw)).rowcount!=1:
+            raise ValueError("deferred_wake_terminal_conflict")
+        saved=con.execute("SELECT status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(old_id,)).fetchone()
+        if saved is None or tuple(saved)!=(terminal,raw,None):
+            raise ValueError("deferred_wake_terminal_postcondition")
+        verify_dependency_index(con,receipt)
+        return {"status":terminal,"execution_allowed":False}
     old=verify_dependency_index(con,receipt)
     fresh=dependencies(new_cycle)
     changed=sorted(key for key in old.keys() & fresh.keys() if old[key]!=fresh[key])

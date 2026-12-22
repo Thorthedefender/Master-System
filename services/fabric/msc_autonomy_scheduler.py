@@ -319,6 +319,8 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
     if old["revision"] and current<expiry(old["changed_at"]):
         raise PermissionError("scheduler_clock_regressed")
     if old["revision"] and old["definitions"]==desired:
+        if policy(environ)!=desired or config(con)!=old or preview(con,environ=environ)!=impact:
+            raise PermissionError("scheduler_noop_reconcile_changed")
         return old
     if old["revision"]>=MAX_REVISIONS:
         raise PermissionError("scheduler_config_history_limit")
@@ -373,7 +375,7 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
         else:
             con.execute("INSERT INTO cognitive_autonomy_schedules VALUES(?,?,?,?,?,NULL,?)",
                 (sid,definition["owner"],job_key(definition),revision,r["next_due"],json.dumps(r,sort_keys=True)))
-    if config(con)!=receipt or any(schedule_row(con,sid)[0]!=r for sid,_,_,r in changes):
+    if config(con)!=receipt or {sid for (sid,) in con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules LIMIT 33")}!={sid for sid,_,_,_ in changes} or any(schedule_row(con,sid)!=(r,prior[1] if prior else None) for sid,_,prior,r in changes):
         raise ValueError("scheduler_reconcile_readback")
     if policy(environ)!=desired:
         raise PermissionError("scheduler_policy_changed_during_reconcile")
@@ -452,6 +454,7 @@ def settle_missed(con,now,*,after="",limit=8,environ=None):
     if cfg.get("policy_sha256")!=digest(desired):
         raise PermissionError("scheduler_config_stale")
     # An altered due-time index must not hide a missed slot. Verify bounded registry before filtering.
+    preview(con,environ=environ)
     registered=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules LIMIT ?",(MAX_SCHEDULES+1,)).fetchall()
     if len(registered)>MAX_SCHEDULES:
         raise ValueError("scheduler_missed_registry_limit")

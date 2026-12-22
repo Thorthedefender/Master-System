@@ -35,6 +35,11 @@ def preview(con,tid,now,*,environ=None):
     matching=[d for d in desired if all(d[k]==v for k,v in definition.items()) and d["enabled"]]
     if len(matching)!=1 or cfg.get("policy_sha256")!=digest(desired) or task["action"] not in ALLOW[mode["effective_mode"]]:
         raise PermissionError("autonomy_replay_current_review_scope_denied")
+    schedule=scheduler.schedule_row(con,task["schedule_id"])
+    if schedule is None or schedule[0]["definition"]!=matching[0] or schedule[0]["config_sha256"]!=cfg["config_sha256"]:
+        raise PermissionError("autonomy_replay_native_schedule_changed")
+    if admission.load(con)!=control or scheduler.config(con)!=cfg or status(con,environ=environ,now=current)!=mode:
+        raise PermissionError("autonomy_replay_context_changed")
     material={"schema":SCHEMA,"task_id":tid,"task_revision":task["revision"],"task_sha256":task["task_sha256"],
         "scope":definition,"original_mode_sha256":task["mode_sha256"],"original_config_sha256":task["config_sha256"],
         "original_expires_at":task["expires_at"],"current_mode_sha256":mode["mode_sha256"],"current_config_sha256":cfg["config_sha256"],

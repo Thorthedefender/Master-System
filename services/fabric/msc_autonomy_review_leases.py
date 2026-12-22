@@ -47,6 +47,17 @@ def load(con,tid):
         AND json_extract(receipt_json,'$.to_state')='RESERVED'""",(tid,r["task_revision"])).fetchone()[0]
     if count!=generation:
         raise ValueError("autonomy_lease_generation_history_invalid")
+    stored_config=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(task["config_revision"],)).fetchone()
+    if stored_config is None:
+        raise ValueError("autonomy_lease_historical_config_missing")
+    original=scheduler.checked(stored_config[0],"config_sha256")
+    if original["config_sha256"]!=task["config_sha256"]:
+        raise ValueError("autonomy_lease_historical_config_changed")
+    definition=[d for d in original["definitions"] if d["schedule_id"]==task["schedule_id"]]
+    if len(definition)!=1:
+        raise ValueError("autonomy_lease_historical_schedule_missing")
+    from services.fabric import msc_autonomy_maintenance_windows as windows
+    windows.require_continuous_lease(definition[0],issued,until)
     if "resource_admission" in r:
         from services.fabric import msc_autonomy_resource_admission as resources
         resources.require_pinned(r)

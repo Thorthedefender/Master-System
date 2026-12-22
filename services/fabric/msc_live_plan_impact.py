@@ -349,6 +349,8 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadl
     if (receipt.get("live_impact_sha256")!=digest({k:v for k,v in receipt.items() if k!="live_impact_sha256"})
         or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False):
         raise ValueError("impact_preview_receipt_changed")
+    if review_deadline is not None and time.monotonic()>=review_deadline:
+        raise PermissionError("impact_preview_return_time_budget_exhausted")
     grants=policy()
     if digest(grants)!=receipt["impact_policy_sha256"] or now<expiry(receipt["finished_at"]):
         raise PermissionError("impact_preview_policy_or_clock_changed")
@@ -389,5 +391,7 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadl
     finished=datetime.now(timezone.utc)
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
         raise PermissionError("impact_preview_return_grant_or_clock_changed")
+    if review_deadline is not None and time.monotonic()>=review_deadline:
+        raise PermissionError("impact_preview_return_time_budget_exhausted")
     if any(match(grants,cycle,rev,review,steps[r["step_id"]],finished) is None for r in available):
         raise PermissionError("impact_preview_return_grant_expired")

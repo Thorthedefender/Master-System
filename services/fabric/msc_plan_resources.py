@@ -72,7 +72,7 @@ def pressure(ids,limits,demands):
         "resource_limit_sha256":digest(limits),"resource_claims_sha256":digest(demands),
         "utilization_exact":utilization,"peak_utilization_exact":str(peak) if available else None,
         "bottleneck_dimensions":[k for k in DIMENSIONS if utilization[k] is None or (available and Fraction(utilization[k])==peak)],
-        "reported_capacity_held":row["review_hold"],"missing_step_demands":row["missing_steps"],
+        "reported_capacity_held":not ids or row["review_hold"],"missing_step_demands":row["missing_steps"],
         "live_capacity_verified":False,"measurement_calibrated":False,
         "physical_reservation_created":False,"execution_allowed":False,"grants_authority":False}
     return {**material,"pressure_sha256":digest(material)}

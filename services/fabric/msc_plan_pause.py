@@ -34,6 +34,8 @@ def latest(con,cycle_id):
     for n,row in enumerate(rows,1):
         generation,revision,raw,resume_raw=row
         p=verify(json.loads(raw),"pause_sha256")
+        if set(p)!={"schema","cycle_id","generation","revision_sha256","scope_sha256","previous_resume_sha256","review_receipt_sha256","checkpoint_sha256","uncertain_steps","status","paused_at","external_worker_pause_verified","execution_allowed","grants_authority","pause_sha256"}:
+            raise ValueError("plan_pause_receipt_fields_invalid")
         if (type(p["generation"]) is not int or generation!=n or p["generation"]!=n or p["cycle_id"]!=cycle_id
             or p["revision_sha256"]!=revision or p["previous_resume_sha256"]!=previous
             or p.get("status")!="paused" or p.get("external_worker_pause_verified") is not False
@@ -48,6 +50,8 @@ def latest(con,cycle_id):
         r=None
         if resume_raw is not None:
             r=verify(json.loads(resume_raw),"resume_sha256")
+            if set(r)!={"schema","cycle_id","generation","revision_sha256","pause_sha256","review_receipt_sha256","checkpoint_sha256","status","resumed_at","external_execution_resumed","execution_allowed","grants_authority","resume_sha256"}:
+                raise ValueError("plan_resume_receipt_fields_invalid")
             if (type(r["generation"]) is not int or r["pause_sha256"]!=p["pause_sha256"] or r["generation"]!=n or r["cycle_id"]!=cycle_id
                 or r["revision_sha256"]!=revision or r["status"]!="review_resumed"
                 or r.get("external_execution_resumed") is not False or r.get("checkpoint_sha256")!=p["checkpoint_sha256"]

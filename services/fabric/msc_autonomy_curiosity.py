@@ -30,11 +30,18 @@ def load(con,pid):
     r=json.loads(raw,object_pairs_hook=unique);task=tasks.load(con,tid)
     if (type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("proposal_id"),r.get("task_id"),r.get("created_at"))!=(pid,tid,at)
         or r.get("nomination_sha256")!=task["nomination_sha256"] or r.get("project")!=task["project"] or r.get("owner")!=task["owner"]
-        or r.get("kind") not in KINDS or r.get("suggested_action")!=ACTION[r["kind"]]
+        or r.get("status")!="SUGGESTION_ONLY" or r.get("kind") not in KINDS or r.get("suggested_action")!=ACTION[r["kind"]]
         or pid!=proposal_identity(tid,r["kind"],r["evidence_sha256"],r.get("source_review"))
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","data_access_allowed","task_created","invocation_allowed"))):
         raise ValueError("autonomy_curiosity_receipt_invalid")
+    from services.fabric import msc_autonomy_modes as modes
+    modes.stored(con)
+    historical_modes=[json.loads(raw) for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_modes ORDER BY revision")]
+    mode_at=expiry(r["created_at"])
+    eligible=[m for m in historical_modes if expiry(m["changed_at"])<=mode_at and m["mode_sha256"]==r.get("mode_sha256")]
+    if len(eligible)!=1 or eligible[0]["mode"] not in ("PROPOSE","SCOPED_EXECUTE") or mode_at>=expiry(eligible[0]["expires_at"]) or any(expiry(m["changed_at"])<mode_at and m["revision"]>eligible[0]["revision"] for m in historical_modes):
+        raise ValueError("autonomy_curiosity_mode_origin_invalid")
     if type(r.get("evidence_revision")) is not int or not 1<=r["evidence_revision"]<=task["revision"]:
         raise ValueError("autonomy_curiosity_evidence_revision_invalid")
     event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["evidence_revision"])).fetchone()

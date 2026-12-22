@@ -128,6 +128,12 @@ def native_review_waves(cycle,review,impact,*,isolation=None,feasibility=None):
         if row["native_footprint_available"] is not True or row["blockers"]:
             continue
         footprint=row["native_footprint"]
+        if type(footprint) is not dict or footprint.get("effect") not in ("read_only","potential_mutation") or footprint.get("actual_effect_verified",False) is not False:
+            raise ValueError("native_parallel_footprint_invalid")
+        field="tables" if footprint["effect"]=="read_only" else "expected_world_writes"
+        tables=footprint.get(field)
+        if type(tables) is not list or len(tables)>16 or any(type(t) is not dict or type(t.get("table")) is not str or not 1<=len(t["table"])<=160 for t in tables) or len({t["table"] for t in tables})!=len(tables):
+            raise ValueError("native_parallel_footprint_inventory")
         if footprint["effect"]=="read_only" and footprint["selected_identity_inventory_exact"] is True:
             claims[row["step_id"]]={"reads":{r["table"] for r in footprint["tables"]}|{"world_temporal_observations","in_memory_freshness"},"writes":set()}
         elif footprint["effect"]=="potential_mutation":
@@ -176,6 +182,8 @@ def native_review_waves(cycle,review,impact,*,isolation=None,feasibility=None):
             raise ValueError("native_parallel_feasibility_snapshot_changed")
         check=feasibility.get("resource_check") or {}
         sampled=check.get("sampled_wave_capacity") if not check.get("blockers") else None
+        if sampled is not None and (type(sampled) is not dict or set(sampled)!={"cpu_milli","disk_bytes"} or any(type(v) is not int or v<0 for v in sampled.values())):
+            raise ValueError("native_parallel_sampled_capacity_invalid")
         def wave_admitted(ids):
             from fractions import Fraction
             if sampled is None or resources is None:

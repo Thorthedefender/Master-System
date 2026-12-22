@@ -33,6 +33,13 @@ def load(con):
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
             or r.get("automatic_resume") is not False):
             raise ValueError("autonomy_control_history_invalid")
+        fields={"schema","revision","state","previous_sha256","changed_at","drain_deadline","automatic_resume","execution_allowed","grants_authority","control_sha256"}
+        if r["state"] in ("EMERGENCY_STOPPED","OPEN"):
+            fields|={"grant_id","operator","grant_fingerprint","grant_expires_at"}
+        if r["state"]=="OPEN":
+            fields|={"resume_preview_sha256","local_resume_only","native_worker_quiescence_verified"}
+        if set(r)!=fields or (seq==MAX_HISTORY and r["state"]=="OPEN"):
+            raise ValueError("autonomy_control_history_fields_invalid")
         changed=expiry(r["changed_at"]);deadline=expiry(r["drain_deadline"])
         if not changed<=deadline<=changed+timedelta(seconds=MAX_DRAIN_SECONDS):
             raise ValueError("autonomy_control_deadline_invalid")
@@ -167,6 +174,8 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
     timed_out=control["state"]!="OPEN" and current>=expiry(control["drain_deadline"])
     state="OPEN" if control["state"]=="OPEN" else ("DRAINED_LOCAL" if not total_unresolved else ("HELD_UNRESOLVED" if timed_out else "DRAINING"))
     page=[r for r in unresolved if r["task_id"]>after][:limit+1]
+    if load(con)!=control:
+        raise ValueError("autonomy_drain_control_changed")
     return {"control":control,"drain_state":state,"unresolved_count":total_unresolved,"entries":page[:limit],
         "review_run_inventory":run_inventory,"orphan_evidence_tables":orphaned,
         "next_after":page[limit-1]["task_id"] if len(page)>limit else None,"deadline_elapsed":timed_out,

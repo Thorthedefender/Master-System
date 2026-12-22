@@ -65,13 +65,19 @@ def load(con,child):
     specs=[{"parent_task_id":s["parent_task_id"],"required_outcome":s["required_outcome"]} for s in r["parents"]]
     if normalize(specs)!=specs:
         raise ValueError("autonomy_dependency_manifest_order")
+    origin=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=2",(tid,)).fetchone()
+    if origin is None:
+        raise ValueError("autonomy_dependency_manifest_origin_missing")
+    event=tasks.verify(origin[0],"event_sha256")
+    if event["reason"]!="dependency_declared" or event.get("dependency_sha256")!=pin or event["changed_at"]!=r["recorded_at"]:
+        raise ValueError("autonomy_dependency_manifest_origin_changed")
     if not expiry(child["created_at"])<=expiry(r["recorded_at"])<=expiry(child["changed_at"]):
         raise ValueError("autonomy_dependency_manifest_clock")
     return r
 
 def declare(con,tid,revision,task_sha,specs,now,*,environ=None):
     scheduler.tx(con);current=clock(now);admission.require_open(con)
-    child=tasks.load(con,tid);specs=normalize(specs)
+    control=admission.load(con);child=tasks.load(con,tid);specs=normalize(specs)
     if (type(revision) is not int or (child["revision"],child["task_sha256"])!=(revision,task_sha)
         or child["state"]!="QUEUED" or child["revision"]!=1 or load(con,child) is not None):
         raise PermissionError("autonomy_dependency_declaration_stale")
@@ -94,6 +100,8 @@ def declare(con,tid,revision,task_sha,specs,now,*,environ=None):
         if load(con,held)!=r or tasks.load(con,tid)!=held:
             raise ValueError("autonomy_dependency_declaration_readback")
         admission.require_open(con)
+        if admission.load(con)!=control or any(bind_parent(con,held,s["parent_task_id"])["nomination_sha256"]!=s["nomination_sha256"] for s in parents):
+            raise PermissionError("autonomy_dependency_declaration_context_changed")
     except BaseException:
         con.execute("ROLLBACK TO autonomy_dependency_unit")
         con.execute("RELEASE autonomy_dependency_unit")

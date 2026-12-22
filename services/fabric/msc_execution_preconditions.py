@@ -157,6 +157,13 @@ def check_same_store_fence(con,engine,cycle,review,now):
     verify_current_cycle(engine,cycle)
     if recheck_live(engine,cycle)!=scope:
         raise PermissionError("execution_preflight_live_scope_changed")
+    ledger.verify_registered(con,cycle)
+    cancellations.require_active(con,cycle["cycle_id"])
+    pauses.require_unpaused(con,cycle["cycle_id"])
+    corrections.require_not_corrected(con,cycle["cycle_id"])
+    rejections.require_not_rejected(con,cycle)
+    require_current(cycle,now)
+    store_or_check(con,review,record=False,now=now)
     final=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if final!=stored or con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cycle["cycle_id"],)).fetchone():
         raise PermissionError("execution_preflight_cycle_fence_changed")

@@ -96,11 +96,12 @@ def compare(corpus,baseline,candidate):
         if a[key]["outcome"]==expected and b[key]["outcome"]!=expected:
             regressions.append(key)
     baseline_incomplete=[k for k,r in a.items() if r["outcome"]!=("hold" if r["expected_hold"] else "review") or r["max_ms"]>MAX_CASE_MS]
-    latency_ok=(not baseline_incomplete and bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
+    case_latency_regressions=[k for k,r in b.items() if r["median_ms"]>max(5.0,LATENCY_RATIO*a[k]["median_ms"]+LATENCY_SLACK_MS)]
+    latency_ok=(not baseline_incomplete and not case_latency_regressions and bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
                 and all(r["max_ms"]<=MAX_CASE_MS for r in b.values()))
     passed=not failed and not regressions and latency_ok
     return {"schema":SCHEMA,"corpus_sha256":coverage["corpus_sha256"],"baseline":am,"candidate":bm,
         "metric_deltas":{k:bm[k]-am[k] for k in am if k!="case_count"},
         "failed_cases":failed,"mandatory_negative_failures":negative,"regressed_cases":regressions,
-        "baseline_incomplete_cases":baseline_incomplete,"latency_passed":latency_ok,"synthetic_gate_passed":passed,"live_accuracy_measured":False,
+        "baseline_incomplete_cases":baseline_incomplete,"case_latency_regressions":case_latency_regressions,"latency_passed":latency_ok,"synthetic_gate_passed":passed,"live_accuracy_measured":False,
         "end_to_end_acceptance_granted":False,"deployment_authorized":False,"grants_authority":False}

@@ -42,7 +42,11 @@ def inspect(con,sid,now):
     count=len(rows);not_before=None;last_delay=None
     if any(expiry(r["recorded_at"])>current for r in rows):
         raise PermissionError("autonomy_retry_clock_regressed")
+    from services.fabric import msc_autonomy_attempts as attempts
     for i,r in enumerate(rows[:MAX_TRANSIENT_FAILURES],1):
+        pair=attempts.load(con,r["attempt_id"])
+        if pair is None or (not_before is not None and expiry(pair["start"]["recorded_at"])<not_before):
+            raise ValueError("autonomy_retry_started_before_backoff")
         seconds=delay(sid,r["attempt_id"],i)
         when=expiry(r["recorded_at"])+timedelta(seconds=seconds)
         not_before=when if not_before is None else max(not_before,when)

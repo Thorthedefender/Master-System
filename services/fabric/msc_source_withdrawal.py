@@ -163,6 +163,8 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
     if prior is not None:
         if prior["grant_sha256"]!=digest(grant) or now<expiry(prior["recorded_at"]):
             raise PermissionError("source_withdrawal_grant_changed")
+        if grant not in policy(os.environ if environ is None else environ) or load(con,source_key)!=prior:
+            raise PermissionError("source_withdrawal_policy_changed")
         return prior
     if con.execute("SELECT COUNT(*) FROM cognitive_source_withdrawals").fetchone()[0]>=MAX_WITHDRAWALS:
         raise PermissionError("source_withdrawal_capacity")
@@ -220,6 +222,8 @@ def withdraw_many(con,entries,now,*,environ=None):
     try:
         receipts=[withdraw(con,lane,reference,token,now,environ=snapshot)
                   for lane,reference,token in requests]
+        if any(load(con,r["source_key"])!=r for r in receipts):
+            raise ValueError("source_withdrawal_batch_postcondition_failed")
         if live.get(ENV,"[]")!=raw:
             raise PermissionError("source_withdrawal_policy_changed")
     except BaseException:

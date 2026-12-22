@@ -90,7 +90,7 @@ def record_transition(con,before,after,now):
         "execution_allowed":False,"grants_authority":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_cancellations VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
-    if load(con,tid)!=r:
+    if load(con,tid)!=r or status(con,tid)["receipt"]!=r:
         raise ValueError("autonomy_cancellation_persistence_invalid")
     return r
 
@@ -115,6 +115,8 @@ def status(con,tid):
         if r["hold_sha256_at_cancellation"] is not None and (hold is None or hold["receipt_sha256"]!=r["hold_sha256_at_cancellation"]):
             raise ValueError("autonomy_cancellation_hold_evidence_missing")
         recorded=expiry(r["recorded_at"])
+        if (lease and expiry(lease["issued_at"])>recorded) or (hold and expiry(hold["reported_at"])<recorded and hold["receipt_sha256"]!=r["hold_sha256_at_cancellation"]):
+            raise ValueError("autonomy_cancellation_unpinned_prior_evidence")
         pinned={item["attempt_id"] for item in r["pending_at_cancellation"]}
         for (aid,) in ids:
             pair=attempts.load(con,aid)

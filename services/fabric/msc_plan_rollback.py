@@ -81,6 +81,10 @@ def rehearse_variant(ids,reports,steps):
     skip=[key for key in relevant if steps[key]["status"] in ("reported_irreversible","compensation_missing")
           or key not in reports]
     runnable=[key for key in relevant if key not in skip]
+    for key in runnable:
+        verified=verify_model(reports[key]["fixture"])
+        if steps[key].get("model_verification")!=verified:
+            raise ValueError("rollback_rehearsal_model_binding_changed")
     results=[]
     for point in range(len(runnable)+1):
         states={key:reports[key]["fixture"]["initial"] for key in runnable}

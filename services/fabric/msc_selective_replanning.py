@@ -118,6 +118,13 @@ def assess(previous,current,checkpoint_state=None):
             raise ValueError("selective_replan_checkpoint_binding_invalid")
         if checkpoint_state.get("verified_completed_steps")!=[]:
             raise PermissionError("native_completed_effect_adapter_unavailable")
+        if type(checkpoint_state.get("uncertainties")) is not list or len(checkpoint_state["uncertainties"])>32:
+            raise ValueError("selective_replan_checkpoint_inventory_invalid")
+        if "checkpoints" in checkpoint_state:
+            from services.fabric.msc_plan_checkpoints import baseline,uncertainty_receipt
+            bases=baseline(previous);hold={r["step_id"]:uncertainty_receipt(r) for r in bases}
+            if checkpoint_state["checkpoints"]!=bases or any(hold.get(r["step_id"])!=r for r in checkpoint_state["uncertainties"]):
+                raise ValueError("selective_replan_checkpoint_inventory_invalid")
         protected=[r["step_id"] for r in checkpoint_state["uncertainties"]]
         if len(protected)!=len(set(protected)):
             raise ValueError("selective_replan_duplicate_uncertainty")

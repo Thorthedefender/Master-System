@@ -151,6 +151,9 @@ def nominate(con,rows,now):
             (receipt["cycle_id"],receipt["revision_sha256"],receipt["project_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
         saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
         created=con.execute("SELECT created_at FROM cognitive_fair_review_nominations WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
+        post=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json,created_at FROM cognitive_fair_review_nominations ORDER BY sequence LIMIT 4098").fetchall()
+        if [tuple(r) for r in post if r[1]!=receipt["cycle_id"]]!=[tuple(r) for r in history] or len(post)!=len(history)+1:
+            raise ValueError("fair_review_history_changed_during_nomination")
         if saved is None or verify_saved(saved)[1]!=receipt or created is None or instant(created[0])!=instant(now.isoformat()):
             raise ValueError("fair_review_nomination_postcondition")
     except BaseException:

@@ -88,10 +88,18 @@ def occupied(con,*,now=None):
     ids={tid for (tid,) in rows}
     from services.fabric import msc_autonomy_conflict_locks as conflicts
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+    from services.fabric import msc_autonomy_attempts as attempts
     for tid in ids:
         task=tasks.load(con,tid)
         lock=conflicts.load(con,tid)
         hold=uncertainty.load(con,tid)
+        pending=con.execute("""SELECT a.attempt_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k ON a.attempt_id=k.attempt_id WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT ?""",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
+        if len(pending)>attempts.MAX_ATTEMPTS:
+            raise ValueError("autonomy_resource_attempt_limit")
+        for (aid,) in pending:
+            pair=attempts.load(con,aid)
+            if pair is None or pair["ack"] is not None or (now is not None and expiry(pair["start"]["recorded_at"])>now):
+                raise ValueError("autonomy_resource_pending_attempt_invalid")
         if now is not None and any(expiry(at)>now for at in (task["changed_at"],lock["acquired_at"] if lock else task["changed_at"],hold["reported_at"] if hold else task["changed_at"])):
             raise PermissionError("autonomy_resource_clock_regressed")
     return ids
@@ -123,10 +131,12 @@ def require_start_capacity(con,task,lease,now,*,sample=None):
         or (lease["task_id"],lease["task_revision"],lease["task_sha256"])!=(task["task_id"],task["revision"],task["task_sha256"])
         or not expiry(lease["issued_at"])<=current<expiry(lease["expires_at"])):
         raise PermissionError("autonomy_resource_reservation_changed")
-    ids=occupied(con)
+    ids=occupied(con,now=current)
     if task["task_id"] not in ids or task["state"]!="RESERVED":
         raise PermissionError("autonomy_resource_reservation_missing")
     actual=measure(con) if sample is None else sample
+    if occupied(con,now=current)!=ids or tasks.load(con,task["task_id"])!=task or leases.load(con,task["task_id"])!=lease:
+        raise PermissionError("autonomy_resource_inventory_changed")
     if evaluate(actual,len(ids)-1):
         raise PermissionError("autonomy_resource_start_capacity_denied")
     material={"schema":SCHEMA,"task_sha256":task["task_sha256"],"lease_sha256":lease["lease_sha256"],

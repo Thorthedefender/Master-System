@@ -27,6 +27,8 @@ def priority(candidate_type,review_state,*,safety_hold,explicit_objective):
             "execution_allowed":False,"grants_authority":False}
 
 def order_key(row):
+    if type(row) is not dict or not {"review_score","candidate_type","review_state","candidate_id","metrics"}<=set(row) or any(row.get(k,False) is not False for k in ("execution_allowed","dispatch_allowed","grants_authority")):
+        raise ValueError("invalid_review_priority_candidate")
     score=row["review_score"]
     if type(score) not in (int,float) or not 0<=score<=1 or not math.isfinite(score):
         raise ValueError("invalid_review_priority_score")

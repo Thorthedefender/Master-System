@@ -23,6 +23,7 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_outcome_proofs(
 def assess_task(con,tid,now):
     """Transport acceptance and review acknowledgments are not effect evidence."""
     scheduler.tx(con);current=clock(now);task=tasks.load(con,tid)
+    recovery.validate_budget_history(con)
     if current<expiry(task["changed_at"]):
         raise PermissionError("autonomy_outcome_clock_regressed")
     rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
@@ -176,6 +177,8 @@ def inventory(con,tid,now):
             "verified_at":proof["verified_at"],"exact_lease_retained":exact,
             "current_local_hold_verified":exact and current_hold(con,task,rec),
             "task_success_verified":False,"external_effect_verified":False})
+    if tasks.load(con,tid)!=task:
+        raise ValueError("autonomy_outcome_inventory_task_changed")
     return items
 
 @atomic

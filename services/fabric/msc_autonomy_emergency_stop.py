@@ -52,6 +52,8 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
     grant=matches[0];old=admission.load(con)
     if old["state"]=="EMERGENCY_STOPPED":
         if old["grant_fingerprint"]==digest(grant) and current>=expiry(old["changed_at"]):
+            if grant not in policy(os.environ if environ is None else environ) or admission.load(con)!=old:
+                raise PermissionError("autonomy_emergency_stop_grant_changed")
             return old
         raise PermissionError("autonomy_emergency_stop_already_engaged")
     if (old["revision"],old["control_sha256"])!=(expected_revision,expected_control_sha256):
@@ -66,11 +68,16 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
         "grant_fingerprint":digest(grant),"grant_expires_at":scheduler.stamp(expiry(grant["expires_at"])),
         "automatic_resume":False,"execution_allowed":False,"grants_authority":False}
     receipt={**material,"control_sha256":digest(material)}
+    prior_latch=con.execute("SELECT revision,control_sha256 FROM cognitive_autonomy_emergency_latch WHERE singleton=1").fetchone()
     con.execute("SAVEPOINT autonomy_emergency_stop_unit")
     try:
         con.execute("INSERT INTO cognitive_autonomy_admission_controls VALUES(?,?)",(receipt["revision"],json.dumps(receipt,sort_keys=True)))
         # Independent latch corroborates the append-only control history.
-        con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,control_sha256=excluded.control_sha256",(receipt["revision"],receipt["control_sha256"]))
+        if prior_latch is None:
+            con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?)",(receipt["revision"],receipt["control_sha256"]))
+        elif con.execute("UPDATE cognitive_autonomy_emergency_latch SET revision=?,control_sha256=? WHERE singleton=1 AND revision=? AND control_sha256=?",
+            (receipt["revision"],receipt["control_sha256"],*prior_latch)).rowcount!=1:
+            raise ValueError("autonomy_emergency_latch_changed")
         if admission.load(con)!=receipt:
             raise ValueError("autonomy_emergency_stop_persistence_invalid")
         try:

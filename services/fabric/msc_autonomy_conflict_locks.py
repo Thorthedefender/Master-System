@@ -105,10 +105,18 @@ def settle(con,before,after,reason):
         return  # Legacy reservation; no new attempts permitted on it.
     if (r["reservation_revision"],r["reservation_task_sha256"])!=(before["revision"],before["task_sha256"]):
         raise ValueError("autonomy_conflict_settlement_stale")
-    if reason=="dispatch_uncertain" or con.execute("SELECT 1 FROM cognitive_autonomy_dispatch_holds WHERE task_id=?",(before["task_id"],)).fetchone():
+    from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
+    from services.fabric import msc_autonomy_attempts as attempts
+    if reason=="dispatch_uncertain" or uncertainty.load(con,before["task_id"]) is not None:
         return
-    if con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
-        ON a.attempt_id=k.attempt_id WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT 1""",(before["task_id"],)).fetchone():
-        return
+    ids=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? LIMIT ?",(before["task_id"],attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(ids)>attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_conflict_settlement_attempt_limit")
+    for (aid,) in ids:
+        pair=attempts.load(con,aid)
+        if pair is None or pair["start"]["task_id"]!=before["task_id"]:
+            raise ValueError("autonomy_conflict_settlement_attempt_changed")
+        if pair["ack"] is None or pair["ack"]["reason"] in ("dispatch_uncertain","lease_expired"):
+            return
     if con.execute("DELETE FROM cognitive_autonomy_conflict_locks WHERE task_id=? AND resource_key=?",(before["task_id"],r["resource_key"])).rowcount!=1 or load(con,before["task_id"]) is not None:
         raise ValueError("autonomy_conflict_lock_settlement_invalid")

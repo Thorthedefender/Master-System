@@ -110,8 +110,8 @@ def _release(con,cycle_id,reason,now):
     receipt=seal({"schema":SCHEMA,"cycle_id":cycle_id,"reservation_sha256":r["reservation_sha256"],
         "reason":reason,"released_at":stamp(now),"physical_resource_released":False,
         "execution_allowed":False,"grants_authority":False},"release_sha256")
-    if con.execute("UPDATE cognitive_resource_reservations SET status='released',release_json=? WHERE cycle_id=? AND status='active'",
-        (json.dumps(receipt,sort_keys=True),cycle_id)).rowcount!=1:
+    if con.execute("UPDATE cognitive_resource_reservations SET status='released',release_json=? WHERE cycle_id=? AND status='active' AND receipt_json=? AND created_at=? AND release_json IS NULL",
+        (json.dumps(receipt,sort_keys=True),cycle_id,row[4],row[6])).rowcount!=1:
         raise ValueError("reservation_release_conflict")
     saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle_id,)).fetchone()
     if saved is None or saved[:3]!=row[:3] or saved[6]!=row[6] or saved[3]!="released" or verify(saved)!=r or json.loads(saved[5])!=receipt:
@@ -282,6 +282,9 @@ def _reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     con.execute("INSERT INTO cognitive_resource_reservations VALUES(?,?,?,'active',?,NULL,?)",
         (receipt["cycle_id"],receipt["revision_sha256"],receipt["expires_at"],json.dumps(receipt,sort_keys=True),stamp(now)))
     saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    post=con.execute(SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(MAX_ACTIVE+1,)).fetchall()
+    if [tuple(r) for r in post if r[0]!=cycle["cycle_id"]]!=[tuple(r) for r in active]:
+        raise ValueError("reservation_admission_inventory_changed")
     if saved is None or saved[3]!="active" or verify(saved)!=receipt or saved[6]!=stamp(now) or policy(environ)!=capacity:
         raise ValueError("reservation_admission_postcondition")
     return {"receipt":receipt,"status":"active","created":True,"execution_allowed":False}

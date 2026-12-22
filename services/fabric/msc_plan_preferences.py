@@ -210,9 +210,11 @@ def history(con,cycle,grant,now):
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
             or r.get("attestation_sha256")!=digest({k:v for k,v in r.items() if k!="attestation_sha256"})):
             raise ValueError("owner_preference_history_receipt_changed")
+        if old.get("cycle_id")!=cid or r.get("current_precedence_preserved") is not True or r.get("historical_not_automatically_applied") is not True:
+            raise ValueError("owner_preference_history_origin_changed")
         old_rev=verify_registered(con,old)
         old_pref=verify_cycle_preferences(old)
-        if old_rev["revision_sha256"]!=revision or old_pref["preference_sha256"]!=pref or r["current_rows_sha256"]!=digest(old["observations"][FIELD]["current"]) or r["historical_rows_sha256"]!=digest(old["observations"][FIELD]["historical"]):
+        if r.get("review_hold") is not old_pref["review_hold"] or old_rev["revision_sha256"]!=revision or old_pref["preference_sha256"]!=pref or r["current_rows_sha256"]!=digest(old["observations"][FIELD]["current"]) or r["historical_rows_sha256"]!=digest(old["observations"][FIELD]["historical"]):
             raise ValueError("owner_preference_history_origin_changed")
         if expiry(created)>now:
             raise ValueError("owner_preference_history_clock_regressed")

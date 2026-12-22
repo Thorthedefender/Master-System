@@ -62,8 +62,9 @@ def load(con):
     # Validate native admission histories before trusting sample context pins.
     from services.fabric import msc_autonomy_modes as modes
     modes.stored(con);pause.load(con)
-    mode_pins={json.loads(raw)["mode_sha256"] for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_modes")}
-    control_pins={pause.genesis()["control_sha256"]}|{json.loads(raw)["control_sha256"] for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_admission_controls")}
+    mode_rows=[json.loads(raw) for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_modes ORDER BY revision")]
+    control_rows=[pause.genesis()]+[json.loads(raw) for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_admission_controls ORDER BY revision")]
+    mode_pins={r["mode_sha256"]:r for r in mode_rows};control_pins={r["control_sha256"]:r for r in control_rows}
     for seq,raw in rows:
         if len(raw)>65536:
             raise ValueError("autonomy_health_receipt_limit")
@@ -77,7 +78,13 @@ def load(con):
             raise ValueError("autonomy_health_receipt_invalid")
         if r["mode_sha256"] not in mode_pins or r["control_sha256"] not in control_pins:
             raise ValueError("autonomy_health_context_history_missing")
-        at=expiry(r["observed_at"]);delta=at-expiry(previous["observed_at"]) if previous else None
+        at=expiry(r["observed_at"]);m=mode_pins[r["mode_sha256"]];c=control_pins[r["control_sha256"]]
+        if (m["mode"]=="OFF" or not expiry(m["changed_at"])<=at<expiry(m["expires_at"]) or c["state"]!="OPEN"
+            or (c["revision"] and expiry(c["changed_at"])>at)
+            or any(x["revision"]>m["revision"] and expiry(x["changed_at"])<at for x in mode_rows)
+            or any(x["revision"]>c["revision"] and expiry(x["changed_at"])<at for x in control_rows)):
+            raise ValueError("autonomy_health_context_clock_invalid")
+        delta=at-expiry(previous["observed_at"]) if previous else None
         if delta is not None and delta<timedelta(seconds=MIN_SAMPLE_SECONDS):
             raise ValueError("autonomy_health_sample_cadence_invalid")
         state,events=advance(state,r["sample"],seq,at,delta is None or delta>timedelta(seconds=MAX_SAMPLE_GAP),

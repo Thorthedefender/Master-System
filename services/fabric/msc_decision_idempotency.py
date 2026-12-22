@@ -132,7 +132,7 @@ def atomic_local(con,binding,apply,reconcile,now,*,finalize=None):
         row_before=con.execute(SELECT,(binding["key_sha256"],)).fetchone()
         if finalize is not None:
             finalize(receipt)
-            reconcile(receipt["result"])
+        reconcile(receipt["result"])
         if con.execute(SELECT,(binding["key_sha256"],)).fetchone()!=row_before:
             raise ValueError("decision_operation_metadata_changed")
         if lookup(con,binding)!=receipt:

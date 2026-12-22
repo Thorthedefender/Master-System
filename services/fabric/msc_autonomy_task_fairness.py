@@ -23,6 +23,7 @@ def inspect(con,now,*,environ=None):
     # even when the task is no longer in RESERVED state.
     occupied={r[0] for r in con.execute("""SELECT task_id FROM cognitive_autonomy_conflict_locks
         UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
+        UNION SELECT task_id FROM cognitive_autonomy_task_events WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain'
         UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
         ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL""")}
     if not occupied<={r[0] for r in ids}:

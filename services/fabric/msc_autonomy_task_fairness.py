@@ -9,6 +9,25 @@ from services.fabric.msc_plan_approval import expiry
 MAX_RESERVED=2
 MAX_PER_OWNER=1
 
+def occupied_tasks(con):
+    return {r[0] for r in con.execute("""SELECT task_id FROM cognitive_autonomy_conflict_locks
+        UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
+        UNION SELECT task_id FROM cognitive_autonomy_task_events WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain'
+        UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
+        ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL
+        UNION SELECT task_id FROM cognitive_autonomy_tasks WHERE state='RESERVED' LIMIT ?""",(tasks.MAX_TASKS+1,))}
+
+def require_capacity(con,task):
+    # Shared by direct internal transitions and fair selection.
+    occupied=occupied_tasks(con)
+    if len(occupied)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_fairness_registry_limit")
+    if task["task_id"] in occupied:
+        raise PermissionError("autonomy_fairness_retained_capacity")
+    active=[tasks.load(con,tid) for tid in occupied]
+    if len(active)>=MAX_RESERVED or sum((t["project"],t["owner"])==(task["project"],task["owner"]) for t in active)>=MAX_PER_OWNER:
+        raise PermissionError("autonomy_fairness_capacity_exhausted")
+
 def inspect(con,now,*,environ=None):
     """All retained tasks participate; no caller-supplied priority or owner.
     Existing reservations (including stale ones) consume capacity until reconciled.
@@ -21,11 +40,7 @@ def inspect(con,now,*,environ=None):
     active=defaultdict(int);counts=defaultdict(int);last={};eligible=[];held=0;reserved=0
     # Retained locks, uncertainty and unacknowledged attempts consume capacity
     # even when the task is no longer in RESERVED state.
-    occupied={r[0] for r in con.execute("""SELECT task_id FROM cognitive_autonomy_conflict_locks
-        UNION SELECT task_id FROM cognitive_autonomy_dispatch_holds
-        UNION SELECT task_id FROM cognitive_autonomy_task_events WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain'
-        UNION SELECT a.task_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
-        ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL""")}
+    occupied=occupied_tasks(con)
     if not occupied<={r[0] for r in ids}:
         raise ValueError("autonomy_fairness_orphan_capacity")
     for (tid,) in ids:
@@ -66,7 +81,7 @@ def inspect(con,now,*,environ=None):
         except PermissionError:
             held+=1;continue
         eligible.append(task)
-    available=[t for t in eligible if active[(t["project"],t["owner"])]<MAX_PER_OWNER]
+    available=[t for t in eligible if t["task_id"] not in occupied and active[(t["project"],t["owner"])]<MAX_PER_OWNER]
     def rank(t):
         owner=(t["project"],t["owner"])
         return (owner in last,last.get(owner,expiry(t["created_at"])),counts[owner],

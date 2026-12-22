@@ -361,7 +361,8 @@ class DecisionEvidenceStore:
     def state(self, limit: int = 20) -> dict[str, Any]:
         limit = max(1, min(100, int(limit)))
         with self._lock, self._connect() as con:
-            rows = con.execute("SELECT * FROM decision_matrices ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            con.execute("BEGIN")
+            rows = con.execute("SELECT * FROM decision_matrices ORDER BY created_at DESC,matrix_id LIMIT ?", (limit,)).fetchall()
             matrices = []
             for row in rows:
                 candidates = con.execute("SELECT * FROM decision_candidates WHERE matrix_id=? ORDER BY review_score DESC", (row["matrix_id"],)).fetchall()

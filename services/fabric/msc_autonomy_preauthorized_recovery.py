@@ -188,6 +188,9 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
         "grants_authority":False,"external_effect_verified":False,"automatic_requeue":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_recovery_receipts VALUES(?,?,?,?)",(g["grant_id"],tid,p["generation"],json.dumps(r,sort_keys=True)))
-    if load(con,g["grant_id"])!=r:
+    if load(con,g["grant_id"])!=r or tasks.load(con,tid)!=result or conflicts.load(con,tid) is not None:
         raise ValueError("autonomy_recovery_persistence_invalid")
+    pause.require_open(con)
+    if g not in policy(environ):
+        raise PermissionError("autonomy_recovery_grant_changed_during_write")
     return {"receipt":r,"new_recovery":True,"execution_allowed":False}

@@ -97,6 +97,12 @@ def nominate(con,rows,now):
     if not con.in_transaction:
         raise RuntimeError("fair_review_transaction_required")
     validate_batch(rows)
+    # Native nomination timestamps are server-owned. A regressed clock
+    # must not make an older candidate appear newly aged or newly served.
+    instant(now.isoformat())
+    latest=con.execute("SELECT created_at FROM cognitive_fair_review_nominations ORDER BY sequence DESC LIMIT 1").fetchone()
+    if latest and instant(latest[0])>now:
+        raise PermissionError("fair_review_clock_regressed")
     eligible=[]
     last={}
     for r in rows:

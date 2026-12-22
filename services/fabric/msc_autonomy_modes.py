@@ -59,7 +59,7 @@ def stored(con):
     for seq,prior,raw in rows:
         r=json.loads(raw)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=previous["revision"]+1
-            or r.get("revision")!=seq or prior!=previous["mode_sha256"] or r.get("previous_sha256")!=prior
+            or type(r.get("revision")) is not int or r.get("revision")!=seq or prior!=previous["mode_sha256"] or r.get("previous_sha256")!=prior
             or r.get("previous_mode")!=previous["mode"] or r.get("mode") not in MODES
             or r.get("mode_sha256")!=digest({k:v for k,v in r.items() if k!="mode_sha256"})
             or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
@@ -98,6 +98,21 @@ def status(con,*,environ=None,now=None):
         return {**result,"effective_mode":"OFF","status":"invalid_mode_or_policy"}
 
 def transition(con,headers,body,*,environ=None,now=None):
+    if not con.in_transaction:
+        raise RuntimeError("autonomy_mode_transaction_required")
+    con.execute("SAVEPOINT autonomy_mode_transition")
+    try:
+        receipt=_transition(con,headers,body,environ=environ,now=now)
+        if stored(con)!=receipt:
+            raise ValueError("autonomy_mode_write_postcondition")
+    except BaseException:
+        con.execute("ROLLBACK TO autonomy_mode_transition")
+        con.execute("RELEASE autonomy_mode_transition")
+        raise
+    con.execute("RELEASE autonomy_mode_transition")
+    return receipt
+
+def _transition(con,headers,body,*,environ=None,now=None):
     """Only a distinct exact operator grant may persist a new mode."""
     if not con.in_transaction:
         raise RuntimeError("autonomy_mode_transaction_required")

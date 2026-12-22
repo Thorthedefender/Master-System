@@ -76,3 +76,11 @@ class AttemptTests(unittest.TestCase):
         self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json='{}'")
         with self.assertRaises(ValueError):a.load(self.con,p["attempt_id"])
         with self.assertRaises(ValueError):self.release(r)
+
+    def test_failed_uncertain_ack_rolls_back_hold_and_transition(self):
+        r=self.claim();p=self.start(r)
+        self.con.execute("CREATE TRIGGER reject_ack BEFORE INSERT ON cognitive_autonomy_attempt_acks BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.ack(r,p,"dispatch_uncertain")
+        self.assertEqual(t.load(self.con,p["task_id"]),r["task"])
+        self.assertIsNone(u.load(self.con,p["task_id"]))
+        self.assertIsNone(a.load(self.con,p["attempt_id"])["ack"])

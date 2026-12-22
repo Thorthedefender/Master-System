@@ -210,6 +210,7 @@ def recover(con,run_id,now,*,environ=None):
     current=modes.clock(now)
     return {"run":run,"checkpoint":cp,"terminal":terminal,
         "status":"terminal" if terminal else "held_for_explicit_revalidation",
+        "budget_remaining":budget.remaining(con,run_id,current) if terminal is None else None,
         "deadline_elapsed":current>=expiry(base["expires_at"]),
         "clock_regressed":current<expiry(terminal["closed_at"] if terminal else cp["last_charged_at"]),
         "automatic_resume_allowed":False,"external_execution_recovered":False,

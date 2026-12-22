@@ -109,7 +109,9 @@ def sweep(con,now,limit=MAX_SWEEP):
         release(con,cid,"expired",now)
     return len(rows)
 
-def reserve(con,cycle,review,now,*,environ=None):
+def reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
+    if not con.in_transaction:
+        raise RuntimeError("reservation_transaction_required")
     rev=verify_cycle_plan_revision(cycle)
     validity=verify_cycle_validity(cycle)
     if (not rev["declared"] or rev["scope_admitted"] is not True or not current(validity,now)["within_window"]
@@ -137,21 +139,33 @@ def reserve(con,cycle,review,now,*,environ=None):
             raise PermissionError("reservation_capacity_clock_regressed")
         if verify(existing)!=receipt:
             raise PermissionError("reservation_binding_changed")
-        return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
+        if existing[3]!="active" or not require_host_headroom:
+            return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
     active=con.execute(SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(MAX_ACTIVE+1,)).fetchall()
-    if len(active)>=MAX_ACTIVE:
+    if len(active)>MAX_ACTIVE or (existing is None and len(active)>=MAX_ACTIVE):
         raise PermissionError("reservation_pool_count_exceeded")
     used={k:0 for k in DIMENSIONS}
+    concurrent=[]
     for row in active:
         prior=verify(row)
         if stamp(now)<row[6]:
             raise PermissionError("reservation_capacity_clock_regressed")
         if prior["capacity_policy_sha256"]!=receipt["capacity_policy_sha256"]:
             raise PermissionError("reservation_capacity_policy_changed")
-        for k in DIMENSIONS:
-            used[k]+=prior["demand"][k]
+        if prior["cycle_id"]!=cycle["cycle_id"]:
+            concurrent.append(prior["demand"])
+            for k in DIMENSIONS:
+                used[k]+=prior["demand"][k]
     if any(used[k]+demand[k]>capacity[k] for k in DIMENSIONS):
         raise PermissionError("reservation_pool_capacity_exceeded")
+    if require_host_headroom:
+        from services.fabric import msc_autonomy_resource_admission as host
+        from services.fabric.msc_live_plan_feasibility import cumulative_headroom
+        measured=host.inspect(con,now)
+        if measured["blockers"] or cumulative_headroom(measured["sample"],measured["active_reservations"],[*concurrent,demand]):
+            raise PermissionError("reservation_measured_host_headroom_denied")
+    if existing is not None:
+        return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
     con.execute("INSERT INTO cognitive_resource_reservations VALUES(?,?,?,'active',?,NULL,?)",
         (receipt["cycle_id"],receipt["revision_sha256"],receipt["expires_at"],json.dumps(receipt,sort_keys=True),stamp(now)))
     return {"receipt":receipt,"status":"active","created":True,"execution_allowed":False}

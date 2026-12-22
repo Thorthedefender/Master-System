@@ -38,7 +38,7 @@ def load(con,tid):
     task=tasks.load(con,tid)
     event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["task_revision"])).fetchone()
     if (event is None or r["task_revision"]>task["revision"] or until>expiry(task["expires_at"])
-        or (r["task_revision"]==task["revision"] and r["task_sha256"]!=task["task_sha256"])):
+        or r["task_sha256"]!=tasks.at_revision(con,tid,r["task_revision"])["task_sha256"]):
         raise ValueError("autonomy_lease_task_binding_invalid")
     e=tasks.verify(event[0],"event_sha256")
     if e["to_state"]!="RESERVED" or expiry(e["changed_at"])!=issued:
@@ -58,6 +58,11 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     until=min(current+timedelta(seconds=seconds),expiry(task["expires_at"]))
     if until<=current:
         raise PermissionError("autonomy_lease_window_invalid")
+    from services.fabric import msc_autonomy_maintenance_windows as windows
+    schedule=scheduler.schedule_row(con,task["schedule_id"])
+    if schedule is None:
+        raise PermissionError("autonomy_lease_schedule_missing")
+    until=windows.cap_lease(schedule[0]["definition"],current,until)
     # A deleted latest lease must not reset a generation or allow a stale
     # attempt identity to be reused. Unfenced historical reservations hold.
     if prior is None and con.execute("""SELECT 1 FROM cognitive_autonomy_task_events

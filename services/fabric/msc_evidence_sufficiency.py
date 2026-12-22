@@ -29,7 +29,7 @@ def source_diversity(manifest):
         rows+=1
         origin=item.get("origin")
         source_ref=item.get("source_reference_sha256")
-        if type(origin) is not str or not origin or type(source_ref) is not str or len(source_ref)!=64:
+        if type(origin) is not str or not origin or type(source_ref) is not str or len(source_ref)!=64 or any(c not in "0123456789abcdef" for c in source_ref):
             unattributed+=1
             continue
         source_key=digest([origin,source_ref])

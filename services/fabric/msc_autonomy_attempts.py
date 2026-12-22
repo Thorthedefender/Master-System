@@ -60,6 +60,8 @@ def load(con,aid):
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(aid,)).fetchone()
     ack=verify(row[0]) if row else None
     if ack is not None:
+        if ack["reason"]!="local_failure_classified" and con.execute("SELECT 1 FROM cognitive_autonomy_retry_classifications WHERE attempt_id=?",(aid,)).fetchone():
+            raise ValueError("autonomy_attempt_orphan_classification")
         if (ack["attempt_id"]!=aid or ack["start_sha256"]!=r["receipt_sha256"] or ack["phase"]!="ACKNOWLEDGED"
             or ack["reason"] not in ACKS or expiry(ack["recorded_at"])<expiry(r["recorded_at"])):
             raise ValueError("autonomy_attempt_ack_binding_invalid")

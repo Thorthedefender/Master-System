@@ -39,6 +39,9 @@ def load(con,tid):
     return r
 
 def require_available(con,task):
+    return _require_available(con,task)
+
+def _require_available(con,task,*,exclude_task_id=None):
     scheduler.tx(con);resource=key(task)
     row=con.execute("SELECT task_id FROM cognitive_autonomy_conflict_locks WHERE resource_key=?",(resource,)).fetchone()
     if row:
@@ -54,13 +57,16 @@ def require_available(con,task):
     if len(rows)>tasks.MAX_TASKS:
         raise ValueError("autonomy_conflict_registry_limit")
     for (tid,) in rows:
-        if key(tasks.load(con,tid))==resource:
+        if tid!=exclude_task_id and key(tasks.load(con,tid))==resource:
             raise PermissionError("autonomy_conflict_target_unresolved")
 
 def acquire(con,reserved,now):
     scheduler.tx(con);current=clock(now)
     if reserved["state"]!="RESERVED" or tasks.load(con,reserved["task_id"])!=reserved:
         raise ValueError("autonomy_conflict_reservation_invalid")
+    if expiry(reserved["changed_at"])!=current or reserved["revision"]<2:
+        raise ValueError("autonomy_conflict_reservation_invalid")
+    _require_available(con,reserved,exclude_task_id=reserved["task_id"])
     material={"schema":SCHEMA,"task_id":reserved["task_id"],"nomination_sha256":reserved["nomination_sha256"],
         "resource_key":key(reserved),"scope":scope(reserved),"reservation_revision":reserved["revision"],
         "reservation_task_sha256":reserved["task_sha256"],"reservation_event_sha256":reserved["last_event_sha256"],
@@ -81,6 +87,11 @@ def settle(con,before,after,reason):
     scheduler.tx(con)
     if before["state"]!="RESERVED":
         return
+    if (after["task_id"]!=before["task_id"] or after["revision"]!=before["revision"]+1
+        or after["state"]=="RESERVED" or after["reason"]!=reason
+        or tasks.load(con,after["task_id"])!=after
+        or tasks.at_revision(con,before["task_id"],before["revision"])!=before):
+        raise ValueError("autonomy_conflict_settlement_transition_invalid")
     r=load(con,before["task_id"])
     if r is None:
         return  # Legacy reservation; no new attempts permitted on it.

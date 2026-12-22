@@ -10,7 +10,7 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_local_postconditions(
     key_sha256 TEXT PRIMARY KEY REFERENCES cognitive_decision_operations(key_sha256),
     operation_sha256 TEXT NOT NULL, receipt_json TEXT NOT NULL, created_at TEXT NOT NULL);"""
 
-def check(con,binding,cycle,review,now):
+def check(con,binding,cycle,review,now,*,allow_adoption=True):
     """Check actual backing rows, not caller-supplied HTTP status or success flags."""
     if not con.in_transaction:
         raise RuntimeError("local_postcondition_transaction_required")
@@ -67,6 +67,8 @@ def check(con,binding,cycle,review,now):
             or not clock(operation_row[5])<=clock(old[2])<=clock(now)):
             raise ValueError("local_postcondition_receipt_mismatch")
     else:
+        if not allow_adoption:
+            raise ValueError("local_postcondition_receipt_missing")
         con.execute("SAVEPOINT local_postcondition_write")
         try:
             con.execute("INSERT INTO cognitive_local_postconditions VALUES(?,?,?,?)",

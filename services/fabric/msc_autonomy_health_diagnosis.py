@@ -109,6 +109,8 @@ def record(con,now,*,environ=None,sample=None):
     con.execute("INSERT INTO cognitive_autonomy_health_samples VALUES(?,?)",(seq,json.dumps(r,sort_keys=True)))
     if load(con)!=r:
         raise ValueError("autonomy_health_persistence_invalid")
+    if status(con,environ=environ,now=current)!=mode or pause.load(con)!=control:
+        raise PermissionError("autonomy_health_measurement_context_changed")
     return r
 
 def inventory(con,now=None,*,environ=None):

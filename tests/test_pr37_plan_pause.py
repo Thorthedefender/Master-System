@@ -66,3 +66,9 @@ class PauseTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.resume(p)
         with self.assertRaises(PermissionError):require_unpaused(self.con,"c")
         self.assertIsNone(self.con.execute("SELECT resume_json FROM cognitive_plan_pauses").fetchone()[0])
+
+    def test_duplicate_pause_does_not_return_stale_checkpoint(self):
+        self.pause()
+        self.state["uncertainties"].append({"step_id":"a"})
+        with self.assertRaisesRegex(PermissionError,"checkpoint_changed"):self.pause()
+        with self.assertRaises(PermissionError):require_unpaused(self.con,"c")

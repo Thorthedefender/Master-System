@@ -113,3 +113,21 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             native_wake_batch(self.con,self.new,self.new_review,NOW)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_deferred_native_wake_events").fetchone()[0],0)
+
+    def test_resealed_wake_with_false_dependency_delta_denied(self):
+        import json
+        enqueue(self.con,self.old,self.review,NOW)
+        result=wake(self.con,"old",self.new,self.new_review,NOW)
+        r={k:v for k,v in result.items() if k not in ("duplicate","wake_sha256")}
+        r["changed_dependency_digests"]=["forged"]
+        r["wake_sha256"]=digest(r)
+        self.con.execute("UPDATE cognitive_deferred_decisions SET wake_json=? WHERE cycle_id='old'",(json.dumps(r),))
+        with self.assertRaises(ValueError):
+            wake(self.con,"old",self.new,self.new_review,NOW)
+
+    def test_native_event_replay_does_not_reactivate_superseded_wake(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        native_wake_batch(self.con,self.new,self.new_review,NOW)
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id='old'")
+        with self.assertRaises(PermissionError):
+            native_wake_batch(self.con,self.new,self.new_review,NOW)

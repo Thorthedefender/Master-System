@@ -2090,7 +2090,7 @@ class CognitiveCycleEngine:
         """Internal bounded selection; never consumes a due slot."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_due_inventory.page(con,expected_revision,datetime.now(timezone.utc),limit=limit)
+            return autonomy_due_inventory.page(con,expected_revision,datetime.now(timezone.utc),limit=limit,check_retry=True)
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -2238,19 +2238,35 @@ class CognitiveCycleEngine:
     def preview_autonomy_resume(self):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
-            return autonomy_resume.preview(con,datetime.now(timezone.utc))
+            return autonomy_resume.preview(con,datetime.now(timezone.utc),include_review_runs=True)
 
     @contextual("cycle")
     @arbitrate_cognitive_write
     def resume_autonomy_admission(self,expected_revision,preview_sha256,token):
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_resume.resume(con,expected_revision,preview_sha256,token,datetime.now(timezone.utc))
+            return autonomy_resume.resume(con,expected_revision,preview_sha256,token,datetime.now(timezone.utc),include_review_runs=True)
 
     def autonomy_drain_status(self,*,after="",limit=8):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
-            return autonomy_pause.drain(con,datetime.now(timezone.utc),after=after,limit=limit)
+            return autonomy_pause.drain(con,datetime.now(timezone.utc),after=after,limit=limit,include_review_runs=True)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def reconcile_stopped_autonomy_review_runs(self,*,after="",limit=32):
+        """Settle logical runs only after pause/stop is durable."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_runs.reconcile_stopped(con,datetime.now(timezone.utc),after=after,limit=limit)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def progress_autonomy_task_dependencies(self,*,after="",limit=8):
+        """Advance verified local-review prerequisites, never dispatch work."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_dependencies.progress(con,datetime.now(timezone.utc),after=after,limit=limit)
 
     def autonomy_task_cancellation_status(self,task_id):
         with self._lock,self._connect() as con:

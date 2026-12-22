@@ -85,6 +85,9 @@ def status(con,*,environ=None,now=None):
             if r["revision"]:
                 result["status"]="configured_off"
             return result
+        if r["revision"]>=MAX_TRANSITIONS:
+            result["status"]="history_capacity_off"
+            return result
         matches=[g for g in policy(os.environ if environ is None else environ)
                  if digest(g)==r["grant_fingerprint"] and g["target_mode"]==r["mode"]
                  and g["expected_revision"]==r["revision"]-1 and expiry(g["expires_at"])==expiry(r["expires_at"])
@@ -139,6 +142,8 @@ def _transition(con,headers,body,*,environ=None,now=None):
         raise PermissionError("autonomy_mode_revision_changed")
     if old["revision"] and current<expiry(old["changed_at"]):
         raise PermissionError("autonomy_mode_clock_regressed")
+    if old["revision"]==MAX_TRANSITIONS-1 and body["target_mode"]!="OFF":
+        raise PermissionError("autonomy_mode_final_slot_reserved_for_off")
     if old["mode"]==body["target_mode"]:
         raise ValueError("autonomy_mode_no_change")
     r={"schema":SCHEMA,"revision":old["revision"]+1,"previous_mode":old["mode"],

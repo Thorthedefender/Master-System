@@ -1674,3 +1674,45 @@ Revisited the next twenty remaining partial transactions in ledger order; advanc
 Validation: **524/524 retrieved PR37 source-snapshot unittest methods passed** (2.984 seconds; includes all 20 local planning acceptance cases). Nine net new regression methods, plus existing corrected fixture and acceptance coverage. Brain Center JavaScript syntax check and four isolated actual renderer checks passed. All 28 changed source/test files published and their blob hashes matched tested bytes (new file 54cdc5d4 fetched and verified). Not a complete clean checkout, official CI, browser end-to-end test, physical enforcement or live execution/deployment acceptance. No schema migration, manual Actions dispatch, merge, live host changes or deployment. Owner approval, direct HTTPS/LTE without VPN, and Master/Lab separation retained.
 
 All twenty remain PARTIAL_VALIDATION_PENDING for wider functional/external or official acceptance criteria. Authoritative counts unchanged: **120 IMPLEMENTED_VALIDATION_PENDING / 64 PARTIAL_VALIDATION_PENDING / 316 OPEN**. Forward sequence paused after 184. Next untouched partial repair: **PR37-162 (Attempt receipt identity)**.
+
+
+## Thirty partial-transaction repair pass — December 21, 2026
+
+Completed the next 23 previously unvisited functional repair targets (162–184). To honor the requested batch of 30 without violating the existing forward-completion gate, revisited the first seven earlier still-partial targets (096, 100, 105, 107, 109, 111, 113).
+
+| Transaction | Local implementation repair / remaining boundary |
+|---|---|
+| 162 | `2d87a522`: orphan acknowledgment/classification/debit evidence blocks attempt identity reuse; a current-generation lease-expired acknowledgment must actually occur at or after lease expiry. No external dispatch proof. |
+| 163 | `f5502f19`: verify retained permanent-failure hold lifecycle evidence unless terminal or event-cap held. No automatic classification of external effects. |
+| 164 | `31660f0a`: disabled schedules are ineligible for local retry admission even after deterministic backoff. |
+| 165 | `f6e12ca2`: independently enumerate both classification rows and classified acknowledgments so a deleted classification cannot silently disappear from retained budget validation. |
+| 166 | `1ce3998c`: represent legacy cancellation without corroborating receipt explicitly in dead-letter inventory. |
+| 167 | `54de26c9`: recheck authorization, preview and admission after review persistence; no reopen or budget reset. |
+| 168 | `4b9fdc9c`: legacy terminal cancellation with missing receipt retains reconciliation hold. This intentionally prevents new work when prior cancellation evidence is absent; no external worker stop assertion. |
+| 169 | `ddba0963`: drain verifies retained lease chronology and counts uncorroborated legacy cancellations as unresolved. |
+| 170 | `ddba0963`: correct emergency latch equality for Master durable_connect SQLite Row objects, reject control grant fingerprint reuse; stop and restart retain independent latch. |
+| 171 | `d8c3fc14`: normalize retained native SQLite Row evidence before hashing; recheck exact resume grant after write. Master row-factory stop/preview/resume regression passes; no claim of worker quiescence. |
+| 172 | `c6393b02`: exact persisted dependency and held-task readback plus admission check. No independently verified external prerequisite outcome. |
+| 173 | `bcab1ce5`: reject orphaned conflict and dispatch-hold evidence before granting target availability. |
+| 174 | `ff0781aa`: validate actual retained conflict-lock and uncertainty receipts during occupied-capacity assessment, not just task IDs. No physical quota enforcement. |
+| 175 | `b9e8d6cd`: detect missing budgets for existing runs including terminal runs before admitting another run. |
+| 176 | `153a5ee4`: expiry fails closed if a pending historical generation survives settlement. No false reconciliation claim or requeue. |
+| 177 | `6f4d9a2e`: revalidate policy after config and schedule revision writes; stale policy rolls back. |
+| 178 | `6f4d9a2e`: missed-slot settlement independently recomputes and reads back the exact skipped historical nomination. |
+| 179 | `37579c72`, `1802f707`: add explicit continuous exclusive lease-window validation and verify current schedule pin/window after reservation persistence. |
+| 180 | `3bf39fdd`: hold unchanged policy snapshot through ordinary-work scan and revalidate grant/mode/policy before idle admission. |
+| 181 | `c8e2103f`: verify current task evidence, admission and mode after proposal write. No new task, source access or invocation. |
+| 182 | `0ff1e53d`: reject a persisted observation if control or mode changes between measurement and write readback. No health-triggered external remediation. |
+| 183 | `3fec2367`: verify recovered task, released lock, active admission and exact current grant after receipt write. No automatic requeue. |
+| 184 | `2e568b1f`: read back actual task and recovery receipt; independently repeat current local no-op hold check. No external outcome proof. |
+| 096 | `31178f31`: validate exact dependency manifest and bounded sorted unique hexadecimal source keys before registration; single-source withdrawals recheck grant after write as batch already does. No external provider revocation or deletion. |
+| 100 | `5f51e874`: any baseline correctness, abstention, lifecycle or other mandatory check failure now disqualifies comparative latency certification. Synthetic local acceptance only. |
+| 105 | `fb924df7`: revalidate exact durable review after native probe completion. No activation/physical resource allocation. |
+| 107 | `6380ba9a`: final preview recheck verifies no authority and exact bounded graph step order before recomputation. No actual effect verification. |
+| 109 | `607334e6`: fail closed for a cursor no longer in retained bounded review inventory instead of silently restarting fairness selection. No durable fairness cursor. |
+| 111 | `e012d61c`: validate bounded unique requested steps and all resource vectors before cumulative totals. No physical measurement calibration. |
+| 113 | `3b86e4e4`: non-hex provenance references are unattributed; no authentication inferred. Correct fixture to supply required empty manifest inventory. |
+
+Validation: **1047/1047 retrieved PR37 regression methods passed** (9.980 seconds), Python compileall succeeded; eight new explicit regression methods covering corrupt/orphan evidence, actual Master SQLite Row stop/resume, cancellation holds, maintenance boundaries, resource vectors, provenance, and baseline acceptance. Expanded existing suite with 32 additional PR37 test modules and two missing snapshot dependencies fetched at prior head and blob-verified; these unmodified files were not recommitted. All **37 changed source/test files** were committed and their returned blob SHAs matched locally verified bytes. This is a retrieved source snapshot, not a clean repository checkout, full official CI, live deployment test, external worker validation, physical quota enforcement or measured production acceptance.
+
+All 30 remain PARTIAL_VALIDATION_PENDING because the larger functional/native/external and/or official acceptance gates remain unsatisfied. Counts unchanged: **120 IMPLEMENTED_VALIDATION_PENDING / 64 PARTIAL_VALIDATION_PENDING / 316 OPEN** (500). No new schema migration or public routes, no manual Actions dispatch, merge, deployment, or live system mutation. Existing approval boundaries, Master/Lab separation, direct HTTPS/LTE without VPN preserved. Forward transaction 185 remains paused. All 64 remaining partials have now been revisited on this functional pass; continue the next earlier remaining partial at **PR37-114 (Outcome taxonomy)**.

@@ -36,7 +36,7 @@ def load(con,tid):
         or r.get("held_task_state") not in ("QUEUED","RESERVED","HELD","CANCELLED","EXPIRED")
         or reported<expiry(lease["issued_at"])):
         raise ValueError("autonomy_dispatch_hold_binding_invalid")
-    if reported>expiry(task["changed_at"]) and r["held_task_state"]=="HELD" and r["held_task_sha256"]==task["task_sha256"] and task["reason"]=="dispatch_uncertain":
+    if reported!=expiry(task["changed_at"]) and r["held_task_state"]=="HELD" and r["held_task_sha256"]==task["task_sha256"] and task["reason"]=="dispatch_uncertain":
         raise ValueError("autonomy_dispatch_hold_clock_binding")
     if r["held_task_sha256"]==task["task_sha256"] and r["held_task_state"]!=task["state"]:
         raise ValueError("autonomy_dispatch_hold_state_invalid")

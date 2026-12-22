@@ -22,6 +22,9 @@ from services.fabric import msc_completion_aggregation as completion, msc_decisi
 from services.fabric import msc_decision_idempotency as operations, msc_local_postconditions as postconditions
 from services.fabric import msc_decision_rejections as rejections, msc_decision_corrections as corrections
 from services.fabric import msc_decision_timeline as timeline
+from services.fabric import msc_source_withdrawal as withdrawal
+from services.fabric import msc_decision_feedback as feedback
+from services.fabric.msc_world_model import WorldModelStore
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-PLANNING-ACCEPTANCE-1.0"
@@ -30,7 +33,8 @@ TOKEN="synthetic-local-test-only-"+"x"*32
 CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_and_stale_pin",
        "selective_replan","deferred_review_wake","restart_uncertainty_and_no_retry",
        "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
-       "redacted_timeline_hold","revoked_grant_denial","database_integrity")
+       "redacted_timeline_hold","revoked_grant_denial","database_integrity",
+       "native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure")
 
 def require(condition):
     if condition is not True:
@@ -86,9 +90,11 @@ def init(path,cycles):
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY,current_cycle_id TEXT UNIQUE,
             supersession_sha256 TEXT UNIQUE,receipt_json TEXT,created_at TEXT);""")
         for ddl in (approval.DDL,approval.REVOCATIONS_DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
-                    reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL):
+                    reservations.DDL,operations.DDL,postconditions.DDL,cancellation.DDL,pause.DDL,withdrawal.DDL,feedback.DDL):
             con.executescript(ddl)
         con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[(c["cycle_id"],) for c in cycles])
+        for c in cycles:
+            withdrawal.register(con,c["cycle_id"],withdrawal.manifest(c["evidence"]["source_dependencies"]))
     con.close()
 
 def authorize(c,now=NOW):
@@ -236,6 +242,46 @@ def run():
             require(con.execute('PRAGMA foreign_key_check').fetchall()==[])
             require(not con.in_transaction)
         stage(CASES[11],integrity_case)
+        def world_case():
+            world=WorldModelStore(Path(tmp)/"world.sqlite3")
+            world.observe(kind="sensor",name="Target",entity_id="target",state={"ready":True},salience=0.1)
+            world.observe(kind="sensor",name="Other",entity_id="other",state={"ready":True},salience=0.9)
+            require(world.state(limit=1)["entities"][0]["entity_id"]=="other")
+            with sqlite3.connect(world.db_path) as w:
+                before=list(w.iterdump())
+            snapshot=world.targeted_entities(["target","missing"])
+            require([e["entity_id"] for e in snapshot["entities"]]==["target"])
+            require(snapshot["snapshot"]["atomic_within_world_store"] is True)
+            with sqlite3.connect(world.db_path) as w:
+                require(before==list(w.iterdump()))
+        stage(CASES[12],world_case)
+        def withdrawal_case():
+            source="synthetic-source"
+            grant={"grant_id":"fixture-withdrawal","operator":"synthetic-operator",
+                "source_key":withdrawal.key("world",source),"token_sha256":hashlib.sha256(TOKEN.encode()).hexdigest(),
+                "expires_at":(NOW+timedelta(minutes=5)).isoformat()}
+            require(timeline.local_source_status(con,new)=="no_local_withdrawal_detected")
+            transaction(lambda:withdrawal.withdraw(con,"world",source,TOKEN,NOW,environ={withdrawal.ENV:json.dumps([grant])}))
+            require(timeline.project(con,new,NOW,environ=env)["status"]=="source_withdrawn")
+            require(timeline.project(con,new,NOW,environ=env)["current_source_revalidated"] is False)
+        stage(CASES[13],withdrawal_case)
+        def feedback_case():
+            transaction(lambda:feedback.reported(con,new,"fixture-negative",-1,NOW.isoformat()))
+            r=feedback.review_inventory(con,new)
+            require(r["caller_reports"]==1 and r["review_adjustment_proposals"]==1)
+            require(r["native_outcome_verified"] is False and r["policy_changed"] is False)
+        stage(CASES[14],feedback_case)
+        def pause_failure_case():
+            # The isolated fixture's grant is not a live credential; the
+            # lower-level pause helper is exercised under a caller transaction.
+            def work():
+                con.execute("CREATE TRIGGER fail_pause BEFORE INSERT ON cognitive_plan_pauses WHEN NEW.cycle_id='new' BEGIN SELECT RAISE(ABORT,'fixture failure'); END")
+                require(denies(lambda:pause.pause(con,new,fresh,NOW),sqlite3.IntegrityError))
+                require(checkpoints.load(con,new) is None)
+                require(pause.latest(con,"new")== (None,None))
+                con.execute("DROP TRIGGER fail_pause")
+            transaction(work)
+        stage(CASES[15],pause_failure_case)
         con.close()
     passed=len(results)==len(CASES) and all(r["passed"] for r in results)
     return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,

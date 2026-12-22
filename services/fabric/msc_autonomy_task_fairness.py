@@ -27,6 +27,9 @@ def require_capacity(con,task):
         raise ValueError("autonomy_fairness_registry_limit")
     if task["task_id"] in occupied:
         raise PermissionError("autonomy_fairness_retained_capacity")
+    from services.fabric import msc_autonomy_resource_admission as resources
+    if resources.occupied(con)!=occupied:
+        raise ValueError("autonomy_fairness_capacity_inventory_changed")
     active=[tasks.load(con,tid) for tid in occupied]
     if len(active)>=MAX_RESERVED or sum((t["project"],t["owner"])==(task["project"],task["owner"]) for t in active)>=MAX_PER_OWNER:
         raise PermissionError("autonomy_fairness_capacity_exhausted")

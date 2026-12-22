@@ -85,3 +85,14 @@ class AllowlistTests(unittest.TestCase):
         descriptor=REGISTRY.resolve("master.runtime-contract","server_integrated")
         with patch("services.fabric.msc_autonomy_allowlist.REGISTRY.resolve",return_value=replace(descriptor,permission_requirement="changed")):
             with self.assertRaises(PermissionError):self.check()
+
+    def test_native_descriptor_layer_and_lifecycle_mismatch_denied(self):
+        from dataclasses import replace,asdict
+        from services.system.msc_master_capabilities import REGISTRY
+        from services.fabric.msc_goal_normalization import digest
+        self.mode("OBSERVE")
+        native=REGISTRY.resolve("master.runtime-contract","server_integrated")
+        self.assertEqual(self.check()["native_descriptor_sha256"],digest(asdict(native)))
+        for descriptor in (replace(native,minimum_layer=1),replace(native,lifecycle="retired"),replace(native,capability_id="master.other")):
+            with patch("services.fabric.msc_autonomy_allowlist.REGISTRY.resolve",return_value=descriptor):
+                with self.assertRaises(PermissionError):self.check()

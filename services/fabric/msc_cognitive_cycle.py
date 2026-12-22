@@ -1596,10 +1596,11 @@ class CognitiveCycleEngine:
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,stored)
-            corrections.require_not_corrected(con,stored["cycle_id"])
+            corrections.require_current_chain(con,stored["cycle_id"])
+            revision_ledger.verify_registered(con,stored)
             registration=compensation_registry.register(con,stored,step_id,review,now)
             from services.fabric import msc_live_plan_impact as live_impact
-            impact=live_impact.inspect(con,self,stored,review,now)
+            impact=live_impact.inspect(con,self,stored,review,now,compensation_step_id=step_id)
             rehearsal=compensation_registry.native_rehearsal_review(stored,step_id,review,registration,impact)
             live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
             finished=datetime.now(timezone.utc)

@@ -98,6 +98,9 @@ def release(con,cycle_id,reason,now):
     if con.execute("UPDATE cognitive_resource_reservations SET status='released',release_json=? WHERE cycle_id=? AND status='active'",
         (json.dumps(receipt,sort_keys=True),cycle_id)).rowcount!=1:
         raise ValueError("reservation_release_conflict")
+    saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle_id,)).fetchone()
+    if saved is None or saved[3]!="released" or verify(saved)!=r or json.loads(saved[5])!=receipt:
+        raise ValueError("reservation_release_postcondition")
     return {**receipt,"duplicate":False}
 
 def sweep(con,now,limit=MAX_SWEEP):
@@ -105,13 +108,31 @@ def sweep(con,now,limit=MAX_SWEEP):
         raise ValueError("invalid_reservation_sweep_limit")
     rows=con.execute("SELECT cycle_id FROM cognitive_resource_reservations WHERE status='active' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",
         (stamp(now),limit)).fetchall()
-    for (cid,) in rows:
-        release(con,cid,"expired",now)
+    con.execute("SAVEPOINT resource_expiry_sweep")
+    try:
+        for (cid,) in rows:
+            release(con,cid,"expired",now)
+    except BaseException:
+        con.execute("ROLLBACK TO resource_expiry_sweep")
+        con.execute("RELEASE resource_expiry_sweep")
+        raise
+    con.execute("RELEASE resource_expiry_sweep")
     return len(rows)
 
 def reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     if not con.in_transaction:
         raise RuntimeError("reservation_transaction_required")
+    con.execute("SAVEPOINT resource_reserve")
+    try:
+        result=_reserve(con,cycle,review,now,environ=environ,require_host_headroom=require_host_headroom)
+    except BaseException:
+        con.execute("ROLLBACK TO resource_reserve")
+        con.execute("RELEASE resource_reserve")
+        raise
+    con.execute("RELEASE resource_reserve")
+    return result
+
+def _reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     rev=verify_cycle_plan_revision(cycle)
     validity=verify_cycle_validity(cycle)
     if (not rev["declared"] or rev["scope_admitted"] is not True or not current(validity,now)["within_window"]
@@ -168,4 +189,7 @@ def reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
         return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
     con.execute("INSERT INTO cognitive_resource_reservations VALUES(?,?,?,'active',?,NULL,?)",
         (receipt["cycle_id"],receipt["revision_sha256"],receipt["expires_at"],json.dumps(receipt,sort_keys=True),stamp(now)))
+    saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if saved is None or saved[3]!="active" or verify(saved)!=receipt:
+        raise ValueError("reservation_admission_postcondition")
     return {"receipt":receipt,"status":"active","created":True,"execution_allowed":False}

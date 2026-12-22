@@ -43,6 +43,13 @@ def load(con,tid):
     e=tasks.verify(event[0],"event_sha256")
     if e["to_state"]!="RESERVED" or expiry(e["changed_at"])!=issued:
         raise ValueError("autonomy_lease_reservation_binding_invalid")
+    count=con.execute("""SELECT COUNT(*) FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=?
+        AND json_extract(receipt_json,'$.to_state')='RESERVED'""",(tid,r["task_revision"])).fetchone()[0]
+    if count!=generation:
+        raise ValueError("autonomy_lease_generation_history_invalid")
+    if "resource_admission" in r:
+        from services.fabric import msc_autonomy_resource_admission as resources
+        resources.require_pinned(r)
     return r
 
 @atomic
@@ -94,6 +101,10 @@ def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=Tr
         or not expiry(r["issued_at"])<=current<expiry(r["expires_at"])
         or task["state"]!="RESERVED" or (task["revision"],task["task_sha256"])!=(r["task_revision"],r["task_sha256"])):
         raise PermissionError("autonomy_lease_fence_denied")
+    from services.fabric import msc_autonomy_cancellation as cancellation
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    cancellation.require_not_cancelled(con,task)
+    conflicts.require_fenced(con,task)
     tasks.require_current(con,task,current,environ,new_work=new_work)
     return task
 
@@ -107,6 +118,10 @@ def recover(con,tid,revision,task_sha,now,*,environ=None):
     if type(revision) is not int or task["state"]!="RESERVED" or (task["revision"],task["task_sha256"])!=(revision,task_sha):
         raise PermissionError("autonomy_lease_recovery_stale")
     bound=r is not None and (r["task_revision"],r["task_sha256"])==(revision,task_sha)
+    if bound:
+        from services.fabric import msc_autonomy_attempts as attempts
+        if attempts.pending(con,tid,r["generation"]) is not None:
+            raise PermissionError("autonomy_lease_attempt_recovery_required")
     if bound and current<expiry(r["expires_at"]):
         raise PermissionError("autonomy_lease_still_active")
     if current>=expiry(task["expires_at"]):

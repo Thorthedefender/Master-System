@@ -78,3 +78,10 @@ class TaskTests(unittest.TestCase):
         new=t.materialize(self.con,second,now)
         self.assertNotEqual(new["task_id"],self.task["task_id"])
         self.assertEqual(t.materialize(self.con,self.nom,now),self.task)
+
+    def test_failed_event_write_preserves_task_and_lock_state(self):
+        self.con.execute("CREATE TRIGGER reject_event BEFORE INSERT ON cognitive_autonomy_task_events BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.transition("RESERVED","review_reservation")
+        self.assertEqual(t.load(self.con,self.task["task_id"]),self.task)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_conflict_locks").fetchone()[0],0)
+        self.assertTrue(self.con.in_transaction)

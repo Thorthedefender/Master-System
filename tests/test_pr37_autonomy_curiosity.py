@@ -66,3 +66,21 @@ class CuriosityTests(unittest.TestCase):
         r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_curiosity SET proposal_id=?,receipt_json=?",(r["proposal_id"],json.dumps(r)))
         with self.assertRaises(ValueError):q.load(self.con,r["proposal_id"])
+
+    def test_discovery_uses_actual_retained_review_ack(self):
+        from services.fabric import msc_autonomy_review_leases as leases
+        from services.fabric import msc_autonomy_attempts as attempts
+        from tests.test_pr37_autonomy_review_leases import RESOURCE_SAMPLE
+        self.con.execute(leases.DDL)
+        task=self.task
+        l=leases.claim(self.con,task["task_id"],task["revision"],task["task_sha256"],"review-one",30,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
+        args=(self.con,task["task_id"],l["lease"]["generation"],"review-one",l["token"])
+        start=attempts.start(*args,self.now,environ=self.e)
+        attempts.acknowledge(*args,start["receipt_sha256"],"review_recorded",self.now,environ=self.e)
+        queued=leases.release(*args,self.now,environ=self.e)
+        result=q.discover(self.con,self.now,environ=self.e)
+        self.assertEqual(len(result["proposals"]),1)
+        self.assertEqual(result["proposals"][0]["kind"],"contract_review")
+        self.assertEqual(result["proposals"][0]["evidence_sha256"],queued["task_sha256"])
+        self.assertEqual(q.discover(self.con,self.now,environ=self.e),result)
+        self.assertEqual(t.load(self.con,task["task_id"]),queued)

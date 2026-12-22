@@ -4,6 +4,8 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_plan_checkpoints import load,recovery
 from services.fabric import msc_resource_reservations as reservations
+from services.fabric.msc_decision_corrections import dependent_inventory
+from services.fabric.msc_plan_timing import instant
 
 SCHEMA="MSC-PLAN-CANCELLATION-1.0"
 REASONS=frozenset({"operator_cancelled","unsafe_to_continue","objective_withdrawn"})
@@ -12,7 +14,7 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_plan_cancellations(
     revision_sha256 TEXT NOT NULL,receipt_json TEXT NOT NULL,created_at TEXT NOT NULL);"""
 
 def get(con,cycle_id):
-    row=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle_id,)).fetchone()
+    row=con.execute("SELECT revision_sha256,receipt_json,created_at FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle_id,)).fetchone()
     if row is None:
         return None
     r=json.loads(row[1])
@@ -28,6 +30,7 @@ def get(con,cycle_id):
         ids=r.get(key)
         if type(ids) is not list or len(ids)>cap or any(type(x) is not str or not x for x in ids) or ids!=sorted(set(ids)):
             raise ValueError("plan_cancellation_inventory_invalid")
+    instant(row[2])
     return r
 
 def close_linked_run(con,cycle_id,revision,now):
@@ -48,9 +51,15 @@ def verify_cleanup(con,receipt):
         row=con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id=?",(key,)).fetchone()
         if row is None or row[0]!="superseded":
             raise ValueError("plan_cancellation_cleanup_missing")
-    if con.execute("""SELECT 1 FROM cognitive_deferred_decisions WHERE status IN ('waiting','review_requested')
-        AND (cycle_id=? OR (CASE WHEN json_valid(wake_json) THEN json_extract(wake_json,'$.new_cycle_id') END)=?) LIMIT 1""",(cid,cid)).fetchone():
+    if dependent_inventory(con,cid):
         raise ValueError("plan_cancellation_stale_dependency")
+    row=con.execute(reservations.SELECT+" WHERE cycle_id=?",(cid,)).fetchone()
+    if row is not None:
+        original=reservations.verify(row)
+        if original["revision_sha256"]!=receipt["revision_sha256"] or row[3]!="released" or json.loads(row[5])["release_sha256"]!=receipt["logical_reservation_release_sha256"]:
+            raise ValueError("plan_cancellation_reservation_cleanup_missing")
+    elif receipt["logical_reservation_release_sha256"] is not None:
+        raise ValueError("plan_cancellation_reservation_cleanup_missing")
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
         from services.fabric import msc_autonomy_runs as runs
         row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE cycle_id=?",(cid,)).fetchone()
@@ -91,11 +100,15 @@ def _cancel(con,cycle,review,reason,now):
         or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False):
         raise PermissionError("plan_cancellation_binding_denied")
+    instant(now.isoformat())
     prior=get(con,cycle["cycle_id"])
     if prior is not None:
         if (prior["revision_sha256"]!=rev["revision_sha256"] or prior["reason"]!=reason
             or prior["review_receipt_sha256"]!=review["receipt_sha256"]):
             raise PermissionError("plan_cancellation_already_recorded")
+        created=con.execute("SELECT created_at FROM cognitive_plan_cancellations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()[0]
+        if now<instant(created):
+            raise PermissionError("plan_cancellation_clock_regressed")
         # Legacy cancellation receipts predate linked local run closure.
         # Reconcile without changing the immutable historical receipt.
         if "local_review_run_terminal_sha256" not in prior:
@@ -103,13 +116,7 @@ def _cancel(con,cycle,review,reason,now):
         return prior
     state=recovery(con,cycle) if load(con,cycle) is not None else None
     uncertain=[] if state is None else sorted(r["step_id"] for r in state["uncertainties"])
-    rows=con.execute("""SELECT cycle_id FROM cognitive_deferred_decisions
-        WHERE status IN ('waiting','review_requested') AND
-        (cycle_id=? OR (CASE WHEN json_valid(wake_json) THEN json_extract(wake_json,'$.new_cycle_id') END)=?)
-        ORDER BY cycle_id LIMIT 129""",(cycle["cycle_id"],cycle["cycle_id"])).fetchall()
-    if len(rows)>128:
-        raise ValueError("plan_cancellation_dependency_budget")
-    invalidated=[r[0] for r in rows]
+    invalidated=dependent_inventory(con,cycle["cycle_id"])
     for cid in invalidated:
         if con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,)).rowcount!=1:
             raise ValueError("plan_cancellation_deferred_update_conflict")

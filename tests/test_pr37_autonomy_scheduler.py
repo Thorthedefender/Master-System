@@ -93,3 +93,13 @@ class SchedulerTests(unittest.TestCase):
         self.con.execute("CREATE TRIGGER reject_schedule BEFORE INSERT ON cognitive_autonomy_schedules BEGIN SELECT RAISE(ABORT,'fixture'); END")
         with self.assertRaises(sqlite3.IntegrityError):self.apply([definition()])
         self.assertEqual(s.config(self.con)["revision"],0)
+
+    def test_corrupt_middle_nomination_blocks_current_head(self):
+        self.apply([definition()])
+        for sec in (60,120,180):
+            self.nominate(now=NOW+timedelta(seconds=sec))
+        raw=self.con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE sequence=2").fetchone()[0]
+        receipt=json.loads(raw);receipt["previous_nomination_sha256"]="0"*64
+        receipt["nomination_sha256"]=digest({k:v for k,v in receipt.items() if k!="nomination_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_nomination_history SET receipt_json=? WHERE sequence=2",(json.dumps(receipt),))
+        with self.assertRaises(ValueError):s.schedule_row(self.con,"schedule-one")

@@ -1595,3 +1595,11 @@ Remaining later scoped repairs:
 - All eight remain PARTIAL_VALIDATION_PENDING. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged.
 
 Repair sweep through 184 complete; completion gate is not satisfied. Authoritative totals: 120 IMPLEMENTED_VALIDATION_PENDING, 64 PARTIAL_VALIDATION_PENDING, 316 OPEN (500). Do not advance to 185 until remaining partial scope is completed; prioritize actual native integration and validation, not repeated review-only hardening. Earliest remaining partial is 096.
+
+## PR37-096 continued functional completion
+
+- `71872a1`: strict bounded withdrawal receipt decoding and irreversible/non-authorizing semantics.
+- `1b2ce45`, `bf9adfb`: atomic native multi-reference withdrawal with one exact owner grant per source, one policy snapshot, duplicate/capacity checks, savepoint rollback for any denied or failed item, and native cycle engine integration (post-commit shared cache eviction). The caller owns the underlying transaction; no independent source database writes.
+- `6c78393`: nine regression methods. Eight executed successfully in 0.015s against the exact new registry blob `b9f26d08a0b93ca85d5c1dc0fbc628edab36f709` and exact retrieved canonicalization, context-hold, and plan-approval helper modules (unrelated imported plan dependencies shimmed). Both changed Python modules compiled; native engine/cache integration method not executed. Direct HTTPS git access failed certificate verification (exit 128); TLS verification was not bypassed.
+- PARTIAL_VALIDATION_PENDING remains: actual external provider revocation delivery, authenticated external per-source reauthorization and atomic coordination with independently owned stores still require integration. No public endpoint, schema change, manual Actions dispatch, merge or deployment. Master/Lab separation and direct HTTPS/LTE without VPN retained.
+- Authoritative counts remain 120 IMPLEMENTED_VALIDATION_PENDING, 64 PARTIAL_VALIDATION_PENDING, 316 OPEN. Forward scope remains paused after 184.

@@ -167,6 +167,8 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
             raise ValueError("autonomy_budget_linked_checkpoint_conflict")
         if runs.load(con,run_id)[1]!=next_cp:
             raise ValueError("autonomy_budget_linked_checkpoint_readback")
+    if digest(policy(environ))!=base["policy_sha256"]:
+        raise PermissionError("autonomy_budget_policy_changed_during_debit")
     return {"receipt":r,"new_debit":True,"work_may_start":False}
 
 def remaining(con,run_id,now):

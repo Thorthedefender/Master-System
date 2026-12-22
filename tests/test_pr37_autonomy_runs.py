@@ -126,3 +126,11 @@ class RunTests(unittest.TestCase):
         from tests.test_pr37_autonomy_budget import BIND
         b.open_budget(self.con,"run","c",BIND,LIMIT,NOW+timedelta(seconds=5),NOW,environ=ENV)
         with self.assertRaises(ValueError):r.stop_inventory(self.con,NOW)
+
+    def test_expired_active_run_sweep_preserves_debit(self):
+        self.open();self.charge("a")
+        self.assertEqual(r.expire_active(self.con,NOW)["closed"],[])
+        result=r.expire_active(self.con,NOW+timedelta(seconds=5))
+        self.assertEqual(result["closed"][0]["reason"],"expired")
+        self.assertEqual(b.load(self.con,"run")[1],COST)
+        self.assertEqual(r.expire_active(self.con,NOW+timedelta(seconds=5))["closed"],[])

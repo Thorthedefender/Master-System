@@ -100,3 +100,10 @@ class DeadLetterTests(unittest.TestCase):
         entry=self.page()["entries"][0]
         self.assertIn("retained_conflict_lock",entry["reasons"])
         self.assertIn("reconcile_retained_target_lock",entry["recovery_prerequisites"])
+
+    def test_orphan_lease_blocks_inventory(self):
+        self.con.commit()
+        self.con.execute("PRAGMA foreign_keys=OFF")
+        self.con.execute("BEGIN IMMEDIATE")
+        self.con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?)",("0"*64,1,"{}"))
+        with self.assertRaisesRegex(ValueError,"orphan_evidence"):self.page()

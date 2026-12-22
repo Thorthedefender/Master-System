@@ -50,7 +50,7 @@ def order_key(row):
     return (receipt["tier"],-score,ctype,row["candidate_id"])
 
 def ordered(rows):
-    if type(rows) is not list or len(rows)>16:
+    if type(rows) not in (list,tuple) or len(rows)>16:
         raise ValueError("review_priority_candidate_budget")
     ranked=sorted(rows,key=order_key)
     if len({r["candidate_id"] for r in ranked})!=len(ranked):

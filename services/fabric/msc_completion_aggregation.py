@@ -151,6 +151,7 @@ def current_review(cycle,state,isolation=None,*,parallel=None,deadline=None):
         verify_live(parallel,"native_parallel_sha256")
         if (isolation is None or parallel.get("isolation_sha256")!=isolation["native_isolation_sha256"]
             or parallel.get("review_receipt_sha256")!=isolation.get("review_receipt_sha256")
+            or parallel.get("impact_sha256")!=isolation.get("impact_sha256")
             or parallel.get("parallel_dispatch_allowed") is not False):
             raise ValueError("completion_parallel_binding_invalid")
         add(parallel["held_steps"],"parallel_review_hold")

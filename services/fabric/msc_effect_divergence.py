@@ -148,8 +148,9 @@ def inspect(con,engine,cycle,step_id,review,now,*,source_current=True):
     con.execute("SAVEPOINT effect_divergence_inspection")
     try:
         receipt=_inspect(con,engine,cycle,step_id,review,now,source_current=source_current)
-        saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
-        if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt:
+        saved=con.execute("SELECT revision_sha256,receipt_json,created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
+        from services.fabric.msc_plan_timing import instant
+        if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt or instant(saved[2])>instant(now.isoformat()):
             raise ValueError("effect_divergence_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO effect_divergence_inspection")

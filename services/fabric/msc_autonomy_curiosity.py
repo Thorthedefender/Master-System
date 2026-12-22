@@ -1,4 +1,5 @@
 """PR37-181: bounded, evidence-pinned curiosity suggestions only."""
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from datetime import timedelta
 from services.fabric import msc_autonomy_tasks as tasks
@@ -36,9 +37,14 @@ def load(con,pid):
     event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["evidence_revision"])).fetchone()
     if event is None or tasks.verify(event[0],"event_sha256")["event_sha256"]!=r["evidence_event_sha256"]:
         raise ValueError("autonomy_curiosity_evidence_event_changed")
-    expiry(at)
+    historical=tasks.at_revision(con,tid,r["evidence_revision"])
+    if (historical["task_sha256"]!=r["evidence_sha256"] or historical["mode_sha256"]!=r["mode_sha256"]
+        or not expiry(historical["changed_at"])<=expiry(at)<expiry(historical["expires_at"])
+        or r.get("status")!="SUGGESTION_ONLY"):
+        raise ValueError("autonomy_curiosity_historical_evidence_invalid")
     return r
 
+@atomic
 def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
     if type(kind) is not str or kind not in KINDS or type(expected_task_sha256) is not str or not HEX.fullmatch(expected_task_sha256):
@@ -54,15 +60,17 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
     rows=con.execute("SELECT proposal_id FROM cognitive_autonomy_curiosity ORDER BY created_at,proposal_id LIMIT ?",(MAX_PROPOSALS+1,)).fetchall()
     if len(rows)>MAX_PROPOSALS:
         raise ValueError("autonomy_curiosity_registry_limit")
-    recent=0
+    recent=0;existing=None
     for (other,) in rows:
         r=load(con,other);at=expiry(r["created_at"])
         if current<at:
             raise PermissionError("autonomy_curiosity_clock_regressed")
         if other==pid:
-            return r
+            existing=r
         if at>current-timedelta(hours=1):
             recent+=1
+    if existing is not None:
+        return existing
     if len(rows)>=MAX_PROPOSALS or recent>=MAX_PER_HOUR:
         raise PermissionError("autonomy_curiosity_budget_exhausted")
     material={"schema":SCHEMA,"proposal_id":pid,"task_id":tid,"nomination_sha256":task["nomination_sha256"],
@@ -73,7 +81,43 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
         "grants_authority":False,"data_access_allowed":False,"task_created":False,"invocation_allowed":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_curiosity VALUES(?,?,?,?)",(pid,tid,r["created_at"],json.dumps(r,sort_keys=True)))
+    if load(con,pid)!=r:
+        raise ValueError("autonomy_curiosity_persistence_invalid")
     return r
+
+@atomic
+def discover(con,now,*,after="",limit=8,environ=None):
+    """Generate bounded catalog suggestions from retained local review acknowledgments."""
+    from services.fabric import msc_autonomy_attempts as attempts
+    scheduler.tx(con);current=clock(now);pause.require_open(con)
+    if status(con,environ=environ,now=current)["effective_mode"] not in ("PROPOSE","SCOPED_EXECUTE"):
+        raise PermissionError("autonomy_curiosity_mode_denied")
+    if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_curiosity_discovery_page_invalid")
+    rows=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE task_id>? AND state IN ('QUEUED','HELD') ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
+    proposals=[];held=[]
+    followup={"inspect_runtime_contract":"contract_review","inspect_component_contracts":"feature_review","inspect_feature_matrix":"runtime_review"}
+    for (tid,) in rows[:limit]:
+        task=tasks.load(con,tid)
+        if task["action"] not in followup:
+            continue
+        ids=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
+        if len(ids)>attempts.MAX_ATTEMPTS:
+            raise ValueError("autonomy_curiosity_attempt_limit")
+        if not ids:
+            continue
+        latest=attempts.load(con,ids[-1][0])
+        if latest is None or latest["ack"] is None or latest["ack"]["reason"]!="review_recorded":
+            continue
+        if current<expiry(latest["ack"]["recorded_at"]):
+            raise PermissionError("autonomy_curiosity_clock_regressed")
+        try:
+            tasks.require_no_pending_attempt(con,task["schedule_id"])
+            proposals.append(propose(con,tid,task["task_sha256"],followup[task["action"]],current,environ=environ))
+        except PermissionError as exc:
+            held.append({"task_id":tid,"reason":str(exc)})
+    return {"proposals":proposals,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "task_created":False,"execution_allowed":False,"grants_authority":False}
 
 def page(con,*,after="",limit=8):
     scheduler.tx(con)

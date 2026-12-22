@@ -84,6 +84,11 @@ class CuriosityTests(unittest.TestCase):
         self.assertEqual(result["proposals"][0]["evidence_sha256"],queued["task_sha256"])
         self.assertEqual(q.discover(self.con,self.now,environ=self.e),result)
         self.assertEqual(t.load(self.con,task["task_id"]),queued)
+        proposal=result["proposals"][0]
+        self.assertEqual(proposal["source_review"]["attempt_id"],start["attempt_id"])
+        self.con.execute("DELETE FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(start["attempt_id"],))
+        with self.assertRaisesRegex(ValueError,"review_evidence_invalid"):
+            q.load(self.con,proposal["proposal_id"])
 
     def test_terminal_task_cannot_supply_new_curiosity_proposal(self):
         self.task=t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"CANCELLED","operator_cancelled",self.now,environ=self.e)

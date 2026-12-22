@@ -46,6 +46,11 @@ def _require_available(con,task,*,exclude_task_id=None):
     for table in ("cognitive_autonomy_conflict_locks","cognitive_autonomy_dispatch_holds"):
         if con.execute("SELECT 1 FROM "+table+" e LEFT JOIN cognitive_autonomy_tasks t ON e.task_id=t.task_id WHERE t.task_id IS NULL LIMIT 1").fetchone():
             raise ValueError("autonomy_conflict_orphan_evidence")
+    locks=con.execute("SELECT task_id FROM cognitive_autonomy_conflict_locks LIMIT ?",(tasks.MAX_TASKS+1,)).fetchall()
+    if len(locks)>tasks.MAX_TASKS:
+        raise ValueError("autonomy_conflict_registry_limit")
+    for (tid,) in locks:
+        load(con,tid)
     row=con.execute("SELECT task_id FROM cognitive_autonomy_conflict_locks WHERE resource_key=?",(resource,)).fetchone()
     if row:
         load(con,row[0])

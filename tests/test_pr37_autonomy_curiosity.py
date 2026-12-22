@@ -52,3 +52,17 @@ class CuriosityTests(unittest.TestCase):
         t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"HELD","review_hold",self.now,environ=self.e)
         self.assertEqual(q.load(self.con,r["proposal_id"]),r)
         with self.assertRaises(PermissionError):self.propose()
+
+    def test_discovery_does_not_invent_review_evidence(self):
+        result=q.discover(self.con,self.now,environ=self.e)
+        self.assertEqual(result["proposals"],[])
+        self.assertFalse(result["task_created"])
+
+    def test_resealed_evidence_digest_denied(self):
+        from services.fabric.msc_goal_normalization import digest
+        r=self.propose()
+        r["evidence_sha256"]="0"*64
+        r["proposal_id"]=digest([q.SCHEMA,r["task_id"],r["kind"],r["evidence_sha256"]])
+        r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_curiosity SET proposal_id=?,receipt_json=?",(r["proposal_id"],json.dumps(r)))
+        with self.assertRaises(ValueError):q.load(self.con,r["proposal_id"])

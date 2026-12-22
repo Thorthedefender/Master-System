@@ -30,9 +30,10 @@ def check(con,binding,cycle,review,now):
     # Reconstruct the bounded action parameter domain and pin the exact grant.
     parameters=[{}] if action!="plan_checkpoint_review" else [
         {"uncertain_step_id":key} for key in [None,*[r["step_id"] for r in result["uncertainties"]]]]
-    if len(parameters)>33 or not any(binding["payload_sha256"]==digest({"action":action,
+    matches=[p for p in parameters if binding["payload_sha256"]==digest({"action":action,
         "review_receipt_sha256":review["receipt_sha256"],"revision_sha256":rev["revision_sha256"],
-        "parameters":p}) for p in parameters):
+        "parameters":p})]
+    if len(parameters)>33 or len(matches)!=1:
         raise PermissionError("local_postcondition_operation_grant_mismatch")
     if action=="record_plan_review":
         if result!=review:
@@ -42,7 +43,7 @@ def check(con,binding,cycle,review,now):
         reconcile_deferred(con,cycle["cycle_id"],result)
         kind="deferred_receipt_and_dependencies_present"
     elif action=="plan_checkpoint_review":
-        reconcile_checkpoints(con,cycle,result)
+        reconcile_checkpoints(con,cycle,result,uncertain_step_id=matches[0]["uncertain_step_id"])
         kind="checkpoint_and_uncertainty_history_present"
     else:
         raise ValueError("local_postcondition_action_unsupported")
@@ -59,8 +60,18 @@ def check(con,binding,cycle,review,now):
         if old[0]!=op["operation_sha256"] or json.loads(old[1])!=receipt:
             raise ValueError("local_postcondition_receipt_mismatch")
     else:
-        con.execute("INSERT INTO cognitive_local_postconditions VALUES(?,?,?,?)",
-                    (binding["key_sha256"],op["operation_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+        con.execute("SAVEPOINT local_postcondition_write")
+        try:
+            con.execute("INSERT INTO cognitive_local_postconditions VALUES(?,?,?,?)",
+                        (binding["key_sha256"],op["operation_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+            saved=con.execute("SELECT operation_sha256,receipt_json FROM cognitive_local_postconditions WHERE key_sha256=?",(binding["key_sha256"],)).fetchone()
+            if saved is None or saved[0]!=op["operation_sha256"] or json.loads(saved[1])!=receipt:
+                raise ValueError("local_postcondition_write_mismatch")
+        except BaseException:
+            con.execute("ROLLBACK TO local_postcondition_write")
+            con.execute("RELEASE local_postcondition_write")
+            raise
+        con.execute("RELEASE local_postcondition_write")
     return receipt
 
 def transport_status(http_status):

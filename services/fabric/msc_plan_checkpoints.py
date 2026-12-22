@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS cognitive_checkpoint_journal(
     cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
     event_no INTEGER NOT NULL CHECK(event_no BETWEEN 0 AND 32),
     receipt_json TEXT NOT NULL, PRIMARY KEY(cycle_id,event_no));
+CREATE TRIGGER IF NOT EXISTS checkpoint_journal_no_replace BEFORE INSERT ON cognitive_checkpoint_journal
+WHEN EXISTS(SELECT 1 FROM cognitive_checkpoint_journal WHERE cycle_id=NEW.cycle_id AND event_no=NEW.event_no)
+BEGIN SELECT RAISE(ABORT,'checkpoint_journal_append_only'); END;
 CREATE TRIGGER IF NOT EXISTS checkpoint_journal_no_update BEFORE UPDATE ON cognitive_checkpoint_journal
 BEGIN SELECT RAISE(ABORT,'checkpoint_journal_append_only'); END;
 CREATE TRIGGER IF NOT EXISTS checkpoint_journal_no_delete BEFORE DELETE ON cognitive_checkpoint_journal

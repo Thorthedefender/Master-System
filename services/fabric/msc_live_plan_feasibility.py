@@ -7,6 +7,7 @@ worker allocation or execution authorization is provided.
 import json
 import os
 import sqlite3
+import stat
 import time
 from contextlib import closing
 from datetime import datetime,timezone
@@ -71,6 +72,8 @@ def match(rows,cycle,revision,review,step,now):
 
 def probe_world(engine,inputs):
     """Check the actual native store and read schema; never return entity data."""
+    if type(inputs) is not dict or set(inputs)!={"limit"} or type(inputs["limit"]) is not int or not 1<=inputs["limit"]<=200:
+        raise ValueError("world_probe_input_invalid")
     from services.fabric.msc_world_model import WorldModelStore
     world=getattr(engine,"world",None)
     if not isinstance(world,WorldModelStore) or not store_available("world_model"):
@@ -79,6 +82,8 @@ def probe_world(engine,inputs):
     if path.is_symlink() or not path.is_file():
         raise ValueError("world_native_store_unavailable")
     before=path.stat()
+    if not stat.S_ISREG(before.st_mode) or before.st_nlink!=1:
+        raise ValueError("world_native_store_aliased")
     deadline=time.monotonic()+.5
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.25)) as con:
         con.execute("PRAGMA query_only=ON")
@@ -128,6 +133,7 @@ def resource_check(con,cycle,revision,review,graph,now):
             if r["cycle_id"]==cycle["cycle_id"] and reservations.stamp(now)<r["expires_at"]:
                 if (r["revision_sha256"]!=revision["revision_sha256"] or r["scope_sha256"]!=revision["scope_sha256"]
                     or r["review_receipt_sha256"]!=review["receipt_sha256"] or r["demand"]!=demand
+                    or expiry(r["expires_at"])>expiry(review["expires_at"])
                     or r["resource_receipt_sha256"]!=cycle["evidence"]["plan_resources"]["resource_sha256"]):
                     raise ValueError("reservation_binding_changed")
                 reservation=r["reservation_sha256"]
@@ -172,7 +178,8 @@ def inspect(con,engine,cycle,review,now):
     static=cycle["evidence"]["plan_feasibility"]
     static_rows={r["step_id"]:r for r in static["steps"]}
     steps={r["id"]:r for r in graph["steps"]}
-    if set(static_rows)!=set(steps) or set(graph["order"])!=set(steps):
+    if (len(static_rows)!=len(static["steps"]) or len(steps)!=len(graph["steps"])
+        or len(graph["order"])!=len(steps) or set(static_rows)!=set(steps) or set(graph["order"])!=set(steps)):
         raise ValueError("step_preflight_inventory_changed")
     started=time.monotonic()
     grants=policy()

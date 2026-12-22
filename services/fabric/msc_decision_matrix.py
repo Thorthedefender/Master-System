@@ -416,13 +416,13 @@ class DecisionEvidenceStore:
             for matrix in matrices:
                 state=statuses.get(matrix["cycle_id"],"unavailable")
                 matrix["current_decision_status"]=state if state in ("corrected","denied","not_rejected","not_applicable") else "unavailable"
-                matrix["current_rejection_status"]="not_checked"
-                matrix["current_decision_status"]="not_checked" if state=="corrected" else matrix["current_decision_status"]
+                matrix["current_rejection_status"]="not_applicable" if state=="corrected" else matrix["current_decision_status"]
             eligible=[m for m in matrices[:32] if m["current_decision_status"] in ("not_rejected","not_applicable")]
         else:
             for matrix in matrices:
                 matrix["current_rejection_status"]="not_checked"
-            eligible=matrices[:32]
+                matrix["current_decision_status"]="not_checked"
+            eligible=[]
         queue=fair_queue(eligible,limit=16)
         queue["core_rejection_overlay_checked"]=checked
         queue["corrected_matrices_excluded"]=sum(m["current_decision_status"]=="corrected" for m in matrices[:32])

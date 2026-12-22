@@ -67,3 +67,33 @@ class CompensationTests(unittest.TestCase):
         impact["steps"][0]["native_footprint"]={"effect":"read_only"}
         impact["live_impact_sha256"]=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
         with self.assertRaises(ValueError):native_rehearsal_review(self.c,"a",self.review,registration,impact)
+
+    def test_failed_registration_postcondition_rolls_back(self):
+        self.con.execute("CREATE TRIGGER corrupt_registry AFTER INSERT ON cognitive_compensation_reviews BEGIN UPDATE cognitive_compensation_reviews SET receipt_json='{}'; END")
+        with self.assertRaisesRegex(ValueError,"registry_postcondition"):self.record()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_compensation_reviews").fetchone()[0],0)
+
+    def test_committed_rehearsal_binding_cannot_claim_live_effect(self):
+        from services.fabric.msc_compensation_registry import native_rehearsal_review
+        from services.fabric.msc_goal_normalization import digest
+        registration=self.record()
+        footprint={"target_identity_sha256":digest("target"),"expected_revision_increment":2}
+        committed={"schema":"MSC-ISOLATED-COMMITTED-COMPENSATION-1.0","footprint_sha256":digest(footprint),
+            "target_identity_sha256":footprint["target_identity_sha256"],"forward_revision":4,"compensation_revision":6,
+            "isolated_forward_commit_verified":True,"isolated_target_restored":True,"isolated_original_event_preserved":True,
+            "stale_revision_rejected":True,"unrelated_effect_rejected":True,"replay_rejected":True,
+            "isolated_committed_compensation_passed":True,"live_committed_effect_compensation_verified":False,
+            "external_effects_reversed":False,"live_mutation_performed":False,"execution_allowed":False,"grants_authority":False}
+        impact={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+            "mutation_performed":False,"world_revision":2,"steps":[{"step_id":"a","native_footprint_available":True,
+            "native_footprint":footprint,"isolated_committed_compensation":committed}]}
+        def seal():
+            committed["rehearsal_sha256"]=digest({k:v for k,v in committed.items() if k!="rehearsal_sha256"})
+            impact["live_impact_sha256"]=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
+        seal()
+        r=native_rehearsal_review(self.c,"a",self.review,registration,impact)
+        self.assertTrue(r["isolated_committed_compensation_passed"])
+        self.assertFalse(r["committed_effect_compensation_verified"])
+        committed["live_committed_effect_compensation_verified"]=True;seal()
+        with self.assertRaisesRegex(ValueError,"committed_rehearsal_binding"):
+            native_rehearsal_review(self.c,"a",self.review,registration,impact)

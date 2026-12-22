@@ -97,6 +97,29 @@ def assess(goal,observations,constraints,scoped,facts,as_of):
         "completion_guaranteed":False,"execution_allowed":False,"grants_authority":False}
     return {**receipt,"deadline_sha256":digest(receipt)}
 
+def live_review(cycle,review,parallel,now):
+    """Recompute the remaining deadline window using current server time
+    and authorized native footprint review waves. Durations remain estimates.
+    """
+    from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+    rev=verify_cycle_plan_revision(cycle)
+    original=verify_cycle_deadlines(cycle)
+    if not original["declared"]:
+        return None
+    if (parallel is None or parallel.get("native_parallel_sha256")!=digest({k:v for k,v in parallel.items() if k!="native_parallel_sha256"})
+        or parallel.get("cycle_id")!=cycle["cycle_id"] or parallel.get("revision_sha256")!=rev["revision_sha256"]
+        or review["revision_sha256"]!=rev["revision_sha256"] or parallel.get("execution_allowed") is not False
+        or now.tzinfo is None or now.utcoffset() is None or now<instant(original["as_of"])):
+        raise ValueError("live_deadline_binding_or_clock")
+    graph=cycle["evidence"]["plan_graph"]
+    material=estimate(graph,deadlines(cycle["observations"],graph),now,resource_contract(cycle["observations"],graph),parallel)
+    result={"schema":"MSC-LIVE-DEADLINE-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "candidate_deadline_sha256":original["deadline_sha256"],"native_parallel_sha256":parallel["native_parallel_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),**material,
+        "duration_source":"caller_reported_elapsed_ms","historical_metrics_verified":False,"completion_guaranteed":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**result,"live_deadline_sha256":digest(result)}
+
 def verify_cycle_deadlines(cycle):
     ev=cycle["evidence"]
     actual=ev["deadline_feasibility"]

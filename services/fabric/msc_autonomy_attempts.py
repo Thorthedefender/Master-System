@@ -82,7 +82,7 @@ def pending(con,tid,generation):
     return result["start"] if result and result["ack"] is None else None
 
 @atomic
-def start(con,tid,generation,holder,token,now,*,environ=None):
+def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=False,resource_sample=None):
     scheduler.tx(con);current=clock(now)
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
@@ -106,6 +106,8 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
     conflicts.require_fenced(con,task)
     from services.fabric import msc_autonomy_resource_admission as resources
     resources.require_pinned(lease)
+    if recheck_resources:
+        resources.require_start_capacity(con,task,lease,current,sample=resource_sample)
     tasks.require_no_pending_attempt(con,task["schedule_id"])
     tasks.require_retry_admission(con,task["schedule_id"],current)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts WHERE task_id=?",(tid,)).fetchone()[0]>=MAX_ATTEMPTS:

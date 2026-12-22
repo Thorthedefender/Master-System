@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS cognitive_resource_reservations(
 CREATE INDEX IF NOT EXISTS idx_resource_reservation_expiry
     ON cognitive_resource_reservations(status,expires_at,cycle_id);
 """
-RELEASE_REASONS=frozenset({"cancelled","expired","rejected","corrected","superseded","review_finished"})
+RELEASE_REASONS=frozenset({"cancelled","expired","rejected","corrected","superseded","review_finished","review_revoked"})
 
 def policy(environ=None):
     raw=(os.environ if environ is None else environ).get(ENV)
@@ -80,6 +80,8 @@ def verify(row):
 SELECT="SELECT cycle_id,revision_sha256,expires_at,status,receipt_json,release_json,created_at FROM cognitive_resource_reservations"
 
 def release(con,cycle_id,reason,now):
+    if not con.in_transaction:
+        raise RuntimeError("reservation_transaction_required")
     con.execute("SAVEPOINT resource_release")
     try:
         result=_release(con,cycle_id,reason,now)
@@ -98,6 +100,8 @@ def _release(con,cycle_id,reason,now):
         return None
     r=verify(row)
     if row[3]=="released":
+        if stamp(now)<json.loads(row[5])["released_at"]:
+            raise ValueError("reservation_release_clock_regressed")
         return {**json.loads(row[5]),"duplicate":True}
     if stamp(now)<row[6]:
         raise ValueError("reservation_release_clock_regressed")
@@ -115,6 +119,8 @@ def _release(con,cycle_id,reason,now):
     return {**receipt,"duplicate":False}
 
 def sweep(con,now,limit=MAX_SWEEP):
+    if not con.in_transaction:
+        raise RuntimeError("reservation_transaction_required")
     if type(limit) is not int or not 1<=limit<=MAX_SWEEP:
         raise ValueError("invalid_reservation_sweep_limit")
     rows=con.execute("SELECT cycle_id FROM cognitive_resource_reservations WHERE status='active' AND expires_at<=? ORDER BY expires_at,cycle_id LIMIT ?",
@@ -129,6 +135,56 @@ def sweep(con,now,limit=MAX_SWEEP):
         raise
     con.execute("RELEASE resource_expiry_sweep")
     return len(rows)
+
+def reconcile_revoked(con,now,limit=MAX_SWEEP):
+    """Release only logical reservations bound to a durable exact revocation.
+    Missing or corrupt evidence holds capacity rather than inventing cleanup.
+    """
+    if not con.in_transaction:
+        raise RuntimeError("reservation_transaction_required")
+    if type(limit) is not int or not 1<=limit<=MAX_SWEEP:
+        raise ValueError("invalid_reservation_sweep_limit")
+    active=con.execute(SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(MAX_ACTIVE+1,)).fetchall()
+    if len(active)>MAX_ACTIVE:
+        raise ValueError("reservation_pool_count_exceeded")
+    released=0
+    con.execute("SAVEPOINT resource_revocation_reconcile")
+    try:
+        for row in active:
+            r=verify(row)
+            candidates=con.execute("""SELECT a.grant_id,a.receipt_json,v.receipt_json,v.cycle_id,v.revision_sha256,v.revoked_at
+                FROM cognitive_plan_review_approvals a JOIN cognitive_plan_review_revocations v ON a.grant_id=v.grant_id
+                WHERE a.cycle_id=? AND a.revision_sha256=? ORDER BY a.grant_id LIMIT 65""",
+                (r["cycle_id"],r["revision_sha256"])).fetchall()
+            if len(candidates)>64:
+                raise ValueError("reservation_revocation_inventory_budget")
+            for gid,raw,revoked,cid,revision,revoked_at in candidates:
+                approval=json.loads(raw)
+                if approval.get("receipt_sha256")!=r["review_receipt_sha256"]:
+                    continue
+                v=json.loads(revoked)
+                if (approval.get("receipt_sha256")!=digest({k:x for k,x in approval.items() if k!="receipt_sha256"})
+                    or approval.get("grant_id")!=gid or approval.get("cycle_id")!=r["cycle_id"]
+                    or approval.get("revision_sha256")!=r["revision_sha256"] or approval.get("scope_sha256")!=r["scope_sha256"]
+                    or v.get("schema")!="MSC-PLAN-REVIEW-REVOCATION-1.0"
+                    or v.get("revoke_sha256")!=digest({k:x for k,x in v.items() if k!="revoke_sha256"})
+                    or (cid,revision)!=(r["cycle_id"],r["revision_sha256"])
+                    or v.get("cycle_id")!=cid or v.get("revision_sha256")!=revision or v.get("grant_id")!=gid
+                    or v.get("original_receipt_sha256")!=r["review_receipt_sha256"] or v.get("revoked_at")!=revoked_at
+                    or v.get("review_grant_active") is not False or v.get("execution_allowed") is not False
+                    or v.get("grants_authority") is not False or instant(revoked_at)>now):
+                    raise ValueError("reservation_revocation_binding_invalid")
+                release(con,r["cycle_id"],"review_revoked",now)
+                released+=1
+                break
+            if released>=limit:
+                break
+    except BaseException:
+        con.execute("ROLLBACK TO resource_revocation_reconcile")
+        con.execute("RELEASE resource_revocation_reconcile")
+        raise
+    con.execute("RELEASE resource_revocation_reconcile")
+    return released
 
 def reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     if not con.in_transaction:
@@ -165,12 +221,16 @@ def _reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
         "capacity_policy_sha256":digest(capacity),"expires_at":stamp(expires),
         "physical_capacity_reserved":False,"execution_allowed":False,"grants_authority":False},"reservation_sha256")
     sweep(con,now)
+    if require_host_headroom:
+        reconcile_revoked(con,now)
     existing=con.execute(SELECT+" WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
     if existing:
         if stamp(now)<existing[6]:
             raise PermissionError("reservation_capacity_clock_regressed")
         if verify(existing)!=receipt:
             raise PermissionError("reservation_binding_changed")
+        if existing[3]=="released" and stamp(now)<json.loads(existing[5])["released_at"]:
+            raise PermissionError("reservation_capacity_clock_regressed")
         if existing[3]!="active" or not require_host_headroom:
             return {"receipt":receipt,"status":existing[3],"created":False,"execution_allowed":False}
     active=con.execute(SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(MAX_ACTIVE+1,)).fetchall()

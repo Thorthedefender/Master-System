@@ -69,6 +69,8 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
         fence=cancellation.status(con,tid)
         if fence["receipt"] is not None:
             evidence.append(fence["receipt"]["receipt_sha256"])
+        else:
+            reasons.add("cancellation_evidence_unavailable")
     # Retained lifecycle events are independent local evidence of a hold.
     # A deleted quarantine row must not erase the reason from the inventory.
     for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):

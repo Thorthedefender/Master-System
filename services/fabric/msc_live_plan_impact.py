@@ -306,11 +306,46 @@ def inspect(con,engine,cycle,review,now):
     return {**material,"live_impact_sha256":digest(material)}
 
 
-def recheck_return(receipt,now):
+def recheck_return(receipt,now,*,engine=None,cycle=None,review=None):
     """Recheck the preview policy after the outer source revalidation."""
+    if receipt.get("live_impact_sha256")!=digest({k:v for k,v in receipt.items() if k!="live_impact_sha256"}):
+        raise ValueError("impact_preview_receipt_changed")
     grants=policy()
     if digest(grants)!=receipt["impact_policy_sha256"] or now<expiry(receipt["finished_at"]):
         raise PermissionError("impact_preview_policy_or_clock_changed")
     current={digest(g) for g in grants if now<expiry(g["expires_at"])}
     if any(r["grant_sha256"] is not None and r["grant_sha256"] not in current for r in receipt["steps"]):
         raise PermissionError("impact_preview_grant_expired")
+
+    if engine is None:
+        return
+    if cycle is None or review is None:
+        raise ValueError("impact_preview_return_binding_missing")
+    rev=verify_cycle_plan_revision(cycle)
+    if (receipt["cycle_id"]!=cycle["cycle_id"] or receipt["revision_sha256"]!=rev["revision_sha256"]
+        or receipt["review_receipt_sha256"]!=review["receipt_sha256"]):
+        raise PermissionError("impact_preview_return_binding_changed")
+    available=[r for r in receipt["steps"] if r["native_footprint_available"]]
+    if not available:
+        return
+    graph=cycle["evidence"]["plan_graph"]
+    steps={s["id"]:s for s in graph["steps"]}
+    targets=parse_targets(cycle["observations"],graph)
+    target_map=targets["steps"] if targets else {}
+    with snapshot(engine,time.monotonic()+MAX_SECONDS) as (con,revision,world):
+        if revision!=receipt["world_revision"]:
+            raise ValueError("impact_preview_return_world_changed")
+        for r in available:
+            step=steps[r["step_id"]]
+            grant=match(grants,cycle,rev,review,step,now)
+            if grant is None or digest(grant)!=r["grant_sha256"]:
+                raise PermissionError("impact_preview_return_grant_changed")
+            inputs=grant["inputs"]
+            fresh=read_footprint(con,inputs) if step["capability_id"]=="world.state" else observe_footprint(con,revision,world,inputs,cycle["goal"],target_map.get(step["id"],[]))
+            if canonical(fresh)!=canonical(r["native_footprint"]):
+                raise ValueError("impact_preview_return_affected_set_changed")
+    finished=datetime.now(timezone.utc)
+    if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
+        raise PermissionError("impact_preview_return_grant_or_clock_changed")
+    if any(match(grants,cycle,rev,review,steps[r["step_id"]],finished) is None for r in available):
+        raise PermissionError("impact_preview_return_grant_expired")

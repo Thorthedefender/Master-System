@@ -116,10 +116,17 @@ def load(con,run_id):
     return base,used,attempts,prior,last
 
 @atomic
-def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,now,*,environ=None):
+def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,now,*,environ=None,linked_checkpoint_sha256=None):
     require_tx(con)
     current=clock(now)
     base,used,attempts,prior,last=load(con,run_id)
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
+        row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE run_id=? OR cycle_id=?",(run_id,base["cycle_id"])).fetchone()
+        if row is not None:
+            from services.fabric import msc_autonomy_runs as runs
+            run,cp,terminal,_=runs.load(con,row[0])
+            if row[0]!=run_id or terminal is not None or linked_checkpoint_sha256!=cp["checkpoint_sha256"]:
+                raise PermissionError("autonomy_budget_linked_run_checkpoint_required")
     if (binding!=base["binding_sha256"] or digest(policy(environ))!=base["policy_sha256"]):
         raise PermissionError("autonomy_budget_binding_or_policy_changed")
     if current<last or current>=expiry(base["expires_at"]):

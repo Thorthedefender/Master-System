@@ -106,7 +106,10 @@ class QueueTests(unittest.TestCase):
         enqueue(self.con,self.old,self.review,NOW)
         material={"schema":CANCELLATION,"cycle_id":"old","revision_sha256":"cancel-pin",
             "execution_allowed":False,"external_effects_reversed":False,
-            "future_candidate_work_blocked":True}
+            "future_candidate_work_blocked":True,"reason":"operator_cancelled","grants_authority":False,
+            "external_worker_stopped_verified":False,"external_effect_inventory_complete":False,
+            "automatic_retry_allowed":False,"native_reconciliation_required":True,"reported_uncertain_steps":[],
+            "invalidated_deferred_cycle_ids":[]}
         material["cancellation_sha256"]=digest(material)
         self.con.execute("INSERT INTO cognitive_plan_cancellations VALUES(?,?,?,?)",
             ("old","cancel-pin",json.dumps(material),NOW.isoformat()))
@@ -131,3 +134,20 @@ class QueueTests(unittest.TestCase):
         self.con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id='old'")
         with self.assertRaises(PermissionError):
             native_wake_batch(self.con,self.new,self.new_review,NOW)
+
+    def test_failed_enqueue_rolls_back_partial_dependency_inventory(self):
+        self.con.execute("CREATE TRIGGER fail_index BEFORE INSERT ON cognitive_deferred_dependencies BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            enqueue(self.con,self.old,self.review,NOW)
+        self.assertEqual(self.con.execute("SELECT count(*) FROM cognitive_deferred_decisions").fetchone()[0],0)
+        self.assertEqual(self.con.execute("SELECT count(*) FROM cognitive_deferred_dependencies").fetchone()[0],0)
+    def test_page_limit_pin_and_failed_event_readback(self):
+        enqueue(self.con,self.old,self.review,NOW)
+        self.con.execute("CREATE TRIGGER corrupt_event AFTER INSERT ON cognitive_deferred_native_wake_events BEGIN UPDATE cognitive_deferred_native_wake_events SET event_json='{}'; END")
+        with self.assertRaisesRegex(ValueError,"event_postcondition"):
+            native_wake_batch(self.con,self.new,self.new_review,NOW,limit=1)
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions").fetchone()[0],"waiting")
+        self.con.execute("DROP TRIGGER corrupt_event")
+        native_wake_batch(self.con,self.new,self.new_review,NOW,limit=1)
+        with self.assertRaisesRegex(PermissionError,"page_limit_changed"):
+            native_wake_batch(self.con,self.new,self.new_review,NOW,limit=2)

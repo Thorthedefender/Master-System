@@ -31,8 +31,11 @@ def _validate(con,sid,classifications,now,*,pending_attempt_id=None):
     from services.fabric import msc_autonomy_attempts as attempts
     from services.fabric import msc_autonomy_retry_classification as retry
     candidates=con.execute("""SELECT a.attempt_id FROM cognitive_autonomy_attempts a
-        JOIN cognitive_autonomy_retry_classifications c ON a.attempt_id=c.attempt_id
-        WHERE a.schedule_id=? ORDER BY a.attempt_id LIMIT ?""",(sid,tasks.MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
+        LEFT JOIN cognitive_autonomy_retry_classifications c ON a.attempt_id=c.attempt_id
+        LEFT JOIN cognitive_autonomy_attempt_acks k ON a.attempt_id=k.attempt_id
+        WHERE a.schedule_id=? AND (c.attempt_id IS NOT NULL OR
+            CASE WHEN json_valid(k.receipt_json) THEN json_extract(k.receipt_json,'$.reason')='local_failure_classified' ELSE k.attempt_id IS NOT NULL END)
+        ORDER BY a.attempt_id LIMIT ?""",(sid,tasks.MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(candidates)>tasks.MAX_TASKS*attempts.MAX_ATTEMPTS:
         raise ValueError("autonomy_retry_budget_history_mismatch")
     retained={}

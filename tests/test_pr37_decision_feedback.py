@@ -12,12 +12,20 @@ class FeedbackTests(unittest.TestCase):
         self.con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
             CREATE TABLE cognitive_effect_divergences(cycle_id TEXT,step_id TEXT,observation_sha256 TEXT,receipt_json TEXT);""")
         self.con.executescript(DDL);self.con.execute("BEGIN IMMEDIATE")
-        self.c={"cycle_id":"c"}
+        from services.fabric.msc_decision_scope import SCHEMA as TARGET_SCHEMA
+        self.c={"cycle_id":"c","observations":{"plan_targets":{"schema":TARGET_SCHEMA,"maximum_records":1,
+            "steps":[{"step_id":"a","entity_ids":["target"]}]},"plan_expected_effects":{"schema":SCHEMA,
+            "steps":[{"step_id":"a","targets":[{"entity_id":"target","expected_projection_sha256":"a"*64}]}]}},
+            "evidence":{"plan_graph":{"declared":True,"steps":[{"id":"a"}]}}}
+        self.base={"step_id":"a","revision_sha256":"r","checkpoint_sha256":"checkpoint"}
+        p=patch("services.fabric.msc_decision_feedback.load_checkpoints",return_value=[self.base])
+        p.start();self.addCleanup(p.stop)
         p=patch("services.fabric.msc_decision_feedback.verify_cycle_plan_revision",return_value={"declared":True,"scope_sha256":"s","revision_sha256":"r"})
         p.start();self.addCleanup(p.stop)
     def observation(self,status):
         h='a'*64;observed={} if status=='unknown' else {'target':h if status=='matched_projection' else 'b'*64}
-        r={'schema':SCHEMA,'cycle_id':'c','step_id':'a','revision_sha256':'r',**compare({'target':h},observed),
+        r={'schema':SCHEMA,'cycle_id':'c','step_id':'a','revision_sha256':'r','checkpoint_sha256':'checkpoint',
+           'world_revision':1,'native_snapshot_available':True,**compare({'target':h},observed),
            'independent_effect_adapter_available':False,'automatic_progression_allowed':False}
         r["observation_sha256"]=digest(r)
         self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r)))
@@ -64,3 +72,11 @@ class FeedbackTests(unittest.TestCase):
         self.assertFalse(r["native_outcome_verified"])
         self.con.execute("DELETE FROM cognitive_effect_divergences")
         with self.assertRaises(ValueError):review_inventory(self.con,self.c)
+
+    def test_resealed_expected_target_substitution_denied(self):
+        r=self.observation("unknown")
+        r.update(compare({"target":"b"*64},{}))
+        r["observation_sha256"]=digest({k:v for k,v in r.items() if k!="observation_sha256"})
+        self.con.execute("DELETE FROM cognitive_effect_divergences")
+        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r)))
+        with self.assertRaises(ValueError):observed(self.con,self.c,r,"now")

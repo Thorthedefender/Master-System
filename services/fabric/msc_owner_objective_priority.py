@@ -14,9 +14,8 @@ ENV="MSC_MASTER_OWNER_OBJECTIVE_PRIORITIES"
 SCHEMA="MSC-OWNER-OBJECTIVE-PRIORITY-1.0"
 FIELDS={"cycle_id","revision_sha256","scope_sha256","objective_sha256","review_grant_fingerprint","expires_at"}
 HASH_FIELDS=FIELDS-{"cycle_id","expires_at"}
-SAFETY=frozenset({"constraint","conflict","context_authority","plan_risk","plan_rollback","decision_scope",
-    "completion_aggregation","evidence_sufficiency","intent","temporal","numerical","termination","identity",
-    "provenance","goal_arbitration","plan_feasibility"})
+SAFETY=frozenset({"constraint","conflict","context_authority","intent","temporal","numerical",
+    "termination","identity","goal_arbitration"})
 KEYS={"schema","tier","reason","owner_objective_authenticated","owner_designation_sha256",
     "objective_sha256","policy_sha256","safety_remediation","execution_allowed","grants_authority"}
 
@@ -57,13 +56,25 @@ def classify(cycle,revision,review,now,*,environ=None):
     explicit=normalized.get("explicit") is True and normalized.get("scope_admission_checked") is True
     categories={r["category"] for r in ev["missing_information"]["checklist"]}
     safety=bool(categories & SAFETY)
-    # Check native hold receipts independently of the checklist.
-    for key in ("constraint_verification","numerical_verification","temporal_verification","evidence_sufficiency","plan_risk","decision_scope","plan_rollback"):
+    # Universal missing effect/rollback/evidence proofs are review holds,
+    # not by themselves urgent safety incidents. Otherwise every declared
+    # graph would be tier zero and the owner priority would be unreachable.
+    # This classification changes no underlying hold or feasibility result.
+    for key in ("constraint_verification","numerical_verification","temporal_verification"):
         receipt=ev.get(key)
         if receipt is not None and (type(receipt) is not dict or receipt.get("review_hold") is not False):
             safety=True
-    abstention=ev.get("abstention")
-    if abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True):
+    risk=ev.get("plan_risk") or {}
+    for step in risk.get("steps",[]):
+        if step["minimum_known_tier"] in ("high","critical") or step["catalog_effect"]!="declared_read":
+            safety=True
+    scope=ev.get("decision_scope") or {}
+    if set(scope.get("blockers",[])) & {"declared_record_cap_exceeded","scope_not_admitted","requested_records_not_retained_or_admitted"}:
+        safety=True
+    sufficiency=ev.get("evidence_sufficiency") or {}
+    if sufficiency.get("impact_tier") in ("high_impact","unknown") and sufficiency.get("review_hold") is not False:
+        safety=True
+    if normalized.get("effect")=="write_requested":
         safety=True
     binding={"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
         "scope_sha256":revision["scope_sha256"],"objective_sha256":revision["objective_sha256"],

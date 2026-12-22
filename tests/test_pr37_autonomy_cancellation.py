@@ -93,3 +93,12 @@ class CancellationTests(unittest.TestCase):
         r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_cancellations SET receipt_json=?",(json.dumps(r),))
         with self.assertRaises(ValueError):c.status(self.con,task["task_id"])
+
+    def test_equal_time_pending_attempt_cannot_be_omitted(self):
+        lease=self.claim();self.start(lease);task=self.cancel(lease["task"])
+        receipt=c.load(self.con,task["task_id"])
+        receipt["pending_at_cancellation"]=[]
+        receipt["reconciliation_required_at_cancellation"]=False
+        receipt["receipt_sha256"]=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_cancellations SET receipt_json=?",(json.dumps(receipt),))
+        with self.assertRaisesRegex(ValueError,"pending_evidence_omitted"):c.status(self.con,task["task_id"])

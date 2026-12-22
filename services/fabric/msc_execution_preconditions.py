@@ -43,7 +43,8 @@ def core_health(engine):
                 con.set_progress_handler(lambda:int(time.monotonic()>=deadline),1000)
                 con.execute("BEGIN")
                 for table,columns in CORE_TABLES[name]:
-                    if con.execute("SELECT type FROM sqlite_master WHERE name=?",(table,)).fetchone()!=("table",):
+                    schema=con.execute("SELECT type FROM sqlite_master WHERE name=?",(table,)).fetchone()
+                    if schema is None or schema[0]!="table":
                         raise ValueError("native probe table unavailable")
                     # Validate schema and bounded row access, without retaining contents.
                     con.execute("SELECT "+",".join("typeof("+c+")" for c in columns.split(","))+" FROM "+table+" LIMIT 1").fetchone()

@@ -36,7 +36,7 @@ CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_
        "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
        "redacted_timeline_hold","revoked_grant_denial","database_integrity",
        "native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure",
-       "native_rejection_publication_fence")
+       "native_rejection_publication_fence","native_correction_chain_and_transitive_invalidation")
 
 def require(condition):
     if condition is not True:
@@ -89,6 +89,7 @@ def connect(path):
 def init(path,cycles):
     with connect(path) as con:
         con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY,result_json TEXT NOT NULL);
+        CREATE TABLE cognitive_causal_sequence(sequence INTEGER PRIMARY KEY AUTOINCREMENT,operation_id TEXT UNIQUE,operation TEXT,parent_cycle_id TEXT);
         CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT PRIMARY KEY,current_cycle_id TEXT UNIQUE,
             supersession_sha256 TEXT UNIQUE,receipt_json TEXT,created_at TEXT);""")
         for ddl in (approval.DDL,approval.REVOCATIONS_DDL,deferred.DDL,rejections.DDL,corrections.DDL,checkpoints.DDL,
@@ -97,6 +98,7 @@ def init(path,cycles):
             con.executescript(ddl)
         con.executemany("INSERT INTO cognitive_cycles VALUES(?,?)",[(c["cycle_id"],json.dumps(c,sort_keys=True)) for c in cycles])
         for c in cycles:
+            con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation) VALUES(?,'cycle')",(c["cycle_id"],))
             withdrawal.register(con,c["cycle_id"],withdrawal.manifest(c["evidence"]["source_dependencies"]))
             revisions.register(con,c)
             outcome_journal.append_original(con,c)
@@ -308,6 +310,40 @@ def run():
                 require(db.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]==1)
                 db.rollback()
         stage(CASES[16],rejection_case)
+        def correction_case():
+            a,b,c,d,e=[fixture(cid,i%2==1) for i,cid in enumerate(("a","b","c","d","e"))]
+            correction_path=Path(tmp)/"correction.sqlite3"
+            init(correction_path,[a,b,c,d,e])
+            from contextlib import closing
+            reviews=[authorize(cycle)[0] for cycle in (a,b,c,d,e)]
+            with closing(connect(correction_path)) as db:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    for cycle,review in zip((a,b,c,d,e),reviews):
+                        approval.store_or_check(db,review,record=True,now=NOW)
+                    for cycle,review in zip((a,b,c),reviews):
+                        deferred.enqueue(db,cycle,review,NOW)
+                    require(deferred.wake(db,"a",b,reviews[1],NOW)["status"]=="review_requested")
+                    require(deferred.wake(db,"b",c,reviews[2],NOW)["status"]=="review_requested")
+                    r=corrections.record(db,c,d,reviews[3],"native_evidence_changed",previous_sequence=3,new_sequence=4,now=NOW)
+                    require(r["invalidated_deferred_cycle_ids"]==["a","b","c"])
+                    corrections.record(db,d,e,reviews[4],"native_evidence_changed",previous_sequence=4,new_sequence=5,now=NOW)
+            with closing(connect(correction_path)) as db:
+                db.execute("BEGIN")
+                chain=corrections.verified_chain(db,"c")
+                require([r["current_cycle_id"] for r in chain]==["d","e"])
+                require(corrections.chain_root(db,"e")=="c")
+                require(denies(lambda:corrections.require_not_corrected(db,"c")))
+                require(denies(lambda:corrections.require_not_corrected(db,"d")))
+                corrections.require_not_corrected(db,"e")
+                require(outcome_journal.read(db,"c",c)["current_review_outcome"]==c["evidence"]["decision_outcome"]["outcome"])
+                require(timeline.project(db,c,NOW,environ={})["status"]=="corrected")
+                require(timeline.project(db,c,NOW,environ={})["verified_correction_link_count"]==2)
+                db.rollback()
+                with db:
+                    db.execute("DELETE FROM cognitive_plan_review_approvals WHERE cycle_id='d'")
+                    require(denies(lambda:corrections.verified_chain(db,"c"),ValueError))
+        stage(CASES[17],correction_case)
         con.close()
     passed=len(results)==len(CASES) and all(r["passed"] for r in results)
     return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,

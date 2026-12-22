@@ -122,7 +122,16 @@ def native_review_waves(cycle,review,impact):
             claims[row["step_id"]]={"reads":{r["table"] for r in footprint["tables"]}|{"world_temporal_observations","in_memory_freshness"},"writes":set()}
         elif footprint["effect"]=="potential_mutation":
             claims[row["step_id"]]={"reads":{"world_entities","world_temporal_observations"},
-                "writes":{r["table"] for r in footprint["expected_world_writes"]}|set(footprint["expected_external_effects"])}
+                "writes":{r["table"] for r in footprint["expected_world_writes"]}|{"in_memory_freshness"}|set(footprint["expected_external_effects"])}
+    # Retain declared conflicts as additional conservative constraints; never
+    # replace an owner-declared shared dependency with a narrower footprint.
+    if declared:
+        for key in list(claims):
+            if key not in declared[1]:
+                del claims[key]
+                continue
+            for mode in ("reads","writes"):
+                claims[key][mode].update("declared:"+v for v in declared[1][key][mode])
     groups,held,collisions=waves(graph,(declared[0],claims) if declared else None,cycle["evidence"]["plan_branches"],
         resource_contract(cycle["observations"],graph),rev["scope_admitted"])
     material={"schema":"MSC-NATIVE-PARALLEL-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],

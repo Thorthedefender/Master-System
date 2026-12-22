@@ -58,3 +58,15 @@ class FairnessTests(unittest.TestCase):
             nominate(con,[row("a",1)],NOW)
             with self.assertRaises(PermissionError):nominate(con,[row("b",2)],NOW-timedelta(seconds=1))
             self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_fair_review_nominations").fetchone()[0],1)
+
+    def test_native_sequence_cannot_be_reused_across_batches(self):
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.executescript(DDL);con.execute("BEGIN IMMEDIATE")
+            nominate(con,[row("a",1)],NOW)
+            with self.assertRaisesRegex(ValueError,"causal_sequence_reused"):nominate(con,[row("b",1)],NOW)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_fair_review_nominations").fetchone()[0],1)
+
+    def test_invalid_service_history_denied(self):
+        for history in ({"p":True},{"p":-1},{"p":"1"}):
+            with self.assertRaises(ValueError):choose([row("a",1)],history)

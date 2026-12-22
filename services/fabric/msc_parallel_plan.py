@@ -95,6 +95,42 @@ def waves(graph,access,branches,resources,scoped):
         done.update(batch)
     return result,sorted(held),collisions
 
+def native_review_waves(cycle,review,impact):
+    """Use actual authorized native table footprints, conservatively treating
+    every mutation as conflicting with all reads/writes in the same table.
+    No lock or worker dispatch is acquired.
+    """
+    from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+    rev=verify_cycle_plan_revision(cycle)
+    if (impact.get("live_impact_sha256")!=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
+        or impact.get("cycle_id")!=cycle["cycle_id"] or impact.get("revision_sha256")!=rev["revision_sha256"]
+        or impact.get("review_receipt_sha256")!=review["receipt_sha256"] or impact.get("execution_allowed") is not False):
+        raise ValueError("native_parallel_impact_binding")
+    graph=cycle["evidence"]["plan_graph"]
+    if not graph["declared"]:
+        return None
+    declared=parse(cycle["observations"],graph)
+    claims={}
+    rows=impact["steps"]
+    if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
+        raise ValueError("native_parallel_impact_inventory")
+    for row in rows:
+        if row["native_footprint_available"] is not True or row["blockers"]:
+            continue
+        footprint=row["native_footprint"]
+        if footprint["effect"]=="read_only" and footprint["selected_identity_inventory_exact"] is True:
+            claims[row["step_id"]]={"reads":{r["table"] for r in footprint["tables"]}|{"world_temporal_observations","in_memory_freshness"},"writes":set()}
+        elif footprint["effect"]=="potential_mutation":
+            claims[row["step_id"]]={"reads":{"world_entities","world_temporal_observations"},
+                "writes":{r["table"] for r in footprint["expected_world_writes"]}|set(footprint["expected_external_effects"])}
+    groups,held,collisions=waves(graph,(declared[0],claims) if declared else None,cycle["evidence"]["plan_branches"],
+        resource_contract(cycle["observations"],graph),rev["scope_admitted"])
+    material={"schema":"MSC-NATIVE-PARALLEL-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "impact_sha256":impact["live_impact_sha256"],"review_waves":groups,"held_steps":held,"serialized_conflicts":collisions,
+        "native_table_footprints_used":True,"physical_locks_acquired":False,"parallel_dispatch_allowed":False,
+        "execution_allowed":False,"grants_authority":False}
+    return {**material,"native_parallel_sha256":digest(material)}
+
 def assess(goal,observations,constraints,scoped,facts):
     graph=validate(goal,observations,constraints,scoped)
     access=parse(observations,graph)

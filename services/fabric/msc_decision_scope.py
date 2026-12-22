@@ -98,12 +98,23 @@ def verify_cycle_scope(cycle):
         raise ValueError("decision_scope_receipt_mismatch")
     return expected
 
-def recheck_snapshot(receipt,current_world,goal):
+def _stable_view(rows):
+    # Age is a sampled elapsed duration. Keep all actual evidence, temporal
+    # metadata, TTL, freshness classification and eligibility in the comparison.
+    return [{**row,"freshness":{k:v for k,v in row["freshness"].items() if k!="age_seconds"}}
+            if type(row.get("freshness")) is dict else row for row in rows]
+
+def recheck_snapshot(receipt,current_world,goal,*,retained_view=None):
+    current_view=current_world.get("relevant_entities",[])
+    view_matches=digest(current_view)==receipt["retained_view_sha256"]
+    if retained_view is not None:
+        view_matches=(digest(retained_view)==receipt["retained_view_sha256"]
+            and digest(_stable_view(retained_view))==digest(_stable_view(current_view)))
     snap=current_world.get("snapshot")
     if (receipt["world_revision"] is None or type(snap) is not dict
         or snap.get("revision")!=receipt["world_revision"]
         or digest(inventory(goal,current_world))!=receipt["retained_inventory_sha256"]
-        or digest(current_world.get("relevant_entities",[]))!=receipt["retained_view_sha256"]
+        or not view_matches
         or len(current_world.get("relevant_entities",[]))!=receipt["retained_view_count"]
         or digest(snap)!=receipt["world_snapshot_sha256"]):
         raise ValueError("decision_scope_snapshot_changed")
@@ -115,7 +126,7 @@ def recheck_live(engine,cycle):
     if not hasattr(engine,"_world_context") or getattr(engine,"world",None) is None:
         raise ValueError("decision_scope_live_world_unavailable")
     new=engine._world_context(cycle["goal"],cycle["observations"])
-    checked=recheck_snapshot(receipt,new,cycle["goal"])
+    checked=recheck_snapshot(receipt,new,cycle["goal"],retained_view=cycle["world_context"]["relevant_entities"])
     return {**checked,"live_sample_rechecked":True,
         "complete_world_inventory_verified":False,"external_target_scan_performed":False,
         "execution_allowed":False,"grants_authority":False}

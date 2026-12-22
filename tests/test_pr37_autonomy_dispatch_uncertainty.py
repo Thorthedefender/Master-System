@@ -71,3 +71,10 @@ class UncertaintyTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_autonomy_dispatch_holds")
         with self.assertRaises(PermissionError):t.require_no_dispatch_hold(self.con,self.task['schedule_id'])
         with self.assertRaises(PermissionError):self.transition("QUEUED","review_revalidated",p)
+
+    def test_failed_hold_write_preserves_reservation(self):
+        r=self.claim()
+        self.con.execute("CREATE TRIGGER reject_hold BEFORE INSERT ON cognitive_autonomy_dispatch_holds BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.report(r)
+        self.assertEqual(t.load(self.con,r["task"]["task_id"]),r["task"])
+        self.assertIsNone(u.load(self.con,r["task"]["task_id"]))

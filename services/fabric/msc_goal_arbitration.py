@@ -262,9 +262,22 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
             lock_origin(con,resource_key,lock)
             if lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"]:
                 raise PermissionError("goal_arbitration_resource_busy")
+            if expiry(material["expires_at"])>expiry(lock[2]):
+                raise PermissionError("goal_arbitration_choice_outlasts_resource_lock")
         elif con.execute("SELECT COUNT(*) FROM cognitive_goal_resource_locks").fetchone()[0]>=MAX_LOCKS:
             raise PermissionError("goal_arbitration_lock_budget")
         if lock is None:
+            # A lost active lock is not a released resource. Fail closed if
+            # any retained choice still claims an unexpired review reservation.
+            prior=con.execute("SELECT receipt_json FROM cognitive_goal_arbitration_decisions WHERE resource_key=? LIMIT 65",(resource_key,)).fetchall()
+            if len(prior)>64:
+                raise PermissionError("goal_arbitration_resource_history_budget")
+            for (raw,) in prior:
+                previous=json.loads(raw,object_pairs_hook=unique)
+                if (previous.get("resource_key")!=resource_key or previous.get("choice_sha256")!=digest({k:v for k,v in previous.items() if k!="choice_sha256"})):
+                    raise ValueError("goal_arbitration_resource_history_changed")
+                if expiry(previous["expires_at"])>now:
+                    raise PermissionError("goal_arbitration_unexpired_lock_missing")
             con.execute("INSERT INTO cognitive_goal_resource_locks VALUES(?,?,?,?,?)",
                 (resource_key,cycle_id,body["preferred_goal_id"],material["expires_at"],receipt["choice_sha256"]))
     con.execute("INSERT INTO cognitive_goal_arbitration_decisions VALUES(?,?,?,?)",

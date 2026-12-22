@@ -108,7 +108,7 @@ def from_evidence(ev,uncertainties=()):
     return aggregate(ev["plan_graph"],ev["goal_decomposition"],ev["normalized_goal"],
         ev.get("plan_branches",{}),uncertainties=uncertainties)
 
-def current_review(cycle,state,isolation=None):
+def current_review(cycle,state,isolation=None,*,parallel=None,deadline=None):
     """Recompute a live rollup from durable checkpoint uncertainty and
     authenticated native probe holds. A probe is not a completed effect."""
     ev=cycle["evidence"]
@@ -117,22 +117,59 @@ def current_review(cycle,state,isolation=None):
     from services.fabric.msc_plan_revision import verify_cycle_plan_revision
     rev=verify_cycle_plan_revision(cycle)
     held=set()
+    blockers={}
+    order=ev["plan_graph"]["order"]
+    def add(keys,reason):
+        if type(keys) is not list or len(keys)>32 or len(keys)!=len(set(keys)) or not set(keys)<=set(order):
+            raise ValueError("completion_live_hold_inventory_invalid")
+        for key in keys:
+            blockers.setdefault(key,set()).add(reason)
+            held.add(key)
+    def verify_live(report,pin):
+        if (report.get(pin)!=digest({k:v for k,v in report.items() if k!=pin})
+            or report.get("cycle_id")!=cycle["cycle_id"] or report.get("revision_sha256")!=rev["revision_sha256"]
+            or report.get("execution_allowed") is not False or report.get("grants_authority") is not False):
+            raise ValueError("completion_live_review_binding_invalid")
     if state is not None:
         if (state["cycle_id"]!=cycle["cycle_id"] or state["revision_sha256"]!=rev["revision_sha256"]
             or state["execution_allowed"] is not False or state["grants_authority"] is not False
             or state["verified_completed_steps"]!=[]):
             raise ValueError("completion_checkpoint_binding_invalid")
-        held.update(r["step_id"] for r in state["uncertainties"])
+        add([r["step_id"] for r in state["uncertainties"]],"checkpoint_uncertainty")
     if isolation is not None:
         if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
             or isolation["cycle_id"]!=cycle["cycle_id"] or isolation["revision_sha256"]!=rev["revision_sha256"]
             or isolation["execution_allowed"] is not False or isolation["grants_authority"] is not False):
             raise ValueError("completion_isolation_binding_invalid")
-        held.update(isolation["native_probe_held_steps"])
+        add(isolation["native_probe_held_steps"],"native_probe_hold")
+    if parallel is not None:
+        verify_live(parallel,"native_parallel_sha256")
+        if (isolation is None or parallel.get("isolation_sha256")!=isolation["native_isolation_sha256"]
+            or parallel.get("review_receipt_sha256")!=isolation.get("review_receipt_sha256")
+            or parallel.get("parallel_dispatch_allowed") is not False):
+            raise ValueError("completion_parallel_binding_invalid")
+        add(parallel["held_steps"],"parallel_review_hold")
+    if deadline is not None:
+        verify_live(deadline,"live_deadline_sha256")
+        if (parallel is None or deadline.get("native_parallel_sha256")!=parallel["native_parallel_sha256"]
+            or deadline.get("review_receipt_sha256")!=parallel.get("review_receipt_sha256")
+            or deadline.get("completion_guaranteed") is not False):
+            raise ValueError("completion_deadline_binding_invalid")
+        rows=deadline["rows"]
+        if type(rows) is not list or len(rows)>32 or len({r["step_id"] for r in rows})!=len(rows) or not {r["step_id"] for r in rows}<=set(order):
+            raise ValueError("completion_deadline_inventory_invalid")
+        risks=[r["step_id"] for r in rows if r["status"]!="fits_reported_projection_only"]
+        if risks!=deadline["miss_risk_steps"]:
+            raise ValueError("completion_deadline_risk_mismatch")
+        excluded=set(ev.get("plan_branches",{}).get("excluded_steps",[]))-held
+        add([k for k in risks if k not in excluded],"deadline_review_risk")
     result=from_evidence(ev,uncertainties=sorted(held))
     material={"schema":"MSC-CURRENT-COMPLETION-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "checkpoint_sha256":digest(state) if state is not None else None,
         "native_isolation_sha256":isolation["native_isolation_sha256"] if isolation else None,
+        "native_parallel_sha256":parallel["native_parallel_sha256"] if parallel else None,
+        "live_deadline_sha256":deadline["live_deadline_sha256"] if deadline else None,
+        "live_review_blockers":[{"step_id":k,"reasons":sorted(blockers[k])} for k in order if k in blockers],
         "rollup":result,"execution_allowed":False,"grants_authority":False}
     return {**material,"current_completion_sha256":digest(material)}
 

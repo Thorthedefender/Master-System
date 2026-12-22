@@ -42,7 +42,17 @@ def conflicts(left,right):
 
 def waves(graph,access,branches,resources,scoped):
     steps={r["id"]:r for r in graph["steps"]}
-    selected=set(graph["order"])
+    order=graph["order"]
+    if (type(order) is not list or len(order)>32 or len(order)!=len(set(order))
+        or len(steps)!=len(graph["steps"]) or set(order)!=set(steps)):
+        raise ValueError("parallel_graph_inventory_invalid")
+    seen=set()
+    for key in order:
+        deps=steps[key]["depends_on"]
+        if type(deps) is not list or len(deps)!=len(set(deps)) or not set(deps)<=seen:
+            raise ValueError("parallel_dependency_order_invalid")
+        seen.add(key)
+    selected=set(order)
     uncertain=set(branches["held_steps"])
     excluded=set(branches["excluded_steps"])
     if not (uncertain|excluded)<=selected:
@@ -95,7 +105,7 @@ def waves(graph,access,branches,resources,scoped):
         done.update(batch)
     return result,sorted(held),collisions
 
-def native_review_waves(cycle,review,impact):
+def native_review_waves(cycle,review,impact,*,isolation=None):
     """Use actual authorized native table footprints, conservatively treating
     every mutation as conflicting with all reads/writes in the same table.
     No lock or worker dispatch is acquired.
@@ -132,10 +142,26 @@ def native_review_waves(cycle,review,impact):
                 continue
             for mode in ("reads","writes"):
                 claims[key][mode].update("declared:"+v for v in declared[1][key][mode])
-    groups,held,collisions=waves(graph,(declared[0],claims) if declared else None,cycle["evidence"]["plan_branches"],
+    branches=cycle["evidence"]["plan_branches"]
+    if isolation is not None:
+        if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
+            or isolation.get("cycle_id")!=cycle["cycle_id"] or isolation.get("revision_sha256")!=rev["revision_sha256"]
+            or isolation.get("impact_sha256")!=impact["live_impact_sha256"] or isolation.get("execution_allowed") is not False
+            or isolation.get("grants_authority") is not False):
+            raise ValueError("native_parallel_isolation_binding")
+        classified=isolation["isolation"]
+        rows=classified["steps"]
+        if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
+            raise ValueError("native_parallel_isolation_inventory")
+        # A current checkpoint uncertainty or failed native feasibility probe
+        # must not appear in a later review wave, even if its impact probe passed.
+        held_now={r["step_id"] for r in rows if r["state"] in ("failed","uncertain","dependency_held")}
+        branches={**branches,"held_steps":sorted(set(branches["held_steps"])|held_now)}
+    groups,held,collisions=waves(graph,(declared[0],claims) if declared else None,branches,
         resource_contract(cycle["observations"],graph),rev["scope_admitted"])
     material={"schema":"MSC-NATIVE-PARALLEL-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
-        "impact_sha256":impact["live_impact_sha256"],"review_waves":groups,"held_steps":held,"serialized_conflicts":collisions,
+        "impact_sha256":impact["live_impact_sha256"],"isolation_sha256":isolation["native_isolation_sha256"] if isolation else None,
+        "review_receipt_sha256":review["receipt_sha256"],"review_waves":groups,"held_steps":held,"serialized_conflicts":collisions,
         "native_table_footprints_used":True,"physical_locks_acquired":False,"parallel_dispatch_allowed":False,
         "execution_allowed":False,"grants_authority":False}
     return {**material,"native_parallel_sha256":digest(material)}

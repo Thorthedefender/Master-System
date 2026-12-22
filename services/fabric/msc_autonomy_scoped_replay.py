@@ -25,6 +25,10 @@ def preview(con,tid,now,*,environ=None):
     entry=dead.inspect_task(con,tid,current)
     if entry is None:
         raise PermissionError("autonomy_replay_not_dead_letter")
+    from services.fabric import msc_autonomy_pause as admission
+    control=admission.load(con)
+    if control["revision"] and current<expiry(control["changed_at"]):
+        raise PermissionError("autonomy_replay_clock_regressed")
     cfg=scheduler.config(con);mode=status(con,environ=environ,now=current)
     desired=scheduler.policy(environ)
     definition={"schedule_id":task["schedule_id"],"owner":task["owner"],"project":task["project"],"action":task["action"]}
@@ -34,6 +38,7 @@ def preview(con,tid,now,*,environ=None):
     material={"schema":SCHEMA,"task_id":tid,"task_revision":task["revision"],"task_sha256":task["task_sha256"],
         "scope":definition,"original_mode_sha256":task["mode_sha256"],"original_config_sha256":task["config_sha256"],
         "original_expires_at":task["expires_at"],"current_mode_sha256":mode["mode_sha256"],"current_config_sha256":cfg["config_sha256"],
+        "admission_control_sha256":control["control_sha256"],"admission_control_revision":control["revision"],
         "dead_letter_sha256":entry["entry_sha256"],"failure_codes":entry["failure_codes"],
         "recovery_prerequisites":entry["recovery_prerequisites"],"review_only":True,"execution_allowed":False,
         "grants_authority":False,"reopen_allowed":False,"budget_reset_allowed":False}
@@ -86,7 +91,10 @@ def request(con,tid,pin,key,token,now,*,environ=None):
         raise PermissionError("autonomy_replay_preview_changed")
     row=con.execute("SELECT grant_id,task_id,receipt_json FROM cognitive_autonomy_replay_reviews WHERE idempotency_key=?",(key,)).fetchone()
     if row:
-        gid,sid,raw=row;r=json.loads(raw)
+        gid,sid,raw=row
+        if len(raw)>65536:
+            raise ValueError("autonomy_replay_receipt_limit")
+        r=json.loads(raw,object_pairs_hook=unique)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("status")!="REVIEW_RECORDED"
             or set(r)!={"schema","idempotency_key","grant_id","grant_fingerprint","operator","preview","recorded_at","status","execution_allowed","grants_authority","reopen_allowed","budget_reset_allowed","receipt_sha256"}
             or (r.get("grant_id"),r.get("operator"))!=(grant["grant_id"],grant["operator"])

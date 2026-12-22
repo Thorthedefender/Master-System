@@ -109,15 +109,24 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
     if not graph["declared"]:
         return None
     held=set()
+    if (review.get("cycle_id")!=cycle["cycle_id"] or review.get("revision_sha256")!=rev["revision_sha256"]
+        or review.get("execution_approval") is not False or review.get("grants_authority") is not False):
+        raise PermissionError("native_branch_operator_binding")
     for report,pin,field,flag in ((feasibility,"live_feasibility_sha256","step_checks","native_read_preflight_passed"),(impact,"live_impact_sha256","steps","native_footprint_available")):
         if (report.get(pin)!=digest({k:v for k,v in report.items() if k!=pin})
             or report.get("cycle_id")!=cycle["cycle_id"] or report.get("revision_sha256")!=rev["revision_sha256"]
-            or report.get("review_receipt_sha256")!=review["receipt_sha256"] or report.get("execution_allowed") is not False):
+            or report.get("review_receipt_sha256")!=review["receipt_sha256"] or report.get("execution_allowed") is not False
+            or report.get("grants_authority") is not False):
             raise ValueError("native_branch_review_binding")
         rows=report[field]
         if len(rows)!=len(graph["order"]) or {r["step_id"] for r in rows}!=set(graph["order"]):
             raise ValueError("native_branch_review_inventory")
-        held.update(r["step_id"] for r in rows if r[flag] is not True or r["blockers"])
+        for r in rows:
+            if (type(r.get(flag)) is not bool or type(r.get("blockers")) is not list
+                or len(r["blockers"])>64 or any(type(b) is not str or not 1<=len(b)<=160 for b in r["blockers"])):
+                raise ValueError("native_branch_probe_row_invalid")
+            if r[flag] is not True or r["blockers"]:
+                held.add(r["step_id"])
     # A deliberately excluded branch does not become uncertain solely because
     # it was not probed. Retained checkpoint uncertainty still wins.
     held-=set(cycle["evidence"].get("plan_branches",{}).get("excluded_steps",[]))

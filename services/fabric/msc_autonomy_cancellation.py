@@ -130,7 +130,7 @@ def status(con,tid):
     lock=conflicts.load(con,tid)
     return {"schema":SCHEMA,"task_id":tid,"task_sha256":task["task_sha256"],"receipt":r,
         "legacy_cancellation":r is None,"unresolved_attempt_ids":unresolved,
-        "reconciliation_required":bool(unresolved or hold or lock),"current_hold_sha256":hold["receipt_sha256"] if hold else None,
+        "reconciliation_required":bool(r is None or unresolved or hold or lock),"current_hold_sha256":hold["receipt_sha256"] if hold else None,
         "retained_lock_sha256":lock["lock_sha256"] if lock else None,
         "future_work_allowed":False,"external_worker_stopped":False,"external_effect_verified":False,
         "execution_allowed":False,"grants_authority":False}

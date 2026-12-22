@@ -1685,14 +1685,41 @@ class CognitiveCycleEngine:
                 require_current_validity(stored,now)
                 store_or_check_plan_review(con,review,record=False,now=now)
                 candidates.append(fairness.candidate(stored,review,row[1],row[2],now))
-            # No earlier batch member may expire while later members are checked.
-            for item,review in zip(requests,reviews):
+            # Recheck every candidate at the same final clock and policy
+            # snapshot, so a later batch member cannot use a different tier.
+            from services.fabric import msc_owner_objective_priority as owner_priority
+            final_candidates=[]
+            for item,review,prior in zip(requests,reviews,candidates):
+                row=con.execute("SELECT result_json,created_at FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
+                stored=json.loads(row[0])
+                verify_current_cycle(self,stored)
                 grant=authorize_plan_review(item["headers"],item["body"])
-                if grant["grant_id"]!=review["grant_id"] or checkpoints.digest(grant)!=review["grant_fingerprint"]:
+                if plan_review_receipt(stored,grant)!=review:
                     raise PermissionError("plan_review_grant_changed")
-                row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()
-                require_current_validity(json.loads(row[0]),datetime.now(timezone.utc))
-            return fairness.nominate(con,candidates,datetime.now(timezone.utc))
+                now=datetime.now(timezone.utc)
+                require_current_validity(stored,now)
+                store_or_check_plan_review(con,review,record=False,now=now)
+                current=fairness.candidate(stored,review,row[1],prior["sequence"],now)
+                if current["owner_priority"]!=prior["owner_priority"]:
+                    raise PermissionError("owner_objective_priority_changed")
+                final_candidates.append((stored,row[1],current))
+            finished=datetime.now(timezone.utc)
+            policy_sha=checkpoints.digest(owner_priority.policy())
+            final=[]
+            for item,review,(stored,created,current) in zip(requests,reviews,final_candidates):
+                grant=authorize_plan_review(item["headers"],item["body"],now=finished)
+                if plan_review_receipt(stored,grant)!=review:
+                    raise PermissionError("plan_review_grant_changed")
+                require_current_validity(stored,finished)
+                store_or_check_plan_review(con,review,record=False,now=finished)
+                refreshed=fairness.candidate(stored,review,created,current["sequence"],finished)
+                if (refreshed["owner_priority"]!=current["owner_priority"]
+                    or refreshed["owner_priority"]["policy_sha256"]!=policy_sha):
+                    raise PermissionError("owner_objective_priority_changed")
+                final.append(refreshed)
+            if checkpoints.digest(owner_priority.policy())!=policy_sha:
+                raise PermissionError("owner_objective_priority_changed")
+            return fairness.nominate(con,final,finished)
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

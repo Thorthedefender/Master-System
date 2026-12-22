@@ -102,9 +102,15 @@ def require_unique_active(con,material):
     rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT 1025").fetchall()
     if len(rows)>1024:
         raise PermissionError("autonomy_active_run_registry_capacity")
+    seen=set()
     for (rid,) in rows:
         existing,_,_,_=load(con,rid)
         old=existing["binding"]
+        key=old.get("active_key_sha256")
+        if key is not None:
+            if key in seen:
+                raise ValueError("autonomy_active_run_duplicate_binding")
+            seen.add(key)
         same_scope=all(old[k]==material[k] for k in ("project","scope_sha256","objective_sha256"))
         if old.get("active_key_sha256")==material["active_key_sha256"] or ("active_key_sha256" not in old and same_scope):
             raise PermissionError("autonomy_equivalent_active_run")
@@ -163,6 +169,8 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
         (run_id,cycle["cycle_id"],json.dumps(run,sort_keys=True),json.dumps(cp,sort_keys=True)))
     if load(con,run_id)!=(run,cp,None,base):
         raise ValueError("autonomy_run_open_readback")
+    require_local_admission(con)
+    require_local_lifecycle(con,cycle["cycle_id"])
     return {"run":run,"checkpoint":cp,"terminal":None,"execution_allowed":False}
 
 @atomic
@@ -178,6 +186,8 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     next_cp=checkpoint(run,*budget.load(con,run_id))
     if load(con,run_id)[1]!=next_cp:
         raise ValueError("autonomy_run_charge_readback")
+    require_local_admission(con)
+    require_local_lifecycle(con,cycle["cycle_id"])
     return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}
 
 @atomic

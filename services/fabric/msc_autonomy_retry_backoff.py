@@ -26,8 +26,11 @@ def inspect(con,sid,now):
     All failures count across nominations; success/requeue does not clear history.
     """
     scheduler.tx(con);current=clock(now)
-    if scheduler.schedule_row(con,sid) is None:
+    schedule=scheduler.schedule_row(con,sid)
+    if schedule is None:
         raise PermissionError("autonomy_retry_unknown_schedule")
+    if current<expiry(schedule[0]["changed_at"]):
+        raise PermissionError("autonomy_retry_clock_regressed")
     tasks.require_no_dispatch_hold(con,sid)
     rows=tasks.require_no_pending_attempt(con,sid)
     journal=budget.validate(con,sid,rows,current)
@@ -43,10 +46,15 @@ def inspect(con,sid,now):
         not_before=when if not_before is None else max(not_before,when)
         last_delay=seconds
     exhausted=count>=MAX_TRANSIENT_FAILURES
+    # Report the next nomination boundary separately from the retry gate.
+    # A timing receipt never overrides policy, maintenance windows or task expiry.
+    next_due=expiry(schedule[0]["next_due"])
+    earliest=max(current,next_due,not_before or current)
     return {"schema":SCHEMA,"schedule_id":sid,"transient_failure_count":count,
         "budget_head_sha256":journal["head_sha256"],"remaining_failure_budget":journal["remaining"],
         "max_transient_failures":MAX_TRANSIENT_FAILURES,"budget_exhausted":exhausted,
         "not_before":scheduler.stamp(not_before) if not_before is not None else None,
+        "earliest_next_nomination_at":scheduler.stamp(earliest) if not exhausted and schedule[0]["definition"]["enabled"] else None,
         "last_delay_seconds":last_delay,"remaining_wait_seconds":max(0,(not_before-current).total_seconds()) if not_before is not None else 0,
         "local_review_eligible":not exhausted and (not_before is None or current>=not_before),
         "automatic_retry":False,"execution_allowed":False,"grants_authority":False}

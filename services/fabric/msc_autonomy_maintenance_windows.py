@@ -56,6 +56,9 @@ def assess(definition,now):
     if "maintenance_windows" not in definition:
         return {"allowed":True,"reason":"legacy_unrestricted","policy_sha256":None,"exception_id":None}
     policy=definition["maintenance_windows"];zone,slots=validate(policy)
+    return _assess(policy,zone,slots,current)
+
+def _assess(policy,zone,slots,current):
     local=current.astimezone(zone)
     slot=local.weekday()*1440+local.hour*60+local.minute
     allowed=slot in slots;reason="weekly_window" if allowed else "outside_window";eid=None
@@ -71,20 +74,26 @@ def cap_lease(definition,now,until):
     current=clock(now);end=clock(until)
     if not current<end<=current+timedelta(seconds=30):
         raise ValueError("maintenance_lease_window_invalid")
-    require_allowed(definition,current)
     if "maintenance_windows" not in definition:
         return end
+    policy=definition["maintenance_windows"];zone,slots=validate(policy)
+    if not _assess(policy,zone,slots,current)["allowed"]:
+        raise PermissionError("scheduler_outside_maintenance_window")
     boundaries={end}
-    minute_boundary=current.replace(second=0,microsecond=0)+timedelta(minutes=1)
-    if minute_boundary<end:
-        boundaries.add(minute_boundary)
-    for row in definition["maintenance_windows"]["exceptions"]:
+    # TZif offsets/transitions have whole-second precision. Checking each
+    # second over a maximum 30-second lease also covers historical offsets
+    # not aligned to a UTC minute, and abrupt DST/offset changes.
+    boundary=current.replace(microsecond=0)+timedelta(seconds=1)
+    while boundary<end:
+        boundaries.add(boundary)
+        boundary+=timedelta(seconds=1)
+    for row in policy["exceptions"]:
         for key in ("start_at","end_at"):
             at=expiry(row[key])
             if current<at<end:
                 boundaries.add(at)
     for at in sorted(boundaries):
-        if not assess(definition,at)["allowed"]:
+        if not _assess(policy,zone,slots,at)["allowed"]:
             return at
     return end
 

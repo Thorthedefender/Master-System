@@ -115,8 +115,12 @@ def atomic_local(con,binding,apply,reconcile,now,*,finalize=None):
             receipt=record(con,binding,result,now)
         # Native postcondition and final grant checks belong to the same
         # savepoint, including when replay adopts a legacy postcondition.
+        row_before=con.execute(SELECT,(binding["key_sha256"],)).fetchone()
         if finalize is not None:
             finalize(receipt)
+            reconcile(receipt["result"])
+        if con.execute(SELECT,(binding["key_sha256"],)).fetchone()!=row_before:
+            raise ValueError("decision_operation_metadata_changed")
         if lookup(con,binding)!=receipt:
             raise ValueError("decision_operation_write_postcondition")
     except BaseException:
@@ -155,4 +159,7 @@ def reconcile_checkpoints(con,cycle,result,uncertain_step_id=None):
         raise ValueError("decision_operation_checkpoint_state_invalid")
     if any(actual.get(k)!=v for k,v in prior.items()) or (uncertain_step_id is not None and uncertain_step_id not in prior):
         raise ValueError("decision_operation_uncertainty_missing")
+    from services.fabric.msc_selective_replanning import downstream
+    if result.get("reconciliation_held_steps")!=sorted(downstream(cycle["evidence"]["plan_graph"],prior)):
+        raise ValueError("decision_operation_checkpoint_hold_mismatch")
     # Later uncertainty reports remain authoritative; replay never erases them.

@@ -168,3 +168,15 @@ def charge(con,run_id,binding,attempt_id,parent_attempt_id,cost,action_sha256,no
         if runs.load(con,run_id)[1]!=next_cp:
             raise ValueError("autonomy_budget_linked_checkpoint_readback")
     return {"receipt":r,"new_debit":True,"work_may_start":False}
+
+def remaining(con,run_id,now):
+    """Durable logical headroom; not measured physical consumption."""
+    base,used,_,_,last=load(con,run_id)
+    current=clock(now)
+    wall=max(0,int((expiry(base["expires_at"])-current).total_seconds()*1000))
+    limits={k:base["limits"][k]-used[k] for k in DIMENSIONS}
+    limits["elapsed_ms"]=min(limits["elapsed_ms"],wall)
+    if current<last or wall==0:
+        limits={k:0 for k in DIMENSIONS}
+    return {"logical_remaining":limits,"wall_window_remaining_ms":wall,
+            "physical_usage_verified":False,"work_may_start":False}

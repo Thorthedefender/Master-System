@@ -93,6 +93,10 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     if load(con,tid)!=receipt or tasks.load(con,tid)!=reserved:
         raise ValueError("autonomy_lease_claim_readback")
     tasks.require_current(con,reserved,current,environ)
+    latest=scheduler.schedule_row(con,task["schedule_id"])
+    if latest is None or latest[0]["schedule_sha256"]!=schedule[0]["schedule_sha256"]:
+        raise PermissionError("autonomy_lease_schedule_changed")
+    windows.require_continuous_lease(latest[0]["definition"],current,expiry(receipt["expires_at"]))
     return {"lease":receipt,"token":token,"task":reserved,"execution_allowed":False}
 
 def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=True):

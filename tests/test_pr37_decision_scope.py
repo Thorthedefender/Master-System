@@ -60,3 +60,25 @@ class ScopeTests(unittest.TestCase):
         result=run(o,w)
         self.assertIn("native_target_inventory_window_incomplete",result["blockers"])
         self.assertFalse(result["complete_inventory_verified"])
+
+    def test_exact_admitted_native_target_read_with_real_store(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from services.fabric.msc_world_model import WorldModelStore
+        from services.fabric.msc_decision_scope import native_target_recheck
+        with tempfile.TemporaryDirectory() as folder:
+            world=WorldModelStore(Path(folder)/"world.sqlite3")
+            world.observe(kind="sensor",name="Review inventory",state={"ready":True},entity_id="one")
+            world.observe(kind="sensor",name="Unrelated private fixture",state={},entity_id="two")
+            full=world.state(limit=10)
+            o,_=fixture()
+            w={"snapshot":full["snapshot"],"relevant_entities":[e for e in full["entities"] if e["entity_id"]=="one"]}
+            receipt=run(o,w)
+            result=native_target_recheck(SimpleNamespace(world=world),{"goal":"Review inventory","observations":o,"constraints":[],"context_manifest":{"scope_admission_checked":True}},receipt,w)
+            self.assertTrue(result["native_target_rows_rechecked"])
+            self.assertEqual(result["matched_native_target_count"],1)
+            self.assertTrue(result["all_declared_targets_matched"])
+            world.observe(kind="sensor",name="Review inventory",state={"ready":False},entity_id="one")
+            with self.assertRaisesRegex(ValueError,"revision_changed"):
+                native_target_recheck(SimpleNamespace(world=world),{"goal":"Review inventory","observations":o,"constraints":[],"context_manifest":{"scope_admission_checked":True}},receipt,w)

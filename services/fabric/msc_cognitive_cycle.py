@@ -1182,7 +1182,7 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def inspect_execution_preconditions(self,headers,body):
+    def inspect_execution_preconditions(self,headers,body,*,evidence_attestations=None):
         """Native transaction-bound *review*, never an execution grant."""
         if not explicit_scope():
             raise PermissionError("execution_preflight_scope_required")
@@ -1203,6 +1203,9 @@ class CognitiveCycleEngine:
             live=live_feasibility.inspect(con,self,stored,review,now)
             from services.fabric import msc_live_plan_impact as live_impact
             impact=live_impact.inspect(con,self,stored,review,datetime.now(timezone.utc))
+            from services.fabric import msc_evidence_attestations as corroboration
+            signed=[] if evidence_attestations is None else evidence_attestations
+            evidence_report=corroboration.inspect(stored,review,signed,datetime.now(timezone.utc))
             # A probe is a transient observation; never cache or modify the
             # immutable plan revision. Recheck the existing grant and source
             # fences after potentially slow native resource/store reads.
@@ -1212,8 +1215,16 @@ class CognitiveCycleEngine:
             require_current_validity(stored,finished)
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
-            live_impact.recheck_return(impact,datetime.now(timezone.utc))
-            return {**result,"live_step_feasibility":live,"live_plan_impact":impact}
+            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
+            finished=datetime.now(timezone.utc)
+            if authorize_plan_review(headers,body,now=finished)!=grant:
+                raise PermissionError("execution_preflight_operator_grant_changed")
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            if corroboration.inspect(stored,review,signed,finished)!=evidence_report:
+                raise PermissionError("execution_preflight_evidence_attestation_changed")
+            verify_current_cycle(self,stored)
+            return {**result,"live_step_feasibility":live,"live_plan_impact":impact,"live_evidence_corroboration":evidence_report}
 
 
     @contextual("cycle")
@@ -1233,9 +1244,41 @@ class CognitiveCycleEngine:
             revision_ledger.verify_registered(con,stored)
             verify_current_cycle(self,stored)
             verify_cycle_preferences(stored)
+            cancellation.require_active(con,stored["cycle_id"])
+            pause_control.require_unpaused(con,stored["cycle_id"])
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
+            require_current_validity(stored,datetime.now(timezone.utc))
             if owner_preferences.owner_authorize(headers,body)!=grant:
                 raise PermissionError("owner_preference_grant_changed")
             return owner_preferences.attest(con,stored,grant,datetime.now(timezone.utc))
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def inspect_owner_preference_history(self,headers,body):
+        if not explicit_scope():
+            raise PermissionError("owner_preference_scope_required")
+        grant=owner_preferences.owner_authorize(headers,body)
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(grant["cycle_id"],)).fetchone()
+            if row is None:
+                raise PermissionError("owner_preference_cycle_unavailable")
+            stored=json.loads(row[0])
+            revision_ledger.verify_registered(con,stored)
+            cancellation.require_active(con,stored["cycle_id"])
+            pause_control.require_unpaused(con,stored["cycle_id"])
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
+            verify_current_cycle(self,stored)
+            now=datetime.now(timezone.utc)
+            require_current_validity(stored,now)
+            report=owner_preferences.history(con,stored,grant,now)
+            if owner_preferences.owner_authorize(headers,body)!=grant:
+                raise PermissionError("owner_preference_grant_changed")
+            require_current_validity(stored,datetime.now(timezone.utc))
+            verify_current_cycle(self,stored)
+            return report
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1254,6 +1297,11 @@ class CognitiveCycleEngine:
             revision_ledger.verify_registered(con,stored)
             verify_current_cycle(self,stored)
             verify_cycle_arbitration(stored)
+            cancellation.require_active(con,stored["cycle_id"])
+            pause_control.require_unpaused(con,stored["cycle_id"])
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
+            require_current_validity(stored,datetime.now(timezone.utc))
             stages=read_receipts(con,stored["runtime_context"]["run_id"])
             if stages.get("core",{}).get("status")!="candidate_complete" or (
                 "executive" in stages and stages["executive"].get("status")!="candidate_complete"):
@@ -1349,6 +1397,9 @@ class CognitiveCycleEngine:
             now=datetime.now(timezone.utc)
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
+            revision_ledger.verify_registered(con,stored)
+            verify_current_cycle(self,stored)
+            corrections.require_not_corrected(con,stored["cycle_id"])
             receipt=rejections.record(con,stored,review,reason,now)
             reservations.release(con,stored["cycle_id"],"rejected",now)
             return receipt
@@ -1488,7 +1539,7 @@ class CognitiveCycleEngine:
             corrections.require_not_corrected(con,stored["cycle_id"])
             if release_reason is not None:
                 return reservations.release(con,stored["cycle_id"],release_reason,now)
-            return reservations.reserve(con,stored,review,now)
+            return reservations.reserve(con,stored,review,now,require_host_headroom=True)
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1548,7 +1599,9 @@ class CognitiveCycleEngine:
             superseded=con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",
                                    (review["cycle_id"],)).fetchone() is not None
             require_current_validity(stored,datetime.now(timezone.utc))
-            receipt=assess_execution_preconditions(self,stored,review["revision_sha256"],review,superseded=superseded)
+            if superseded:
+                raise PermissionError("execution_preflight_revision_superseded")
+            receipt=exec_preconditions.check_same_store_fence(con,self,stored,review,datetime.now(timezone.utc))["preflight"]
             if checkpoints.load(con,stored) is not None:
                 recovery=checkpoints.recovery(con,stored)
                 if recovery["uncertainties"]:
@@ -1560,6 +1613,8 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             require_current_validity(stored,datetime.now(timezone.utc))
             store_or_check_plan_review(con,review,record=False,now=datetime.now(timezone.utc))
+            verify_current_cycle(self,stored)
+            recheck_live_scope(self,stored)
             return receipt
 
     @contextual("cycle")
@@ -1613,6 +1668,11 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             cancellation.require_active(con,old_cycle_id)
             pause_control.require_unpaused(con,old_cycle_id)
+            corrections.require_not_corrected(con,old_cycle_id)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
+            revision_ledger.verify_registered(con,stored)
+            require_current_validity(stored,now)
             return deferred.wake(con,old_cycle_id,stored,review,now)
 
     @contextual("cycle")
@@ -1639,6 +1699,8 @@ class CognitiveCycleEngine:
             now=datetime.now(timezone.utc)
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
+            corrections.require_not_corrected(con,stored["cycle_id"])
+            rejections.require_not_rejected(con,stored)
             return deferred.native_wake_batch(con,stored,review,now,after=after,limit=limit)
 
     @contextual("cycle")

@@ -107,6 +107,9 @@ def request(con,tid,pin,key,token,now,*,environ=None):
             raise PermissionError("autonomy_replay_receipt_clock_invalid")
         if current<expiry(r["recorded_at"]):
             raise PermissionError("autonomy_replay_clock_regressed")
+        admission.require_open(con)
+        if authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
+            raise PermissionError("autonomy_replay_policy_or_preview_changed")
         return r
     if con.execute("SELECT 1 FROM cognitive_autonomy_replay_reviews WHERE grant_id=?",(grant["grant_id"],)).fetchone():
         raise PermissionError("autonomy_replay_grant_consumed")

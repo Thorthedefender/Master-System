@@ -189,3 +189,32 @@ class NativeImpactTests(unittest.TestCase):
             self.world.observe(kind="sensor",name="Sensor beta",state={"ready":True},entity_id="sensor-b")
             with self.assertRaises(ValueError):
                 impact.recheck_return(result,datetime.now(timezone.utc),engine=self.engine,cycle=cycle,review=review)
+
+    def test_committed_compensation_restores_existing_and_inserted_target_in_isolation(self):
+        from services.fabric.msc_native_rollback_rehearsal import committed_rehearse
+        before=self.dump()
+        for inputs in (self.inputs,{**self.inputs,"entity_id":"sensor-b","name":"Sensor beta"}):
+            with impact.snapshot(self.engine,time.monotonic()+3) as (con,revision,world):
+                footprint=impact.observe_footprint(con,revision,world,inputs,"Assess sensor evidence",[inputs["entity_id"]])
+                result=committed_rehearse(con,revision,inputs,footprint)
+            self.assertTrue(result["isolated_committed_compensation_passed"],result)
+            self.assertTrue(result["isolated_original_event_preserved"])
+            self.assertTrue(result["stale_revision_rejected"])
+            self.assertTrue(result["unrelated_effect_rejected"])
+            self.assertTrue(result["replay_rejected"])
+            self.assertFalse(result["live_committed_effect_compensation_verified"])
+            self.assertEqual(before,self.dump())
+
+    def test_committed_rehearsal_requires_memory_only_store(self):
+        from services.fabric.msc_native_rollback_rehearsal import IsolatedWorld
+        with sqlite3.connect(self.world.db_path) as con:
+            with self.assertRaises(PermissionError):IsolatedWorld(con)
+
+    def test_compensation_review_opt_in_runs_actual_isolated_rehearsal(self):
+        con,cycle,review,now,grant,static=self.review_fixture()
+        before=self.dump()
+        with patch.dict(os.environ,{impact.ENV:json.dumps([grant])}),patch.object(impact,"verify_cycle_impact",return_value=static):
+            result=impact.inspect(con,self.engine,cycle,review,now,compensation_step_id="a")
+        self.assertTrue(result["steps"][0]["isolated_committed_compensation"]["isolated_committed_compensation_passed"],result)
+        self.assertFalse(result["execution_allowed"])
+        self.assertEqual(before,self.dump())

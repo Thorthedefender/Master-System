@@ -195,13 +195,14 @@ class NativeRejectionPublicationTests(unittest.TestCase):
             memory.encode(kind="semantic",subject="Fixture evidence",content="Review fixture evidence",
                           source_kind="fixture",source_ref="fixture-memory")
             world.observe(kind="sensor",name="Fixture evidence",state={"ready":True},
-                          source_kind="fixture",source_ref="fixture-world")
+                          source_kind="fixture",source_ref="fixture-world",entity_id="fixture-world")
             engine=CognitiveCycleEngine(root/"cycles.sqlite3",fabric,logic,memory,world)
             token="test-scope-"+"s"*40
             review_token="test-review-"+"r"*40
             headers={"Authorization":"Bearer "+token}
             body={"goal":"Review fixture evidence","constraints":[],"contract_revision":1,
                 "observations":{"fixture_input":True,
+                    "plan_targets":{"schema":"MSC-DECISION-SCOPE-1.0","maximum_records":1,"steps":[{"step_id":"a","entity_ids":["fixture-world"]}]},
                     "goal_contract":{"schema":GOAL,"outcome":"Review fixture evidence","scope":"legacy-shared",
                         "effect":"read_only","permission":"review_only","completion_checks":[{"fact":"fixture_input","op":"eq","value":True}]},
                     "plan_graph":{"schema":GRAPH,"entry_steps":["a"],"steps":[{"id":"a","goal_ref":"root","required":True,
@@ -227,6 +228,13 @@ class NativeRejectionPublicationTests(unittest.TestCase):
                     review_headers={"Authorization":"Bearer "+review_token}
                     with patch.dict("os.environ",{approval.ENV:json.dumps([grant])}):
                         engine.record_plan_review(review_headers,review_body)
+                        native=engine.inspect_execution_preconditions(review_headers,review_body)
+                        self.assertFalse(native["execution_allowed"])
+                        self.assertTrue(all(native["preflight"]["core_read_probes"].values()))
+                        self.assertTrue(native["live_scope"]["all_declared_targets_matched"])
+                        self.assertFalse(native["live_scope"]["actual_effect_verified"])
+                        self.assertTrue(native["live_horizon_budget"]["actual_review_runtime_measured"])
+                        self.assertTrue(native["live_parallel_review"]["sampled_wave_capacity_checked"])
                         engine.reject_decision(review_headers,review_body,"owner_review_denial")
                     after=matrices.state()
                     self.assertEqual(after["recent"][0]["current_rejection_status"],"denied")

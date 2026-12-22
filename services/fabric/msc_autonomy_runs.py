@@ -3,6 +3,7 @@
 No execution lease, automatic recovery dispatch or public write endpoint.
 All changes share the cognitive store transaction with the budget ledger.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 import sqlite3
 from services.fabric import msc_autonomy_budget as budget
@@ -107,6 +108,7 @@ def load(con,run_id):
             raise ValueError("autonomy_run_terminal_mismatch")
     return run,cp,terminal,base
 
+@atomic
 def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     budget.require_tx(con)
     material=binding(cycle,admission)
@@ -119,8 +121,11 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     cp=checkpoint(run,*budget.load(con,run_id))
     con.execute("INSERT INTO cognitive_autonomy_runs VALUES(?,?,?,?,NULL)",
         (run_id,cycle["cycle_id"],json.dumps(run,sort_keys=True),json.dumps(cp,sort_keys=True)))
+    if load(con,run_id)!=(run,cp,None,base):
+        raise ValueError("autonomy_run_open_readback")
     return {"run":run,"checkpoint":cp,"terminal":None,"execution_allowed":False}
 
+@atomic
 def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,environ=None):
     budget.require_tx(con)
     run,cp,terminal,base=load(con,run_id)
@@ -132,8 +137,11 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     if con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json=? WHERE run_id=? AND terminal_json IS NULL AND checkpoint_json=?",
         (json.dumps(next_cp,sort_keys=True),run_id,json.dumps(cp,sort_keys=True))).rowcount!=1:
         raise ValueError("autonomy_run_checkpoint_conflict")
+    if load(con,run_id)[1]!=next_cp:
+        raise ValueError("autonomy_run_charge_readback")
     return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}
 
+@atomic
 def close(con,run_id,reason,now):
     budget.require_tx(con)
     if type(reason) is not str or reason not in REASONS:
@@ -156,6 +164,8 @@ def close(con,run_id,reason,now):
     if con.execute("UPDATE cognitive_autonomy_runs SET terminal_json=? WHERE run_id=? AND terminal_json IS NULL",
         (json.dumps(r,sort_keys=True),run_id)).rowcount!=1:
         raise ValueError("autonomy_run_terminal_conflict")
+    if load(con,run_id)[2]!=r:
+        raise ValueError("autonomy_run_terminal_readback")
     return r
 
 def recover(con,run_id,now,*,environ=None):

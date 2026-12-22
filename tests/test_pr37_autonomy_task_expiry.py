@@ -89,3 +89,16 @@ class TaskExpiryTests(unittest.TestCase):
         result=e.sweep(self.con,self.now)
         self.assertEqual(len(result["settled"]),1)
         self.assertEqual(a.load(self.con,attempt["attempt_id"])["ack"]["reason"],"lease_expired")
+
+    def test_expiry_retains_uncertainty_even_after_hold_and_lock_deleted(self):
+        from services.fabric import msc_autonomy_dispatch_uncertainty as u
+        claim=self.claim()
+        u.report(self.con,claim["task"]["task_id"],claim["lease"]["generation"],"review-one",claim["token"],"transport_timeout",self.now)
+        self.con.execute("DELETE FROM cognitive_autonomy_dispatch_holds")
+        self.con.execute("DELETE FROM cognitive_autonomy_conflict_locks")
+        held=t.load(self.con,self.task["task_id"]);self.elapsed()
+        result=self.settle(held)
+        self.assertTrue(result["reconciliation_required"])
+        self.assertEqual(result["retained_uncertainty_event_sha256"],[held["last_event_sha256"]])
+        self.assertIsNone(result["hold_sha256"])
+        self.assertFalse(result["external_effect_verified"])

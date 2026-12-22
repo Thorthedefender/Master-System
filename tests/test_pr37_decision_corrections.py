@@ -3,7 +3,9 @@ import sqlite3
 import unittest
 from datetime import datetime,timezone
 from unittest.mock import patch
-from services.fabric.msc_decision_corrections import DDL,record,require_not_corrected
+from services.fabric.msc_decision_corrections import DDL,record,require_not_corrected,dependent_inventory,chain_root
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_deferred_decisions import SCHEMA as WAKE_SCHEMA
 
 NOW=datetime(2026,1,1,tzinfo=timezone.utc)
 def fixture(key,evidence):
@@ -11,6 +13,11 @@ def fixture(key,evidence):
     c={"revision":r,"native":evidence,"outcome":{"outcome":"deferred","receipt_sha256":key+"-outcome"}}
     review={"cycle_id":key,"revision_sha256":key,"operator_review_attested":True,"execution_approval":False,"receipt_sha256":key+"-review"}
     return c,review
+
+def wake(old,new):
+    r={"schema":WAKE_SCHEMA,"old_cycle_id":old,"new_cycle_id":new,"status":"review_requested",
+       "execution_allowed":False,"grants_authority":False,"automatic_retry_allowed":False,"fresh_review_required":True}
+    return json.dumps({**r,"wake_sha256":digest(r)})
 
 class CorrectionsTests(unittest.TestCase):
     def setUp(self):
@@ -20,7 +27,7 @@ class CorrectionsTests(unittest.TestCase):
             CREATE TABLE cognitive_deferred_decisions(cycle_id TEXT PRIMARY KEY,status TEXT,wake_json TEXT);""")
         self.con.executescript(DDL)
         self.con.executemany("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",
-            [("a","waiting",None),("parent","review_requested",json.dumps({"new_cycle_id":"a"})),("other","waiting",None)])
+            [("a","waiting",None),("parent","review_requested",wake("parent","a")),("other","waiting",None)])
         self.a,_=fixture("a","old");self.b,self.review=fixture("b","new")
         p=patch("services.fabric.msc_decision_corrections.identity",side_effect=lambda c:(c["revision"],"proposal",c["native"]))
         p.start();self.addCleanup(p.stop)
@@ -74,3 +81,42 @@ class CorrectionsTests(unittest.TestCase):
         self.correct()
         self.con.execute("UPDATE cognitive_deferred_decisions SET status='waiting' WHERE cycle_id='a'")
         with self.assertRaises(ValueError):self.correct()
+
+    def test_transitive_invalidation_crosses_superseded_bridge(self):
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id='parent'")
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",("grandparent","review_requested",wake("grandparent","parent")))
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",("great","review_requested",wake("great","grandparent")))
+        r=self.correct()
+        self.assertEqual(r["invalidated_deferred_cycle_ids"],["a","grandparent","great"])
+        self.assertEqual(r["invalidation_scope"],"transitive_wake_v2")
+        self.assertEqual(dependent_inventory(self.con,"a"),[])
+        self.assertEqual(self.con.execute("SELECT wake_json FROM cognitive_deferred_decisions WHERE cycle_id='grandparent'").fetchone()[0],wake("grandparent","parent"))
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='other'").fetchone()[0],"waiting")
+
+    def test_transitive_cycle_rejected_without_mutation(self):
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='review_requested',wake_json=? WHERE cycle_id='a'",(wake("a","parent"),))
+        with self.assertRaisesRegex(ValueError,"wake_cycle"):self.correct()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_corrections").fetchone()[0],0)
+
+    def test_invalid_wake_receipt_denies_correction(self):
+        self.con.execute("UPDATE cognitive_deferred_decisions SET wake_json=? WHERE cycle_id='parent'",(json.dumps({"new_cycle_id":"a"}),))
+        with self.assertRaisesRegex(ValueError,"wake_binding_invalid"):self.correct()
+
+    def test_transitive_budget_is_shared_across_branches(self):
+        for i in range(128):
+            cid="p"+str(i)
+            self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",(cid,"review_requested",wake(cid,"parent")))
+        with self.assertRaisesRegex(ValueError,"dependency_budget"):self.correct()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_corrections").fetchone()[0],0)
+
+    def test_ancestry_root_and_chain_budget(self):
+        self.correct();c,review=fixture("c","newer")
+        self.correct(a=self.b,b=c,review=review,seq=(2,3))
+        self.assertEqual(chain_root(self.con,"c"),"a")
+        with patch("services.fabric.msc_decision_corrections.MAX_CHAIN",1):
+            with self.assertRaisesRegex(ValueError,"chain_budget"):chain_root(self.con,"c")
+
+    def test_new_transitive_stale_dependency_detected_on_replay(self):
+        self.correct()
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",("grandparent","review_requested",wake("grandparent","parent")))
+        with self.assertRaisesRegex(ValueError,"new_stale_dependency"):self.correct()

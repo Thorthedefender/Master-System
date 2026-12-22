@@ -1890,6 +1890,8 @@ class CognitiveCycleEngine:
         if row is None:
             raise PermissionError("autonomy_candidate_unavailable")
         stored=json.loads(row[0])
+        autonomy_pause.require_open(con)
+        revision_ledger.verify_registered(con,stored)
         cancellation.require_active(con,stored["cycle_id"])
         pause_control.require_unpaused(con,stored["cycle_id"])
         rejections.require_not_rejected(con,stored)
@@ -1993,6 +1995,8 @@ class CognitiveCycleEngine:
                             and plan_review_receipt(stored,g)["receipt_sha256"]==run["binding"]["review_receipt_sha256"]]
                         if len(matching)!=1:
                             reason="review_revoked"
+                        else:
+                            store_or_check_plan_review(con,plan_review_receipt(stored,matching[0]),record=False,now=now)
                     except (ValueError,PermissionError,KeyError,TypeError):
                         reason="review_revoked"
                     if reason is None:

@@ -102,3 +102,11 @@ def require_allowed(definition,now):
     if not r["allowed"]:
         raise PermissionError("scheduler_outside_maintenance_window")
     return r
+
+
+def require_continuous_lease(definition,now,until):
+    """Fence a persisted lease against its exact exclusive maintenance boundary."""
+    end=clock(until)
+    if cap_lease(definition,now,end)!=end:
+        raise PermissionError("maintenance_lease_boundary_changed")
+    return end

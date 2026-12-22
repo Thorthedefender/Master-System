@@ -61,6 +61,7 @@ class OutcomeTests(unittest.TestCase):
         c=cycle();c["evidence"]["decision_outcome"]=cycle_outcome(c)
         with sqlite3.connect(":memory:") as con:
             con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.execute("CREATE TABLE cognitive_decision_rejections(cycle_id TEXT PRIMARY KEY,receipt_json TEXT NOT NULL)")
             con.execute(j.DDL)
             con.execute("INSERT INTO cognitive_cycles VALUES('a')")
             first=j.append_original(con,c)
@@ -78,7 +79,7 @@ class OutcomeTests(unittest.TestCase):
             con.execute("CREATE TABLE cognitive_decision_rejections(cycle_id TEXT PRIMARY KEY,receipt_json TEXT NOT NULL)")
             con.execute(j.DDL)
             con.execute("INSERT INTO cognitive_cycles VALUES('a')")
-            denial={"cycle_id":"a","review_disposition":"denied","execution_allowed":False,
+            denial={"cycle_id":"a","review_disposition":"denied","execution_allowed":False,"grants_authority":False,
                 "original_outcome_sha256":c["evidence"]["decision_outcome"]["receipt_sha256"]}
             denial["rejection_sha256"]=digest(denial)
             with self.assertRaises(ValueError):j.append_review_denial(con,c,denial)

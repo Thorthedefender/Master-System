@@ -132,6 +132,7 @@ def live_review(cycle,review,feasibility,impact,uncertainties):
     held-=set(cycle["evidence"].get("plan_branches",{}).get("excluded_steps",[]))
     result=from_recovery(cycle,uncertainties,native_review_holds=sorted(held))
     material={"schema":"MSC-NATIVE-BRANCH-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],
         "feasibility_sha256":feasibility["live_feasibility_sha256"],"impact_sha256":impact["live_impact_sha256"],
         "native_probe_held_steps":sorted(held),"isolation":result,"execution_allowed":False,"grants_authority":False}
     return {**material,"native_isolation_sha256":digest(material)}

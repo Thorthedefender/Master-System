@@ -18,7 +18,10 @@ def scope(con,sid):
     d=row[0]["definition"]
     return {"schedule_id":sid,"owner":d["owner"],"project":d["project"],"action":d["action"]}
 
-def validate(con,sid,classifications,now,*,pending_attempt_id=None):
+def validate(con,sid,classifications,now):
+    return _validate(con,sid,classifications,now)
+
+def _validate(con,sid,classifications,now,*,pending_attempt_id=None):
     scheduler.tx(con);current=clock(now);binding=scope(con,sid)
     if type(classifications) is not list or len(classifications)>LIMIT:
         raise ValueError("autonomy_retry_budget_history_mismatch")
@@ -88,7 +91,7 @@ def debit(con,classification,now):
     existing=con.execute("SELECT 1 FROM cognitive_autonomy_retry_debits WHERE attempt_id=?",(aid,)).fetchone()
     if existing:
         return validate(con,sid,rows,current)
-    old=validate(con,sid,[r for r in rows if r["attempt_id"]!=aid],current,pending_attempt_id=aid)
+    old=_validate(con,sid,[r for r in rows if r["attempt_id"]!=aid],current,pending_attempt_id=aid)
     if not old["remaining"]:
         raise PermissionError("autonomy_retry_budget_exhausted")
     if old["last_recorded_at"] and current<expiry(old["last_recorded_at"]):

@@ -7,7 +7,7 @@ from services.fabric import msc_autonomy_pause as pause
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock,status
 from services.fabric.msc_autonomy_allowlist import OBSERVE
-from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_plan_approval import expiry,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-CURIOSITY-1.0"
@@ -24,11 +24,14 @@ def load(con,pid):
     row=con.execute("SELECT task_id,created_at,receipt_json FROM cognitive_autonomy_curiosity WHERE proposal_id=?",(pid,)).fetchone()
     if row is None:
         raise PermissionError("autonomy_curiosity_missing")
-    tid,at,raw=row;r=json.loads(raw);task=tasks.load(con,tid)
+    tid,at,raw=row
+    if len(raw)>65536:
+        raise ValueError("autonomy_curiosity_receipt_limit")
+    r=json.loads(raw,object_pairs_hook=unique);task=tasks.load(con,tid)
     if (type(r) is not dict or r.get("schema")!=SCHEMA or (r.get("proposal_id"),r.get("task_id"),r.get("created_at"))!=(pid,tid,at)
         or r.get("nomination_sha256")!=task["nomination_sha256"] or r.get("project")!=task["project"] or r.get("owner")!=task["owner"]
         or r.get("kind") not in KINDS or r.get("suggested_action")!=ACTION[r["kind"]]
-        or pid!=digest([SCHEMA,tid,r["kind"],r["evidence_sha256"]])
+        or pid!=proposal_identity(tid,r["kind"],r["evidence_sha256"],r.get("source_review"))
         or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
         or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","data_access_allowed","task_created","invocation_allowed"))):
         raise ValueError("autonomy_curiosity_receipt_invalid")
@@ -42,10 +45,29 @@ def load(con,pid):
         or not expiry(historical["changed_at"])<=expiry(at)<expiry(historical["expires_at"])
         or r.get("status")!="SUGGESTION_ONLY"):
         raise ValueError("autonomy_curiosity_historical_evidence_invalid")
+    if historical["state"] not in ("QUEUED","HELD","RESERVED") or historical["action"] not in OBSERVE:
+        raise ValueError("autonomy_curiosity_evidence_state_invalid")
+    if "source_review" in r and r["source_review"]!=review_evidence(con,historical,r["source_review"]["attempt_id"],expiry(at)):
+        raise ValueError("autonomy_curiosity_review_evidence_changed")
     return r
 
+def proposal_identity(tid,kind,evidence,source):
+    return digest([SCHEMA,tid,kind,evidence]+([source["ack_sha256"]] if source else []))
+
+def review_evidence(con,task,aid,now):
+    from services.fabric import msc_autonomy_attempts as attempts
+    pair=attempts.load(con,aid)
+    if pair is None:
+        raise ValueError("autonomy_curiosity_review_evidence_missing")
+    start,ack=pair["start"],pair["ack"]
+    if (start["task_id"]!=task["task_id"] or start["task_revision"]>=task["revision"]
+        or ack is None or ack["reason"]!="review_recorded"
+        or expiry(ack["recorded_at"])>min(now,expiry(task["changed_at"]))):
+        raise ValueError("autonomy_curiosity_review_evidence_invalid")
+    return {"attempt_id":aid,"start_sha256":start["receipt_sha256"],"ack_sha256":ack["receipt_sha256"]}
+
 @atomic
-def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
+def propose(con,tid,expected_task_sha256,kind,now,*,environ=None,review_attempt_id=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
     if type(kind) is not str or kind not in KINDS or type(expected_task_sha256) is not str or not HEX.fullmatch(expected_task_sha256):
         raise PermissionError("autonomy_curiosity_unapproved_suggestion")
@@ -53,10 +75,12 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
     if mode["effective_mode"] not in ("PROPOSE","SCOPED_EXECUTE"):
         raise PermissionError("autonomy_curiosity_mode_denied")
     task=tasks.load(con,tid)
-    if task["task_sha256"]!=expected_task_sha256 or task["action"] not in OBSERVE:
+    if task["task_sha256"]!=expected_task_sha256 or task["action"] not in OBSERVE or task["state"] not in ("QUEUED","HELD","RESERVED"):
         raise PermissionError("autonomy_curiosity_evidence_changed")
     tasks.require_current(con,task,current,environ)
-    pid=digest([SCHEMA,tid,kind,expected_task_sha256])
+    tasks.require_no_pending_attempt(con,task["schedule_id"])
+    source=review_evidence(con,task,review_attempt_id,current) if review_attempt_id is not None else None
+    pid=proposal_identity(tid,kind,expected_task_sha256,source)
     rows=con.execute("SELECT proposal_id FROM cognitive_autonomy_curiosity ORDER BY created_at,proposal_id LIMIT ?",(MAX_PROPOSALS+1,)).fetchall()
     if len(rows)>MAX_PROPOSALS:
         raise ValueError("autonomy_curiosity_registry_limit")
@@ -77,6 +101,7 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None):
         "project":task["project"],"owner":task["owner"],"evidence_sha256":expected_task_sha256,
         "kind":kind,"suggested_action":ACTION[kind],"mode_sha256":mode["mode_sha256"],
         "evidence_revision":task["revision"],"evidence_event_sha256":task["last_event_sha256"],
+        **({"source_review":source} if source is not None else {}),
         "created_at":scheduler.stamp(current),"status":"SUGGESTION_ONLY","execution_allowed":False,
         "grants_authority":False,"data_access_allowed":False,"task_created":False,"invocation_allowed":False}
     r={**material,"receipt_sha256":digest(material)}
@@ -113,7 +138,7 @@ def discover(con,now,*,after="",limit=8,environ=None):
             raise PermissionError("autonomy_curiosity_clock_regressed")
         try:
             tasks.require_no_pending_attempt(con,task["schedule_id"])
-            proposals.append(propose(con,tid,task["task_sha256"],followup[task["action"]],current,environ=environ))
+            proposals.append(propose(con,tid,task["task_sha256"],followup[task["action"]],current,environ=environ,review_attempt_id=ids[-1][0]))
         except PermissionError as exc:
             held.append({"task_id":tid,"reason":str(exc)})
     return {"proposals":proposals,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,

@@ -28,22 +28,24 @@ from services.system.msc_cross_store_snapshot import store_available
 
 SCHEMA="MSC-LIVE-PLAN-IMPACT-1.0"
 ENV="MSC_MASTER_STEP_IMPACT_GRANTS"
-SUPPORTED={"world.state":("GET","/api/world/state"),"world.observe":("POST","/api/world/observe")}
+SUPPORTED={"world.state":("GET","/api/world/state"),"world.subscription":("GET","/api/world/subscription"),"world.observe":("POST","/api/world/observe")}
 MAX_STATE_BYTES=16384
 MAX_ROW_BYTES=262144
 MAX_SECONDS=3
-# Same selection order as WorldModelStore.state. Ties at the limit are
-# explicitly ambiguous, not silently resolved differently from the native API.
+# Same complete selection order as WorldModelStore.state, including its stable ID tie-breakers.
 READS=(
-    ("world_entities",("entity_id",),("salience DESC","updated_at DESC")),
+    ("world_entities",("entity_id",),("salience DESC","updated_at DESC","entity_id")),
     ("world_relations",("source_id","predicate","target_id"),("confidence DESC","updated_at DESC","source_id","predicate","target_id")),
-    ("world_predictions",("prediction_id",),("created_at DESC",)),
-    ("world_events",("event_id",),("created_at DESC",)),
+    ("world_predictions",("prediction_id",),("created_at DESC","prediction_id")),
+    ("world_events",("event_id",),("created_at DESC","event_id")),
 )
 
 def inputs_valid(cap,inputs):
     if type(inputs) is not dict:
         raise ValueError("impact_inputs_invalid")
+    if cap=="world.subscription":
+        if inputs: raise ValueError("impact_subscription_inputs_invalid")
+        return
     if cap=="world.state":
         if set(inputs)!={"limit"} or type(inputs["limit"]) is not int or not 1<=inputs["limit"]<=200:
             raise ValueError("impact_read_limit_invalid")
@@ -143,6 +145,27 @@ def read_footprint(con,inputs):
         "additional_read_dependencies":["world_temporal_observations","in_memory_freshness"],
         "full_route_executed":False,"project_isolation_verified":False,
         "expected_world_writes":[],"expected_external_effects":[]}
+
+def subscription_footprint(con,inputs):
+    inputs_valid("world.subscription",inputs)
+    from services.fabric.msc_world_subscription import position
+    cursor,head=position(con)
+    return {"effect":"read_only","expected_affected_record_count":0,
+        "tables":[{"table":"world_subscription_checkpoint","returned_record_count":1},
+                  {"table":"world_subscription_feed","aggregate_read":True},
+                  {"table":"sqlite_sequence","aggregate_read":True}],
+        "cursor":cursor,"head":head,"sequence_lag":head-cursor,
+        "selected_identity_inventory_exact":True,"full_route_executed":False,
+        "expected_world_writes":[],"expected_external_effects":[],"project_isolation_verified":False}
+
+def native_footprint(con,revision,world,step,inputs,goal,targets):
+    if step["capability_id"]=="world.state":
+        return read_footprint(con,inputs)
+    if step["capability_id"]=="world.subscription":
+        return subscription_footprint(con,inputs)
+    if step["capability_id"]=="world.observe":
+        return observe_footprint(con,revision,world,inputs,goal,targets)
+    raise ValueError("impact_adapter_unavailable")
 
 def verify_observe_triggers(con):
     """Reject unexpected trigger side effects rather than claiming a full footprint."""
@@ -255,7 +278,7 @@ def inspect(con,engine,cycle,review,now,*,compensation_step_id=None):
                         continue
                     try:
                         inputs=matched_grants[key]["inputs"]
-                        result["native_footprint"]=read_footprint(world_con,inputs) if step["capability_id"]=="world.state" else observe_footprint(world_con,revision,world,inputs,cycle["goal"],target_map.get(key,[]))
+                        result["native_footprint"]=native_footprint(world_con,revision,world,step,inputs,cycle["goal"],target_map.get(key,[]))
                         result["native_footprint_available"]=True
                         if step["capability_id"]=="world.observe":
                             from services.fabric.msc_native_rollback_rehearsal import rehearse
@@ -351,7 +374,7 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None):
             if grant is None or digest(grant)!=r["grant_sha256"]:
                 raise PermissionError("impact_preview_return_grant_changed")
             inputs=grant["inputs"]
-            fresh=read_footprint(con,inputs) if step["capability_id"]=="world.state" else observe_footprint(con,revision,world,inputs,cycle["goal"],target_map.get(step["id"],[]))
+            fresh=native_footprint(con,revision,world,step,inputs,cycle["goal"],target_map.get(step["id"],[]))
             if canonical(fresh)!=canonical(r["native_footprint"]):
                 raise ValueError("impact_preview_return_affected_set_changed")
     finished=datetime.now(timezone.utc)

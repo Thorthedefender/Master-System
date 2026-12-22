@@ -1,0 +1,211 @@
+"""PR37-105: fresh, revision-bound native read preflight.
+
+Separate from immutable candidate reasoning receipts. Only the world.state
+read contract has a native probe here. No generic operation callback, mutation,
+worker allocation or execution authorization is provided.
+"""
+import json
+import os
+import sqlite3
+import time
+from contextlib import closing
+from datetime import datetime,timezone
+from pathlib import Path
+from services.fabric.msc_goal_normalization import digest
+from services.fabric.msc_plan_approval import ID,HEX,unique,expiry,store_or_check
+from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric.msc_plan_resources import parse,aggregate,DIMENSIONS
+from services.fabric import msc_resource_reservations as reservations
+from services.fabric import msc_autonomy_resource_admission as host
+from services.system.msc_master_capabilities import REGISTRY
+from services.system.msc_cross_store_snapshot import store_available
+
+SCHEMA="MSC-LIVE-PLAN-FEASIBILITY-1.0"
+ENV="MSC_MASTER_STEP_PREFLIGHT_GRANTS"
+KEYS={"review_grant_id","review_grant_fingerprint","cycle_id","revision_sha256","scope_sha256",
+      "step_id","capability_id","capability_revision","inputs","expires_at"}
+SUPPORTED="world.state"
+
+def policy(environ=None):
+    raw=(os.environ if environ is None else environ).get(ENV,"[]")
+    try:
+        if type(raw) is not str or len(raw)>65536:
+            raise ValueError()
+        rows=json.loads(raw,object_pairs_hook=unique)
+        if type(rows) is not list or len(rows)>128:
+            raise ValueError()
+        seen=set()
+        for row in rows:
+            if type(row) is not dict or set(row)!=KEYS:
+                raise ValueError()
+            if any(type(row[k]) is not str or not ID.fullmatch(row[k]) for k in ("review_grant_id","cycle_id","step_id")):
+                raise ValueError()
+            if any(type(row[k]) is not str or not HEX.fullmatch(row[k]) for k in ("review_grant_fingerprint","revision_sha256","scope_sha256")):
+                raise ValueError()
+            if row["capability_id"]!=SUPPORTED or type(row["capability_revision"]) is not int or row["capability_revision"]!=1:
+                raise ValueError()
+            inputs=row["inputs"]
+            if type(inputs) is not dict or set(inputs)!={"limit"} or type(inputs["limit"]) is not int or not 1<=inputs["limit"]<=200:
+                raise ValueError()
+            expiry(row["expires_at"])
+            key=(row["cycle_id"],row["revision_sha256"],row["step_id"])
+            if key in seen:
+                raise ValueError()
+            seen.add(key)
+        return rows
+    except (ValueError,TypeError,OverflowError,RecursionError):
+        raise PermissionError("step_preflight_policy_invalid") from None
+
+def match(rows,cycle,revision,review,step,now):
+    binding={"review_grant_id":review["grant_id"],"review_grant_fingerprint":review["grant_fingerprint"],
+        "cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
+        "scope_sha256":revision["scope_sha256"],"step_id":step["id"],
+        "capability_id":step["capability_id"],"capability_revision":step["capability_revision"]}
+    matches=[r for r in rows if all(r[k]==v for k,v in binding.items()) and now<expiry(r["expires_at"])<=expiry(review["expires_at"])]
+    return matches[0] if len(matches)==1 else None
+
+def probe_world(engine,inputs):
+    """Check the actual native store and read schema; never return entity data."""
+    from services.fabric.msc_world_model import WorldModelStore
+    world=getattr(engine,"world",None)
+    if not isinstance(world,WorldModelStore) or not store_available("world_model"):
+        raise ValueError("world_native_store_unavailable")
+    path=Path(world.db_path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("world_native_store_unavailable")
+    before=path.stat()
+    deadline=time.monotonic()+.5
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.25)) as con:
+        con.execute("PRAGMA query_only=ON")
+        con.set_progress_handler(lambda: int(time.monotonic()>=deadline),1000)
+        con.execute("BEGIN")
+        row=con.execute("SELECT revision FROM world_snapshot_revision WHERE singleton=1").fetchone()
+        if row is None or type(row[0]) is not int or row[0]<0:
+            raise ValueError("world_revision_unavailable")
+        for table in ("world_entities","world_relations","world_predictions","world_events"):
+            con.execute("SELECT 1 FROM "+table+" LIMIT ?",(inputs["limit"],)).fetchall()
+        after=path.stat()
+        if (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino) or time.monotonic()>=deadline:
+            raise ValueError("world_probe_changed_or_timed_out")
+    return {"native_store_readable":True,"world_revision":row[0],
+            "input_sha256":digest(inputs),"full_operation_executed":False}
+
+def resource_check(con,cycle,revision,review,graph,now):
+    """Validate current logical reservations plus actual local headroom."""
+    blockers=[]
+    parsed=parse(cycle["observations"],graph)
+    if parsed is None:
+        return {"blockers":["resource_envelope_missing"],"sample":None,"reservation_sha256":None}
+    limits,demands=parsed
+    total=aggregate(graph["order"],limits,demands)
+    if total["review_hold"]:
+        return {"blockers":["resource_envelope_held"],"sample":None,"reservation_sha256":None}
+    demand=total["total_reported_demand"]
+    if demand["effect_count"]!=0:
+        blockers.append("read_preflight_effect_budget_nonzero")
+    reservation=None
+    try:
+        capacity=reservations.policy()
+        active=con.execute(reservations.SELECT+" WHERE status='active' ORDER BY cycle_id LIMIT ?",(reservations.MAX_ACTIVE+1,)).fetchall()
+        if len(active)>reservations.MAX_ACTIVE:
+            raise ValueError("reservation_count_exceeded")
+        used={k:0 for k in DIMENSIONS}
+        for row in active:
+            r=reservations.verify(row)
+            if reservations.stamp(now)<row[6] or r["capacity_policy_sha256"]!=digest(capacity):
+                raise ValueError("reservation_policy_or_clock_changed")
+            # Expired rows cannot provide coverage. Retain their demand until
+            # normal reconciliation releases them, conservatively.
+            for k in DIMENSIONS:
+                used[k]+=r["demand"][k]
+            if r["cycle_id"]==cycle["cycle_id"] and reservations.stamp(now)<r["expires_at"]:
+                if (r["revision_sha256"]!=revision["revision_sha256"] or r["scope_sha256"]!=revision["scope_sha256"]
+                    or r["review_receipt_sha256"]!=review["receipt_sha256"] or r["demand"]!=demand
+                    or r["resource_receipt_sha256"]!=cycle["evidence"]["plan_resources"]["resource_sha256"]):
+                    raise ValueError("reservation_binding_changed")
+                reservation=r["reservation_sha256"]
+        if any(used[k]>capacity[k] for k in DIMENSIONS):
+            blockers.append("logical_capacity_exceeded")
+        if reservation is None:
+            blockers.append("current_logical_reservation_missing")
+    except (PermissionError,ValueError,TypeError,KeyError,sqlite3.Error):
+        blockers.append("logical_capacity_unverified")
+        reservation=None
+    sample=None
+    try:
+        sample=host.measure(con)
+        host.validate(sample)
+        if host.evaluate(sample,0):
+            blockers.append("host_review_headroom_insufficient")
+        spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-host.CPU_PER_REVIEW)
+        if demand["cpu_ms"]*1000>spare*demand["elapsed_ms"]:
+            blockers.append("reported_cpu_demand_exceeds_sampled_headroom")
+        if demand["disk_bytes"]>max(0,sample["disk_free_bytes"]-host.MIN_DISK-host.DISK_PER_REVIEW):
+            blockers.append("reported_disk_demand_exceeds_sampled_headroom")
+    except (PermissionError,ValueError,TypeError,KeyError,OSError,sqlite3.Error):
+        sample=None
+        blockers.append("host_capacity_measurement_unavailable")
+    return {"blockers":sorted(set(blockers)),"sample":sample,"reservation_sha256":reservation}
+
+def inspect(con,engine,cycle,review,now):
+    """Caller owns the native transaction and freshly authenticated review."""
+    if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("step_preflight_transaction_or_clock_required")
+    revision=verify_cycle_plan_revision(cycle)
+    if (review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=revision["revision_sha256"]
+        or review["scope_sha256"]!=revision["scope_sha256"] or revision["scope_admitted"] is not True):
+        raise PermissionError("step_preflight_review_binding_changed")
+    store_or_check(con,review,record=False,now=now)
+    graph=cycle["evidence"]["plan_graph"]
+    static=cycle["evidence"]["plan_feasibility"]
+    static_rows={r["step_id"]:r for r in static["steps"]}
+    steps={r["id"]:r for r in graph["steps"]}
+    if set(static_rows)!=set(steps) or set(graph["order"])!=set(steps):
+        raise ValueError("step_preflight_inventory_changed")
+    grants=policy()
+    resources=resource_check(con,cycle,revision,review,graph,now) if graph["declared"] else None
+    results={}
+    for key in graph["order"]:
+        step=steps[key]
+        cap=REGISTRY.by_id.get(step["capability_id"])
+        matched=cap is not None and cap.lifecycle=="active" and cap.revision==step["capability_revision"]
+        grant=match(grants,cycle,revision,review,step,now) if matched else None
+        blockers=[]
+        probe=None
+        if not matched:
+            blockers.append("capability_descriptor_unavailable")
+        if not matched or cap.capability_id!=SUPPORTED or cap.method!="GET" or cap.route!="/api/world/state":
+            blockers.append("native_read_probe_unsupported")
+        if grant is None:
+            blockers.append("exact_step_preflight_grant_missing")
+        if not static_rows[key]["declared_inputs_bounded"] or graph["review_hold"]:
+            blockers.append("candidate_contract_held")
+        if resources is not None:
+            blockers.extend(resources["blockers"])
+        if any(not results[d]["native_read_preflight_passed"] for d in step["depends_on"]):
+            blockers.append("prerequisite_preflight_held")
+        if not blockers:
+            try:
+                probe=probe_world(engine,grant["inputs"])
+            except (ValueError,TypeError,KeyError,OSError,sqlite3.Error):
+                blockers.append("native_read_probe_failed")
+        results[key]={"step_id":key,"capability_id":step["capability_id"],"capability_revision":step["capability_revision"],
+            "descriptor_matched":matched,"step_preflight_grant_verified":grant is not None,
+            "step_preflight_grant_sha256":digest(grant) if grant else None,
+            "probe_inputs_verified":grant is not None,"probe":probe,"blockers":sorted(set(blockers)),
+            "native_read_preflight_passed":not blockers,"execution_grant_verified":False,"dispatch_allowed":False}
+    finished=datetime.now(timezone.utc)
+    if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
+        raise PermissionError("step_preflight_grant_or_clock_changed")
+    for key,result in results.items():
+        if result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],finished) is None:
+            raise PermissionError("step_preflight_grant_expired")
+    mandatory=[k for k in graph["required_closure"] if not results[k]["native_read_preflight_passed"]]
+    material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
+        "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),"finished_at":finished.isoformat(),
+        "step_checks":list(results.values()),"mandatory_held_steps":mandatory,"resource_check":resources,
+        "mandatory_native_read_preflight_passed":bool(graph["declared"] and not mandatory),
+        "all_native_read_preflights_passed":bool(results and all(r["native_read_preflight_passed"] for r in results.values())),
+        "physical_capacity_reserved":False,"cross_store_atomic":False,"actual_feasibility_verified":False,
+        "activation_allowed":False,"execution_allowed":False,"grants_authority":False}
+    return {**material,"live_feasibility_sha256":digest(material)}

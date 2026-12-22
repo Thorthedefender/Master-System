@@ -124,7 +124,7 @@ def native_rehearsal_review(cycle,step_id,review,registration,impact):
             raise ValueError("compensation_native_rehearsal_binding")
     committed=row.get("isolated_committed_compensation")
     if committed is not None:
-        flags=("isolated_forward_commit_verified","isolated_target_restored","isolated_original_event_preserved",
+        flags=("isolated_forward_commit_verified","isolated_target_restored","isolated_original_event_preserved","isolated_subscription_history_preserved",
                "stale_revision_rejected","unrelated_effect_rejected","replay_rejected")
         if (row["native_footprint_available"] is not True or committed.get("schema")!="MSC-ISOLATED-COMMITTED-COMPENSATION-1.0"
             or committed.get("rehearsal_sha256")!=digest({k:v for k,v in committed.items() if k!="rehearsal_sha256"})
@@ -171,6 +171,20 @@ def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now)
         registered=con.execute("SELECT receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()
         if registered is None or json.loads(registered[0])!=reg:
             raise ValueError("compensation_rehearsal_registry_missing")
+        # Validate all retained bounded history, not just today's matching key.
+        history=con.execute("SELECT registry_sha256,rehearsal_sha256,receipt_json FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? LIMIT ?",(*key[:2],MAX_REHEARSALS+1)).fetchall()
+        if len(history)>MAX_REHEARSALS:
+            raise ValueError("compensation_rehearsal_history_budget")
+        for registry_pin,rehearsal_pin,raw in history:
+            h=json.loads(raw)
+            if (registry_pin!=reg["registry_sha256"] or h.get("registry_sha256")!=registry_pin
+                or h.get("cycle_id")!=key[0] or h.get("step_id")!=key[1]
+                or h.get("review_receipt_sha256")!=review["receipt_sha256"] or h.get("revision_sha256")!=reg["revision_sha256"]
+                or h.get("history_sha256")!=digest({k:v for k,v in h.items() if k!="history_sha256"})
+                or h.get("rehearsal",{}).get("rehearsal_sha256")!=rehearsal_pin
+                or rehearsal_pin!=digest({k:v for k,v in h["rehearsal"].items() if k!="rehearsal_sha256"})
+                or any(h.get(k) is not False for k in ("live_effect_verified","execution_allowed","grants_authority"))):
+                raise ValueError("compensation_rehearsal_history_changed")
         query="SELECT registry_sha256,receipt_json FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? AND rehearsal_sha256=?"
         prior=con.execute(query,key).fetchone()
         if prior is None:

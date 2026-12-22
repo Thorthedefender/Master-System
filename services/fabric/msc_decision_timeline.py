@@ -26,10 +26,18 @@ def project(con,cycle,now,*,environ):
     ev=cycle.get("evidence",{})
     if not ev.get("plan_graph",{}).get("declared"):
         return {**unavailable(),"status":"no_explicit_plan"}
+    # Keep all local lifecycle and evidence reads in one SQLite snapshot.
+    # Never commit or roll back a caller-owned transaction.
+    owned=not con.in_transaction
     try:
+        if owned:
+            con.execute("BEGIN")
         return _project(con,cycle,now,environ)
     except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
         return unavailable()
+    finally:
+        if owned and con.in_transaction:
+            con.rollback()
 
 def local_source_status(con,cycle):
     """Read only the local withdrawal fence, not live provider data or grants."""
@@ -55,7 +63,7 @@ def _project(con,cycle,now,environ):
     graph=cycle["evidence"]["plan_graph"]
     order=graph["order"]
     steps={s["id"]:s for s in graph["steps"]}
-    if len(order)>32 or len(order)!=len(steps) or set(order)!=set(steps):
+    if type(order) is not list or not 1<=len(order)<=32 or len(order)!=len(steps) or set(order)!=set(steps):
         raise ValueError("timeline_graph_invalid")
     aliases={key:i+1 for i,key in enumerate(order)}
     required=set(graph["required_closure"])
@@ -88,13 +96,14 @@ def _project(con,cycle,now,environ):
         r=sealed(raw,"receipt_sha256")
         if (r["grant_id"]!=grant_id or r["cycle_id"]!=cid or r["revision_sha256"]!=revision
             or r["scope_sha256"]!=rev["scope_sha256"] or r.get("operator_review_attested") is not True
-            or r.get("execution_approval") is not False or r.get("grants_authority") is not False):
+            or r.get("execution_approval") is not False or r.get("grants_authority") is not False
+            or r.get("schema")!="MSC-PLAN-REVIEW-1.0" or r.get("execution_allowed") is not False):
             raise ValueError("timeline_approval_invalid")
         revoked=con.execute("SELECT 1 FROM cognitive_plan_review_revocations WHERE grant_id=?",(grant_id,)).fetchone() is not None
         if revoked:
             revoked_count+=1
         grant=configured.get(grant_id)
-        if not revoked and revision==rev["revision_sha256"] and grant and digest(grant)==r["grant_fingerprint"] and expiry(grant["expires_at"])>now:
+        if not revoked and revision==rev["revision_sha256"] and grant and digest(grant)==r["grant_fingerprint"] and expiry(grant["expires_at"])==expiry(r["expires_at"]) and expiry(r["expires_at"])>now:
             current_count+=1
     deferred=con.execute("SELECT status,receipt_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(cid,)).fetchone()
     queue=None
@@ -121,7 +130,7 @@ def _project(con,cycle,now,environ):
     return {"schema":SCHEMA,"status":status,"current_local_snapshot":True,
         "revision_sha256":rev["revision_sha256"],"validity":validity,"deferred_status":queue,
         "review_record_count":len(recorded),"configured_unexpired_review_count":current_count,"revoked_review_count":revoked_count,
-        "reviewer_authenticated_now":False,"pause_generation":paused["generation"] if paused else None,
+        "local_snapshot_atomic":True,"reviewer_authenticated_now":False,"pause_generation":paused["generation"] if paused else None,
         "verified_correction_link_count":len(corrected),"correction_terminal_current_verified":False,
         "steps":[{"number":aliases[k],"mandatory":k in required,
             "prerequisites":[aliases[d] for d in steps[k]["depends_on"]],

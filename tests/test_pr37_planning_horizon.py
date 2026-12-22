@@ -53,3 +53,13 @@ class HorizonTests(unittest.TestCase):
         a={"declared":True};old={"cycle_id":"a","scope_admitted":True,"scope_sha256":"s","objective_sha256":"o"}
         with patch("services.fabric.msc_planning_horizon.verify_cycle_horizon",side_effect=[a,a]),patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",side_effect=[old,{**old,"cycle_id":"b","scope_sha256":"other"}]):
             with self.assertRaises(PermissionError):expansion({}, {})
+
+    def test_actual_review_elapsed_budget_is_distinct_from_execution_runtime(self):
+        from services.fabric.msc_planning_horizon import live_budget
+        receipt={"declared":True,"horizon_sha256":"h","limits":{"max_elapsed_ms":10},"review_hold":False}
+        with patch("services.fabric.msc_planning_horizon.verify_cycle_horizon",return_value=receipt):
+            self.assertFalse(live_budget({"cycle_id":"c"},10000000)["review_hold"])
+            result=live_budget({"cycle_id":"c"},10000001)
+            self.assertTrue(result["review_elapsed_limit_exceeded"])
+            self.assertTrue(result["review_hold"])
+            self.assertFalse(result["actual_execution_runtime_verified"])

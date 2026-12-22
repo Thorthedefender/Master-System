@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS cognitive_checkpoint_uncertainties(
     receipt_json TEXT NOT NULL, created_at TEXT NOT NULL,
     PRIMARY KEY(cycle_id,step_id),
     FOREIGN KEY(cycle_id,step_id) REFERENCES cognitive_plan_checkpoints(cycle_id,step_id));
+CREATE TABLE IF NOT EXISTS cognitive_checkpoint_journal(
+    cycle_id TEXT NOT NULL REFERENCES cognitive_cycles(cycle_id),
+    event_no INTEGER NOT NULL CHECK(event_no BETWEEN 0 AND 32),
+    receipt_json TEXT NOT NULL, PRIMARY KEY(cycle_id,event_no));
 """
 
 def seal(material):
@@ -55,11 +59,77 @@ def baseline(cycle):
         "execution_confirmed":False,"postcondition_verified":False,
         "execution_allowed":False,"grants_authority":False}) for key in order]
 
+JOURNAL_SCHEMA="MSC-CHECKPOINT-JOURNAL-1.0"
+
+def journal_event(cycle_id,number,previous,kind,material,now):
+    from services.fabric.msc_plan_timing import instant
+    stamp=instant(now.isoformat()).isoformat(timespec="microseconds")
+    r={"schema":JOURNAL_SCHEMA,"cycle_id":cycle_id,"event_no":number,
+        "previous_sha256":previous,"kind":kind,"material":material,"recorded_at":stamp,
+        "execution_allowed":False,"grants_authority":False}
+    return {**r,"event_sha256":digest(r)}
+
+def journal(con,cycle,rows):
+    """Reconstruct the exact uncertainty set from a separate retained journal.
+
+    Legacy rows have no historical journal; never invent earlier events.
+    """
+    from services.fabric.msc_plan_timing import instant
+    cid=cycle["cycle_id"]
+    events=con.execute("SELECT event_no,receipt_json FROM cognitive_checkpoint_journal WHERE cycle_id=? ORDER BY event_no LIMIT 34",(cid,)).fetchall()
+    if not events:
+        return None
+    if rows is None or len(events)>33:
+        raise ValueError("checkpoint_journal_orphan_or_budget")
+    expected={r["step_id"]:uncertainty_receipt(r) for r in rows}
+    previous=None;stamp=None;held={};origin=None
+    fields={"schema","cycle_id","event_no","previous_sha256","kind","material","recorded_at","execution_allowed","grants_authority","event_sha256"}
+    for n,(seq,raw) in enumerate(events):
+        if type(raw) is not str or len(raw)>65536:
+            raise ValueError("checkpoint_journal_event_budget")
+        r=json.loads(raw)
+        if (type(r) is not dict or set(r)!=fields or r["schema"]!=JOURNAL_SCHEMA
+            or r["cycle_id"]!=cid or seq!=n or type(r["event_no"]) is not int or r["event_no"]!=n
+            or r["previous_sha256"]!=previous or r["execution_allowed"] is not False or r["grants_authority"] is not False
+            or r["event_sha256"]!=digest({k:v for k,v in r.items() if k!="event_sha256"})):
+            raise ValueError("checkpoint_journal_event_changed")
+        t=instant(r["recorded_at"])
+        if stamp is not None and t<stamp:
+            raise ValueError("checkpoint_journal_clock_regressed")
+        m=r["material"]
+        if n==0:
+            if (r["kind"] not in ("initialized","legacy_adopted") or type(m) is not dict
+                or set(m)!={"baseline_sha256","uncertainties"} or m["baseline_sha256"]!=digest(rows)
+                or type(m["uncertainties"]) is not dict or not set(m["uncertainties"])<=set(expected)
+                or any(v!=expected[k] for k,v in m["uncertainties"].items())
+                or (r["kind"]=="initialized" and m["uncertainties"])):
+                raise ValueError("checkpoint_journal_baseline_changed")
+            held=dict(m["uncertainties"]);origin=r["kind"]
+        else:
+            if (r["kind"]!="uncertainty_reported" or type(m) is not dict
+                or m.get("step_id") not in expected or m["step_id"] in held or m!=expected[m["step_id"]]):
+                raise ValueError("checkpoint_journal_uncertainty_changed")
+            held[m["step_id"]]=m
+        previous=r["event_sha256"];stamp=t
+    actual={}
+    for key,raw in con.execute("SELECT step_id,receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 33",(cid,)):
+        if key in actual or key not in expected or json.loads(raw)!=expected[key]:
+            raise ValueError("checkpoint_journal_uncertainty_changed")
+        actual[key]=expected[key]
+    if actual!=held:
+        raise ValueError("checkpoint_journal_uncertainty_inventory_changed")
+    return {"event_count":len(events),"last_event_sha256":previous,"last_recorded_at":stamp,"origin":origin}
+
+def append_event(con,event):
+    con.execute("INSERT INTO cognitive_checkpoint_journal VALUES(?,?,?)",
+        (event["cycle_id"],event["event_no"],json.dumps(event,sort_keys=True)))
+
 def load(con,cycle):
     expected=baseline(cycle)
     rows=con.execute("SELECT step_id,revision_sha256,receipt_json FROM cognitive_plan_checkpoints WHERE cycle_id=? LIMIT 33",
         (cycle["cycle_id"],)).fetchall()
     if not rows:
+        journal(con,cycle,None)
         if con.execute("SELECT 1 FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? LIMIT 1",(cycle["cycle_id"],)).fetchone():
             raise ValueError("plan_checkpoint_orphan_uncertainty")
         if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_effect_divergences'").fetchone() and con.execute("SELECT 1 FROM cognitive_effect_divergences WHERE cycle_id=? LIMIT 1",(cycle["cycle_id"],)).fetchone():
@@ -73,6 +143,7 @@ def load(con,cycle):
         saved[key]=receipt
     if saved!={r["step_id"]:r for r in expected}:
         raise ValueError("plan_checkpoint_set_mismatch")
+    journal(con,cycle,expected)
     return expected
 
 def initialize(con,cycle,now):
@@ -92,6 +163,12 @@ def _initialize(con,cycle,now):
     if stored is None:
         con.executemany("INSERT INTO cognitive_plan_checkpoints VALUES(?,?,?,?,?)",
             [(r["cycle_id"],r["step_id"],r["revision_sha256"],json.dumps(r,sort_keys=True),now.isoformat()) for r in expected])
+    if journal(con,cycle,expected) is None:
+        # Validate all legacy uncertainty/divergence evidence before adopting.
+        state=recovery(con,cycle)
+        append_event(con,journal_event(cycle["cycle_id"],0,None,
+            "initialized" if stored is None else "legacy_adopted",
+            {"baseline_sha256":digest(expected),"uncertainties":{r["step_id"]:r for r in state["uncertainties"]}},now))
     return recovery(con,cycle)
 
 def uncertainty_receipt(base):
@@ -102,10 +179,28 @@ def uncertainty_receipt(base):
 
 def report_uncertain(con,cycle,step_id,now):
     """Record an operator's uncertainty report, never a claim of actual dispatch."""
+    con.execute("SAVEPOINT checkpoint_uncertainty")
+    try:
+        result=_report_uncertain(con,cycle,step_id,now)
+    except BaseException:
+        con.execute("ROLLBACK TO checkpoint_uncertainty")
+        con.execute("RELEASE checkpoint_uncertainty")
+        raise
+    con.execute("RELEASE checkpoint_uncertainty")
+    return result
+
+def _report_uncertain(con,cycle,step_id,now):
+    from services.fabric.msc_plan_timing import instant
     rows=load(con,cycle)
     matches=[r for r in rows or [] if r["step_id"]==step_id]
     if len(matches)!=1:
         raise ValueError("plan_checkpoint_unavailable")
+    state=journal(con,cycle,rows)
+    if state is None:
+        initialize(con,cycle,now)
+        state=journal(con,cycle,rows)
+    if instant(now.isoformat())<state["last_recorded_at"]:
+        raise ValueError("checkpoint_journal_clock_regressed")
     base=matches[0]
     receipt=uncertainty_receipt(base)
     row=con.execute("SELECT receipt_json FROM cognitive_checkpoint_uncertainties WHERE cycle_id=? AND step_id=?",
@@ -116,6 +211,8 @@ def report_uncertain(con,cycle,step_id,now):
     else:
         con.execute("INSERT INTO cognitive_checkpoint_uncertainties VALUES(?,?,?,?)",
             (cycle["cycle_id"],step_id,json.dumps(receipt,sort_keys=True),now.isoformat()))
+        append_event(con,journal_event(cycle["cycle_id"],state["event_count"],state["last_event_sha256"],"uncertainty_reported",receipt,now))
+    journal(con,cycle,rows)
     return receipt
 
 def recovery(con,cycle):

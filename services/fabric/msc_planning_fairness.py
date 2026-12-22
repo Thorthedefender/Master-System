@@ -63,6 +63,8 @@ def choose(rows,last_served):
     oldest native causal sequence. No ineligible or blocked execution is made eligible.
     """
     validate_batch(rows)
+    if type(last_served) is not dict or any(type(v) is not int or v<0 for v in last_served.values()):
+        raise ValueError("fair_review_service_history_invalid")
     if not rows:
         return None
     def rank(r):
@@ -105,6 +107,13 @@ def nominate(con,rows,now):
         raise PermissionError("fair_review_clock_regressed")
     eligible=[]
     last={}
+    # Native causal sequences identify exactly one cycle across batches.
+    for candidate_row in rows:
+        matches=con.execute("""SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json
+            FROM cognitive_fair_review_nominations WHERE CASE WHEN json_valid(receipt_json)
+            THEN json_extract(receipt_json,'$.sequence') END=? LIMIT 2""",(candidate_row["sequence"],)).fetchall()
+        if len(matches)>1 or (matches and verify_saved(matches[0])[1]["cycle_id"]!=candidate_row["cycle_id"]):
+            raise ValueError("fair_review_causal_sequence_reused")
     for r in rows:
         saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(r["cycle_id"],)).fetchone()
         if saved:

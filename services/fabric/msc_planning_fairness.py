@@ -150,7 +150,8 @@ def nominate(con,rows,now):
         con.execute("INSERT INTO cognitive_fair_review_nominations(cycle_id,revision_sha256,project_sha256,receipt_json,created_at) VALUES(?,?,?,?,?)",
             (receipt["cycle_id"],receipt["revision_sha256"],receipt["project_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
         saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
-        if saved is None or verify_saved(saved)[1]!=receipt:
+        created=con.execute("SELECT created_at FROM cognitive_fair_review_nominations WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
+        if saved is None or verify_saved(saved)[1]!=receipt or created is None or instant(created[0])!=instant(now.isoformat()):
             raise ValueError("fair_review_nomination_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO fair_review_nomination")

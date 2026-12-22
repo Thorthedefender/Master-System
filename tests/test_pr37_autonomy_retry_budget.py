@@ -63,3 +63,11 @@ class RetryBudgetTests(unittest.TestCase):
         self.failure();self.con.rollback();self.con.execute("BEGIN IMMEDIATE")
         self.assertEqual(self.status()["remaining_failure_budget"],4)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_retry_debits").fetchone()[0],0)
+
+    def test_resealed_extra_refund_claim_denied(self):
+        self.failure()
+        r=json.loads(self.con.execute("SELECT receipt_json FROM cognitive_autonomy_retry_debits").fetchone()[0])
+        r["refundable"]=True
+        r["debit_sha256"]=digest({k:v for k,v in r.items() if k!="debit_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_retry_debits SET receipt_json=?",(json.dumps(r),))
+        with self.assertRaises(ValueError):self.status()

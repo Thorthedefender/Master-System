@@ -135,3 +135,39 @@ class RestartTests(unittest.TestCase):
             with self.assertRaises(ValueError):self.run_operation(con)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],0)
         finally:con.close()
+
+    def test_failed_final_postcondition_rolls_back_effect_and_operation(self):
+        con=self.open()
+        try:
+            def fail(_):
+                con.execute("CREATE TABLE finalization_marker(value TEXT)")
+                raise ValueError("postcondition failed")
+            with self.assertRaisesRegex(ValueError,"postcondition failed"):
+                atomic_local(con,self.binding,lambda:self.apply(con),lambda r:self.reconcile(con,r),NOW,finalize=fail)
+            self.assertIsNone(lookup(con,self.binding))
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],0)
+            self.assertIsNone(con.execute("SELECT 1 FROM sqlite_master WHERE name='finalization_marker'").fetchone())
+            con.commit()
+        finally:con.close()
+        con=self.open()
+        try:
+            self.run_operation(con);con.commit()
+        finally:con.close()
+
+    def test_replay_finalizer_failure_preserves_committed_original(self):
+        from datetime import timedelta
+        con=self.open()
+        try:r=self.run_operation(con);con.commit()
+        finally:con.close()
+        con=self.open()
+        try:
+            def fail(_):
+                con.execute("DELETE FROM local_effects")
+                raise ValueError("finalizer")
+            with self.assertRaises(ValueError):
+                atomic_local(con,self.binding,lambda:self.apply(con),lambda x:self.reconcile(con,x),NOW,finalize=fail)
+            self.assertEqual(lookup(con,self.binding),r)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM local_effects").fetchone()[0],1)
+            with self.assertRaisesRegex(ValueError,"clock_regressed"):
+                atomic_local(con,self.binding,lambda:self.apply(con),lambda x:self.reconcile(con,x),NOW-timedelta(seconds=1))
+        finally:con.close()

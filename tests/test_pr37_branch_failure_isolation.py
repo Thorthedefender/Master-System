@@ -47,3 +47,21 @@ class IsolationTests(unittest.TestCase):
         r=classify(graph(),{k:"verified_completed" for k in graph()["order"]},isolated_model=True)
         self.assertEqual(r["disposition"],"model_complete")
         self.assertFalse(r["native_completion_verified"])
+
+    def test_native_probe_hold_propagates_only_to_dependent_branch(self):
+        from unittest.mock import patch
+        from services.fabric.msc_branch_failure_isolation import live_review
+        from services.fabric.msc_goal_normalization import digest
+        g=graph();g["declared"]=True
+        c={"cycle_id":"c","evidence":{"plan_graph":g}}
+        review={"receipt_sha256":"review"}
+        def report(field,flag,pin):
+            r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+                field:[{"step_id":k,flag:k!="b","blockers":["probe_failed"] if k=="b" else []} for k in g["order"]]}
+            r[pin]=digest(r);return r
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}):
+            result=live_review(c,review,report("step_checks","native_read_preflight_passed","live_feasibility_sha256"),
+                report("steps","native_footprint_available","live_impact_sha256"),[])
+        self.assertEqual(result["isolation"]["optional_held_steps"],["b","d"])
+        self.assertEqual(result["isolation"]["mandatory_held_steps"],[])
+        self.assertFalse(result["execution_allowed"])

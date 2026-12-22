@@ -105,12 +105,14 @@ class ReviewBudget:
             raise PermissionError("planning_review_horizon_exhausted")
         return now-self.started
     def finish(self,cycle):
-        elapsed=self.check("return")
+        elapsed=self.check("final_budget_verification")
         result=live_budget(cycle,elapsed)
+        elapsed=self.check("return")
         if result is None:
             return None
         material={k:v for k,v in result.items() if k!="live_budget_sha256"}
-        material.update({"cooperative_stage_checks":list(self.stages),
+        material.update({"measured_review_elapsed_ms":(elapsed+999999)//1000000,
+            "cooperative_stage_checks":list(self.stages),
             "in_progress_phase_preemptible":False})
         return {**material,"live_budget_sha256":digest(material)}
 

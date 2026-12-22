@@ -149,3 +149,17 @@ class RunTests(unittest.TestCase):
         self.assertEqual(r.load(self.con,"run")[1],opened["checkpoint"])
         self.charge("a")
         self.assertEqual(b.load(self.con,"run")[1],COST)
+
+    def test_direct_pinned_debit_advances_linked_checkpoint_atomically(self):
+        opened=self.open()
+        debit=b.charge(self.con,"run",opened["run"]["binding_sha256"],"a",None,COST,digest("action"),NOW,
+            environ=ENV,linked_checkpoint_sha256=opened["checkpoint"]["checkpoint_sha256"])
+        self.assertTrue(debit["new_debit"])
+        cp=r.load(self.con,"run")[1]
+        self.assertEqual(cp["attempt_count"],1)
+        self.assertEqual(cp["debit_head_sha256"],debit["receipt"]["debit_sha256"])
+        self.assertEqual(cp["cumulative"],COST)
+        with self.assertRaises(PermissionError):
+            b.charge(self.con,"run",opened["run"]["binding_sha256"],"b",None,COST,digest("action"),NOW,
+                environ=ENV,linked_checkpoint_sha256=opened["checkpoint"]["checkpoint_sha256"])
+        self.assertEqual(r.load(self.con,"run")[1],cp)

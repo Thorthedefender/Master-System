@@ -57,6 +57,11 @@ def load(con,aid):
         or (generation==lease["generation"] and ((r["task_revision"],r["task_sha256"],r["lease_sha256"])!=(lease["task_revision"],lease["task_sha256"],lease["lease_sha256"]) or at>=expiry(lease["expires_at"])))
         or (generation<lease["generation"] and r["task_revision"]>=lease["task_revision"])):
         raise ValueError("autonomy_attempt_reservation_binding_invalid")
+    if r["task_sha256"]!=tasks.at_revision(con,tid,r["task_revision"])["task_sha256"]:
+        raise ValueError("autonomy_attempt_historical_task_pin_invalid")
+    if "resource_recheck" in r:
+        from services.fabric import msc_autonomy_resource_admission as resources
+        resources.verify_start_capacity(r["resource_recheck"],r)
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(aid,)).fetchone()
     ack=verify(row[0]) if row else None
     if ack is not None:
@@ -106,8 +111,7 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
     conflicts.require_fenced(con,task)
     from services.fabric import msc_autonomy_resource_admission as resources
     resources.require_pinned(lease)
-    if recheck_resources:
-        resources.require_start_capacity(con,task,lease,current,sample=resource_sample)
+    capacity=resources.require_start_capacity(con,task,lease,current,sample=resource_sample) if recheck_resources else None
     tasks.require_no_pending_attempt(con,task["schedule_id"])
     tasks.require_retry_admission(con,task["schedule_id"],current)
     if con.execute("SELECT COUNT(*) FROM cognitive_autonomy_attempts WHERE task_id=?",(tid,)).fetchone()[0]>=MAX_ATTEMPTS:
@@ -116,6 +120,7 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
         "nomination_sha256":task["nomination_sha256"],"generation":generation,
         "lease_sha256":lease["lease_sha256"],"task_revision":task["revision"],"task_sha256":task["task_sha256"],
         "phase":"STARTED","reason":"local_review_started","recorded_at":scheduler.stamp(current),
+        **({"resource_recheck":capacity} if capacity is not None else {}),
         "execution_allowed":False,"grants_authority":False,"external_effect_verified":False})
     con.execute("INSERT INTO cognitive_autonomy_attempts VALUES(?,?,?,?,?)",
                 (aid,tid,task["schedule_id"],generation,json.dumps(r,sort_keys=True)))

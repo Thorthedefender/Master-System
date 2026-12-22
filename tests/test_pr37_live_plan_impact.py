@@ -88,14 +88,16 @@ class NativeImpactTests(unittest.TestCase):
         self.assertEqual(result["expected_affected_record_count"],0)
         self.assertEqual(before,self.dump())
 
-    def test_read_boundary_tie_is_not_claimed_exact(self):
+    def test_native_identity_tie_break_matches_world_state(self):
         self.world.observe(kind="sensor",name="Sensor beta",state={},entity_id="sensor-b")
         with sqlite3.connect(self.world.db_path) as con:
             con.execute("UPDATE world_entities SET updated_at='2026-01-01T00:00:00+00:00',salience=0.5")
         with impact.snapshot(self.engine,time.monotonic()+3) as (con,revision,world):
             result=impact.read_footprint(con,{"limit":1})
-        self.assertFalse(result["selected_identity_inventory_exact"])
-        self.assertIsNone(result["tables"][0]["selected_identity_sha256"])
+        self.assertTrue(result["selected_identity_inventory_exact"])
+        actual=self.world.state(limit=1)
+        self.assertEqual(result["tables"][0]["selected_identity_sha256"],
+                         impact.digest([[actual["entities"][0]["entity_id"]]]))
 
     def review_fixture(self):
         con=sqlite3.connect(":memory:")
@@ -199,6 +201,7 @@ class NativeImpactTests(unittest.TestCase):
                 result=committed_rehearse(con,revision,inputs,footprint)
             self.assertTrue(result["isolated_committed_compensation_passed"],result)
             self.assertTrue(result["isolated_original_event_preserved"])
+            self.assertTrue(result["isolated_subscription_history_preserved"])
             self.assertTrue(result["stale_revision_rejected"])
             self.assertTrue(result["unrelated_effect_rejected"])
             self.assertTrue(result["replay_rejected"])
@@ -217,4 +220,14 @@ class NativeImpactTests(unittest.TestCase):
             result=impact.inspect(con,self.engine,cycle,review,now,compensation_step_id="a")
         self.assertTrue(result["steps"][0]["isolated_committed_compensation"]["isolated_committed_compensation_passed"],result)
         self.assertFalse(result["execution_allowed"])
+        self.assertEqual(before,self.dump())
+
+    def test_subscription_footprint_matches_native_status(self):
+        before=self.dump()
+        with impact.snapshot(self.engine,time.monotonic()+3) as (con,revision,world):
+            result=impact.subscription_footprint(con,{})
+        status=self.world.subscription_status()
+        self.assertEqual((result["cursor"],result["head"],result["sequence_lag"]),
+                         (status["cursor"],status["head"],status["sequence_lag"]))
+        self.assertEqual(result["expected_affected_record_count"],0)
         self.assertEqual(before,self.dump())

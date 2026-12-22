@@ -64,6 +64,19 @@ def binding(cycle,admission):
         material["scope_sha256"],material["objective_sha256"],revision_material])
     return material
 
+def require_local_lifecycle(con,cycle_id):
+    # Defense in depth for direct internal run helpers, in addition to the
+    # authenticated engine entrypoint. Legacy isolated fixtures lack these tables.
+    from services.fabric import msc_plan_cancellation as cancellation, msc_plan_pause as pause
+    from services.fabric import msc_decision_corrections as corrections
+    for table,check in (("cognitive_plan_cancellations",cancellation.require_active),
+                        ("cognitive_plan_pauses",pause.require_unpaused),
+                        ("cognitive_decision_corrections",corrections.require_not_corrected)):
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+            check(con,cycle_id)
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_plan_supersessions'").fetchone() and con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cycle_id,)).fetchone():
+        raise PermissionError("autonomy_run_revision_superseded")
+
 def matches_binding(cycle,admission,run):
     current=binding(cycle,admission)
     if "active_key_sha256" not in run["binding"]:
@@ -95,7 +108,10 @@ def load(con,run_id):
         raise PermissionError("autonomy_run_missing")
     run=verify(row[1],"run_sha256");cp=verify(row[2],"checkpoint_sha256")
     base,used,attempts,head,last=budget.load(con,run_id)
-    if (run["run_id"]!=run_id or run["binding"]["cycle_id"]!=row[0] or base["cycle_id"]!=row[0]
+    if (run["run_id"]!=run_id or run["binding"]["cycle_id"]!=row[0]
+        or run["binding"].get("run_policy_revision")!=POLICY
+        or run["binding"].get("mode") not in ("OBSERVE","PROPOSE","SCOPED_EXECUTE")
+        or type(run["binding"].get("mode_revision")) is not int or run["binding"]["mode_revision"]<1 or base["cycle_id"]!=row[0]
         or run["binding_sha256"]!=digest(run["binding"]) or base["binding_sha256"]!=run["binding_sha256"]
         or run["budget_sha256"]!=base["budget_sha256"] or run["opened_at"]!=base["opened_at"]
         or cp!=checkpoint(run,base,used,attempts,head,last)):
@@ -113,6 +129,7 @@ def load(con,run_id):
 @atomic
 def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     budget.require_tx(con)
+    require_local_lifecycle(con,cycle["cycle_id"])
     material=binding(cycle,admission)
     require_unique_active(con,material)
     bound=digest(material)
@@ -133,8 +150,9 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     run,cp,terminal,base=load(con,run_id)
     if terminal is not None or not matches_binding(cycle,admission,run):
         raise PermissionError("autonomy_run_terminal_or_binding_changed")
+    require_local_lifecycle(con,cycle["cycle_id"])
     debit=budget.charge(con,run_id,run["binding_sha256"],attempt_id,parent_attempt_id,cost,
-        admission["admission_sha256"],now,environ=environ)
+        admission["admission_sha256"],now,environ=environ,linked_checkpoint_sha256=cp["checkpoint_sha256"])
     next_cp=checkpoint(run,*budget.load(con,run_id))
     if con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json=? WHERE run_id=? AND terminal_json IS NULL AND checkpoint_json=?",
         (json.dumps(next_cp,sort_keys=True),run_id,json.dumps(cp,sort_keys=True))).rowcount!=1:

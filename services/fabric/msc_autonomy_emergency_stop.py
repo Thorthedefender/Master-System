@@ -56,6 +56,8 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
         raise PermissionError("autonomy_emergency_stop_already_engaged")
     if (old["revision"],old["control_sha256"])!=(expected_revision,expected_control_sha256):
         raise PermissionError("autonomy_emergency_stop_pin_changed")
+    if old["revision"]>=admission.MAX_HISTORY:
+        raise PermissionError("autonomy_emergency_stop_history_capacity")
     if old["revision"] and current<expiry(old["changed_at"]):
         raise PermissionError("autonomy_emergency_stop_clock_regressed")
     material={"schema":admission.SCHEMA,"revision":old["revision"]+1,"state":"EMERGENCY_STOPPED",

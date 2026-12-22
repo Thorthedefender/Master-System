@@ -105,6 +105,8 @@ class PreferenceTests(unittest.TestCase):
         now=datetime(2026,1,1,tzinfo=timezone.utc)
         def candidate(cid,prefer):
             o=fixture();o["plan_preferences"]["current"][0]["prefer"]=prefer
+            if cid=="old":
+                o["plan_preferences"]["historical"].append({"step_id":"b","prefer":True,"weight":5,"revision":1})
             c={"cycle_id":cid,"runtime_context":{"run_id":"run-"+cid,"project":"legacy-shared","principal":"owner","policy_revision":"v1"},
                 "goal":"Assess evidence","observations":o,"constraints":[],"context_manifest":{"scope_admission_checked":True},
                 "candidate_plan":[],"evidence":{"plan_graph":validate("Assess evidence",o,[],True),"plan_alternatives":{},

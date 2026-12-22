@@ -18,7 +18,7 @@ def unavailable():
 def sealed(raw,key):
     r=json.loads(raw)
     if (type(r) is not dict or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
-        or r.get("execution_allowed") is not False):
+        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
         raise ValueError("timeline_receipt_mismatch")
     return r
 

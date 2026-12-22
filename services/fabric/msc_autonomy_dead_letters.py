@@ -161,6 +161,8 @@ def page(con,now,*,after="",limit=8):
     scheduler.tx(con);current=clock(now)
     if type(after) is not str or (after and (len(after)!=64 or any(c not in "0123456789abcdef" for c in after))) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("autonomy_dead_letter_page_invalid")
+    if con.execute("SELECT COUNT(*) FROM (SELECT task_id FROM cognitive_autonomy_tasks LIMIT ?)",(tasks.MAX_TASKS+1,)).fetchone()[0]>tasks.MAX_TASKS:
+        raise ValueError("autonomy_dead_letter_registry_limit")
     ids=con.execute("SELECT task_id FROM cognitive_autonomy_tasks WHERE task_id>? ORDER BY task_id LIMIT ?",(after,limit+1)).fetchall()
     # An orphan cannot be represented by a task page; fail closed instead of
     # returning a deceptively empty inventory.

@@ -1644,3 +1644,33 @@ Repair sweep through 184 complete; completion gate is not satisfied. Authoritati
 - PR37-134 `0d44872`, `3b59240`, `33f81fa`, `e787fc5`: propagate actual monotonic candidate review deadline into native world read/impact SQL progress handlers and busy timeouts; exhausted SQL budget refuses to connect. Existing cooperative outer stage checks preserved; non-SQL phases, isolated rehearsals and general recursive continuation are not hard-preemptible.
 - Tests `e6ea092`, `b0b95a7`, `9cb4725`, `b41911e`, `6fc15df`, `cca79c3`, `fca39d8`, `dc51518`, `0275ece`, `0ad9fd8`, `bb7e78a`: **262/262 targeted regression methods passed** (1.820 seconds), including the authenticated native core review/denial/restart fixture using actual disposable Master stores, exact native target match and all five core schema probes. Nine new methods and existing expanded regressions. All 24 changed source/test blob hashes equal tested local bytes; modified source snapshot compiles. Retrieved repository closure, not full clean checkout, full CI, live host or deployment validation. No new schema migration, manual Actions dispatch, merge, deployment or live data mutation. Master/Lab separation and direct HTTPS/LTE without VPN retained.
 - All ten remain PARTIAL_VALIDATION_PENDING for their wider native/external or official acceptance criteria. Authoritative counts unchanged: **120 IMPLEMENTED_VALIDATION_PENDING / 64 PARTIAL_VALIDATION_PENDING / 316 OPEN**. Forward sequence paused after 184. Next remaining partial repair: PR37-135 (Replanning on state change).
+
+
+## Twenty partial-transaction repair pass — December 21, 2026
+
+Revisited the next twenty remaining partial transactions in ledger order; advanced real local invariants but did not claim full native/external scope completion.
+
+- 135 (8c45599b): reject duplicate, unknown or dependency-incomplete mandatory closures before computing the affected graph. No executable selective replacement or age-only source normalization.
+- 136 (f55cca90): reject unexpected or duplicate target IDs and oversized native snapshot results, including otherwise ineligible rows. Projection match is not independent effect proof.
+- 138 (698a1b62): independently reconcile again after the finalizer; reject modified operation metadata and roll back the entire local savepoint.
+- 139 (6ba1228d, 698a1b62): strict readback mode refuses adoption of missing postcondition evidence; recompute exact historical checkpoint descendant holds. Legacy adoption remains available by default; no external postcondition adapter.
+- 140 (5793eff2): recompute durable checkpoint descendant holds against graph before current completion aggregation; no native completion claim.
+- 141 (a516354e): repeated cancellation requires retained recorded uncertainty and checkpoint history, preserving later uncertainty.
+- 142 (681b81c6): low-level review-resume independently rejects correction/supersession fences; remains review-only.
+- 144 (7f20cd70): verify bounded full nomination history, chronological order and globally unique native causal sequence before selecting new work. New hard review limit 4096 retained rows; no automatic pruning or cross-owner service proof.
+- 145 (3e9f89df): write cap of 128 receipts per cycle matches bounded inventory reader; require offset-aware timestamps, no backward replay clock, exact timestamp readback. No automatic learning or policy adjustment.
+- 149 (1a40eef6, 86d229b2): verify revocations against the original receipt and SQL metadata, validate redacted status/count/step invariants, and ignore stale asynchronous refresh results.
+- 150 (ac36ed0b): repair synthetic selective replan and restart uncertainty cases to use their required real SQLite transaction boundary. Local synthetic gate is not live acceptance.
+- 151 (194f35ce): recheck exact configured transition grant after mutation and before commit.
+- 152 (5799eb8f): recheck local admission control, current mode and native descriptor before returning an allowlisted review result.
+- 153 (dd8b8a35): expose durable remaining logical envelope, capped by actual wall-window headroom; regressions and expiration zero the available logical envelope. No claim of physical usage or quota enforcement.
+- 154 (f4329a60): expose remaining budget in held restart recovery, never auto-resume external work; terminal runs have no available envelope.
+- 155 (5a4d2ae4): recheck admission, schedule policy and mode after nomination readback, rolling back a stale policy nomination.
+- 158 (761aa59a): prevent disabled-schedule materialization, revalidate policy/mode and admission after task writes. Complete omitted lease DDL in shared SQLite regression fixture; no worker dispatch.
+- 159 (6e91769a): direct reservation capacity path rejects orphan occupied IDs and oversized task registry, matching bounded selection.
+- 160 (3c2c44fa): recheck actual current scheduled task admission following lease/reservation writes inside the transaction.
+- 161 (58075b01): read back exact held task and originating lease as well as uncertainty receipt before commit, including late reports. No external dispatch or reconciliation proof.
+
+Validation: **524/524 retrieved PR37 source-snapshot unittest methods passed** (2.984 seconds; includes all 20 local planning acceptance cases). Nine net new regression methods, plus existing corrected fixture and acceptance coverage. Brain Center JavaScript syntax check and four isolated actual renderer checks passed. All 28 changed source/test files published and their blob hashes matched tested bytes (new file 54cdc5d4 fetched and verified). Not a complete clean checkout, official CI, browser end-to-end test, physical enforcement or live execution/deployment acceptance. No schema migration, manual Actions dispatch, merge, live host changes or deployment. Owner approval, direct HTTPS/LTE without VPN, and Master/Lab separation retained.
+
+All twenty remain PARTIAL_VALIDATION_PENDING for wider functional/external or official acceptance criteria. Authoritative counts unchanged: **120 IMPLEMENTED_VALIDATION_PENDING / 64 PARTIAL_VALIDATION_PENDING / 316 OPEN**. Forward sequence paused after 184. Next untouched partial repair: **PR37-162 (Attempt receipt identity)**.

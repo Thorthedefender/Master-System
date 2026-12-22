@@ -150,6 +150,8 @@ def resume(con,revision,pin,token,now,*,environ=None,include_review_runs=False):
         # Keep the last emergency latch as independent historical evidence.
         if admission.load(con)!=r:
             raise ValueError("autonomy_resume_persistence_invalid")
+        if admission.drain(con,current,include_review_runs=include_review_runs)["unresolved_count"]:
+            raise PermissionError("autonomy_resume_drain_changed_during_write")
         if g not in policy(os.environ if environ is None else environ):
             raise PermissionError("autonomy_resume_grant_changed_during_write")
     except BaseException:

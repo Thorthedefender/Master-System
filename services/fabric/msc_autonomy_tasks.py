@@ -216,6 +216,8 @@ def materialize(con,nomination,now,*,environ=None):
     if last!=nomination:
         raise PermissionError("autonomy_task_nomination_superseded")
     cfg=scheduler.config(con)
+    if not r["definition"]["enabled"]:
+        raise PermissionError("autonomy_task_schedule_disabled")
     if cfg["revision"]!=r["config_revision"] or cfg["config_sha256"]!=r["config_sha256"]:
         raise PermissionError("autonomy_task_nomination_revision_changed")
     # Explicit runtime policy must still match the nomination before materialization.
@@ -263,6 +265,10 @@ def materialize(con,nomination,now,*,environ=None):
     persist_event(con,e)
     if load(con,tid)!=task:
         raise ValueError("autonomy_task_materialization_readback")
+    admission.require_open(con)
+    if environ is not None and (cfg.get("policy_sha256")!=digest(scheduler.policy(environ))
+        or status(con,environ=environ,now=current)!=mode):
+        raise PermissionError("autonomy_task_policy_changed_during_materialization")
     return task
 
 def require_no_dispatch_hold(con,sid):

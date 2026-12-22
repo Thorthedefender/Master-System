@@ -30,6 +30,18 @@ def get(con,cycle_id):
             raise ValueError("plan_cancellation_inventory_invalid")
     return r
 
+def close_linked_run(con,cycle_id,revision,now):
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
+        return None
+    from services.fabric import msc_autonomy_runs as runs
+    row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE cycle_id=?",(cycle_id,)).fetchone()
+    if row is None:
+        return None
+    run,_,terminal,_=runs.load(con,row[0])
+    if run["binding"]["revision_sha256"]!=revision:
+        raise ValueError("plan_cancellation_review_run_binding")
+    return terminal if terminal is not None else runs.close(con,row[0],"cancelled",now)
+
 def verify_cleanup(con,receipt):
     cid=receipt["cycle_id"]
     for key in receipt["invalidated_deferred_cycle_ids"]:
@@ -84,6 +96,10 @@ def _cancel(con,cycle,review,reason,now):
         if (prior["revision_sha256"]!=rev["revision_sha256"] or prior["reason"]!=reason
             or prior["review_receipt_sha256"]!=review["receipt_sha256"]):
             raise PermissionError("plan_cancellation_already_recorded")
+        # Legacy cancellation receipts predate linked local run closure.
+        # Reconcile without changing the immutable historical receipt.
+        if "local_review_run_terminal_sha256" not in prior:
+            close_linked_run(con,cycle["cycle_id"],rev["revision_sha256"],now)
         return prior
     state=recovery(con,cycle) if load(con,cycle) is not None else None
     uncertain=[] if state is None else sorted(r["step_id"] for r in state["uncertainties"])
@@ -98,16 +114,7 @@ def _cancel(con,cycle,review,reason,now):
         if con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,)).rowcount!=1:
             raise ValueError("plan_cancellation_deferred_update_conflict")
     release=reservations.release(con,cycle["cycle_id"],"cancelled",now)
-    terminal=None
-    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
-        from services.fabric import msc_autonomy_runs as runs
-        row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
-        if row:
-            run,_,terminal,_=runs.load(con,row[0])
-            if run["binding"]["revision_sha256"]!=rev["revision_sha256"]:
-                raise ValueError("plan_cancellation_review_run_binding")
-            if terminal is None:
-                terminal=runs.close(con,row[0],"cancelled",now)
+    terminal=close_linked_run(con,cycle["cycle_id"],rev["revision_sha256"],now)
     receipt={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "scope_sha256":rev["scope_sha256"],"review_receipt_sha256":review["receipt_sha256"],"reason":reason,
         "checkpoint_state_sha256":digest(state) if state is not None else None,

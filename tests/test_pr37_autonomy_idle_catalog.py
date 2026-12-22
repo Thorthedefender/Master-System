@@ -69,3 +69,8 @@ class IdleCatalogTests(unittest.TestCase):
         claim=leases.claim(self.con,task["task_id"],task["revision"],task["task_sha256"],"review-one",30,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
         q=leases.release(self.con,task["task_id"],claim["lease"]["generation"],"review-one",claim["token"],self.now,environ=self.policy(self.d))
         self.assertEqual(q["state"],"QUEUED")
+
+    def test_idle_denies_stale_policy_even_with_valid_catalog_grant(self):
+        other=definition(schedule_id="other",action="inspect_feature_matrix")
+        changed={**self.e,s.ENV:json.dumps([self.d,other])}
+        with self.assertRaises(PermissionError):i.require_idle(self.con,self.d,self.now,environ=changed)

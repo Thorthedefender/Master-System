@@ -139,6 +139,8 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
             or feasibility.get("review_receipt_sha256")!=review["receipt_sha256"] or feasibility.get("execution_allowed") is not False
             or feasibility.get("grants_authority") is not False):
             raise ValueError("live_deadline_feasibility_binding")
+        if parallel.get("feasibility_sha256") not in (None,feasibility["live_feasibility_sha256"]):
+            raise ValueError("live_deadline_capacity_snapshot_changed")
         resource_check=feasibility.get("resource_check")
         capacity_blockers=list(resource_check["blockers"]) if resource_check else ["live_capacity_evidence_missing"]
     # Review permission expires independently of the requested task deadline.

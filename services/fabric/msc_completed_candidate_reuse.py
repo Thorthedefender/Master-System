@@ -97,6 +97,7 @@ def validate_result(engine,result,lane):
     verify_candidate(cycle,rid)
     verify_context(cycle,cycle["context_compression"])
     with closing(engine._connect()) as con:
+        con.execute("BEGIN")
         row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cid,)).fetchone()
         stages=read_receipts(con,rid)
         if row is None or stages.get("core",{}).get("status")!="candidate_complete":
@@ -104,6 +105,8 @@ def validate_result(engine,result,lane):
         stored=json.loads(row[0])
         if any(k not in cycle or canonical(v)!=canonical(cycle[k]) for k,v in stored.items()):
             raise ValueError("candidate_reuse_core_changed")
+        from services.fabric.msc_decision_rejections import require_candidate_admission
+        require_candidate_admission(con,stored)
         if lane=="executive" and stages.get("executive",{}).get("status")!="candidate_complete":
             raise ValueError("candidate_reuse_executive_incomplete")
         if lane=="core" and "executive" in stages:

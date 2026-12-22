@@ -157,6 +157,27 @@ def inspect(con,child,now,*,_cache=None,_depth=0):
     cache[cache_key]=result
     return result
 
+def progress(con,now,*,after="",limit=8,environ=None):
+    """Bounded native local dependency progression; never claims or executes a task."""
+    scheduler.tx(con);current=clock(now);admission.require_open(con)
+    if type(after) is not str or (after and not HEX.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_dependency_progress_page_invalid")
+    rows=con.execute("""SELECT task_id FROM cognitive_autonomy_tasks WHERE state='HELD'
+        AND task_id>? AND json_extract(receipt_json,'$.reason')='dependency_declared'
+        ORDER BY task_id LIMIT ?""",(after,limit+1)).fetchall()
+    progressed=[];held=[]
+    for (tid,) in rows[:limit]:
+        child=tasks.load(con,tid)
+        if not inspect(con,child,current)["all_satisfied"]:
+            held.append({"task_id":tid,"reason":"dependency_unresolved"});continue
+        try:
+            queued=tasks.transition(con,tid,child["revision"],child["task_sha256"],"QUEUED","review_revalidated",current,environ=environ)
+        except PermissionError as exc:
+            held.append({"task_id":tid,"reason":str(exc)});continue
+        progressed.append({"task_id":tid,"task_sha256":queued["task_sha256"],"revision":queued["revision"]})
+    return {"progressed":progressed,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "worker_claimed":False,"execution_allowed":False,"grants_authority":False}
+
 def require_satisfied(con,child,now):
     if not inspect(con,child,now)["all_satisfied"]:
         raise PermissionError("autonomy_dependency_unresolved")

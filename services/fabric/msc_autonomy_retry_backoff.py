@@ -56,13 +56,15 @@ def inspect(con,sid,now):
         "not_before":scheduler.stamp(not_before) if not_before is not None else None,
         "earliest_next_nomination_at":scheduler.stamp(earliest) if not exhausted and schedule[0]["definition"]["enabled"] else None,
         "last_delay_seconds":last_delay,"remaining_wait_seconds":max(0,(not_before-current).total_seconds()) if not_before is not None else 0,
-        "local_review_eligible":not exhausted and (not_before is None or current>=not_before),
+        "local_review_eligible":schedule[0]["definition"]["enabled"] and not exhausted and (not_before is None or current>=not_before),
         "automatic_retry":False,"execution_allowed":False,"grants_authority":False}
 
 def require_admission(con,sid,now):
     r=inspect(con,sid,now)
     if r["budget_exhausted"]:
         raise PermissionError("autonomy_retry_budget_exhausted")
+    if r["earliest_next_nomination_at"] is None:
+        raise PermissionError("autonomy_retry_schedule_disabled")
     if not r["local_review_eligible"]:
         raise PermissionError("autonomy_retry_backoff_active")
     return r

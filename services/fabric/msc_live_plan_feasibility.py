@@ -304,6 +304,7 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
     for key,result in results.items():
         if result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],finished) is None:
             raise PermissionError("step_preflight_grant_expired")
+    store_or_check(con,review,record=False,now=finished)
     mandatory=[k for k in graph["required_closure"] if not results[k]["native_read_preflight_passed"]]
     material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":revision["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],"checked_at":now.isoformat(),"finished_at":finished.isoformat(),

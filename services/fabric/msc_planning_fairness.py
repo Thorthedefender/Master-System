@@ -63,7 +63,7 @@ def choose(rows,last_served):
     oldest native causal sequence. No ineligible or blocked execution is made eligible.
     """
     validate_batch(rows)
-    if type(last_served) is not dict or any(type(v) is not int or v<0 for v in last_served.values()):
+    if type(last_served) is not dict or any(type(k) is not str or not 1<=len(k)<=256 or type(v) is not int or v<0 for k,v in last_served.items()):
         raise ValueError("fair_review_service_history_invalid")
     if not rows:
         return None

@@ -47,6 +47,9 @@ def inspect(con,now,*,environ=None):
     # Retained locks, uncertainty and unacknowledged attempts consume capacity
     # even when the task is no longer in RESERVED state.
     occupied=occupied_tasks(con)
+    from services.fabric import msc_autonomy_resource_admission as resources
+    if resources.occupied(con)!=occupied:
+        raise ValueError("autonomy_fairness_capacity_inventory_changed")
     if not occupied<={r[0] for r in ids}:
         raise ValueError("autonomy_fairness_orphan_capacity")
     for (tid,) in ids:

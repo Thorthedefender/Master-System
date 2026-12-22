@@ -10,7 +10,7 @@ class FeedbackTests(unittest.TestCase):
     def setUp(self):
         self.con=sqlite3.connect(":memory:");self.addCleanup(self.con.close)
         self.con.executescript("""CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);
-            CREATE TABLE cognitive_effect_divergences(cycle_id TEXT,step_id TEXT,observation_sha256 TEXT,receipt_json TEXT);""")
+            CREATE TABLE cognitive_effect_divergences(cycle_id TEXT,step_id TEXT,observation_sha256 TEXT,receipt_json TEXT,created_at TEXT);""")
         self.con.executescript(DDL);self.con.execute("BEGIN IMMEDIATE")
         from services.fabric.msc_decision_scope import SCHEMA as TARGET_SCHEMA
         self.c={"cycle_id":"c","observations":{"plan_targets":{"schema":TARGET_SCHEMA,"maximum_records":1,
@@ -28,7 +28,7 @@ class FeedbackTests(unittest.TestCase):
            'world_revision':1,'native_snapshot_available':True,**compare({'target':h},observed),
            'independent_effect_adapter_available':False,'automatic_progression_allowed':False}
         r["observation_sha256"]=digest(r)
-        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r)))
+        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r),"2026-01-01T00:00:00+00:00"))
         return r
     def test_negative_report_proposal_only(self):
         r=reported(self.con,self.c,"f",-1,"2026-01-01T00:00:00+00:00")
@@ -54,7 +54,7 @@ class FeedbackTests(unittest.TestCase):
     def test_resealed_false_target_status_denied(self):
         r=self.observation('diverged');r['targets'][0]['status']='matched_projection';r['status']='matched_projection_only'
         r['observation_sha256']=digest({k:v for k,v in r.items() if k!='observation_sha256'})
-        self.con.execute('INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)',('c','a',r['observation_sha256'],json.dumps(r)))
+        self.con.execute('INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?,?)',('c','a',r['observation_sha256'],json.dumps(r),'2026-01-01T00:00:00+00:00'))
         with self.assertRaises(ValueError):observed(self.con,self.c,r,'2026-01-01T00:00:00+00:00')
     def test_invalid_feedback_id_and_huge_score_denied(self):
         for key,score in ((None,0),('',0),('f',10**1000)):
@@ -78,7 +78,7 @@ class FeedbackTests(unittest.TestCase):
         r.update(compare({"target":"b"*64},{}))
         r["observation_sha256"]=digest({k:v for k,v in r.items() if k!="observation_sha256"})
         self.con.execute("DELETE FROM cognitive_effect_divergences")
-        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r)))
+        self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?,?)",("c","a",r["observation_sha256"],json.dumps(r),"2026-01-01T00:00:00+00:00"))
         with self.assertRaises(ValueError):observed(self.con,self.c,r,"2026-01-01T00:00:00+00:00")
 
     def test_feedback_capacity_and_timestamp(self):
@@ -89,3 +89,9 @@ class FeedbackTests(unittest.TestCase):
         with self.assertRaises(PermissionError):reported(self.con,self.c,"overflow",0,now)
         with self.assertRaises(PermissionError):reported(self.con,self.c,"f0",0,"2025-12-31T23:59:59+00:00")
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_feedback_receipts").fetchone()[0],128)
+
+    def test_feedback_cannot_predate_observation(self):
+        o=self.observation("unknown")
+        with self.assertRaises(ValueError):
+            observed(self.con,self.c,o,"2025-12-31T23:59:59+00:00")
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_feedback_receipts").fetchone()[0],0)

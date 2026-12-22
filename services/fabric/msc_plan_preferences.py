@@ -134,6 +134,19 @@ def owner_authorize(headers,body,*,environ=None,now=None):
     return matches[0]
 
 def attest(con,cycle,grant,now):
+    if not con.in_transaction:
+        raise ValueError("owner_preference_transaction_required")
+    con.execute("SAVEPOINT owner_preference_attest")
+    try:
+        result=_attest(con,cycle,grant,now)
+    except BaseException:
+        con.execute("ROLLBACK TO owner_preference_attest")
+        con.execute("RELEASE owner_preference_attest")
+        raise
+    con.execute("RELEASE owner_preference_attest")
+    return result
+
+def _attest(con,cycle,grant,now):
     """Immutable current-owner provenance, never a new optimizer override."""
     from services.fabric.msc_plan_revision import verify_cycle_plan_revision
     if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:

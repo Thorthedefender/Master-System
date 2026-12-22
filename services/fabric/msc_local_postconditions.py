@@ -76,6 +76,8 @@ def check(con,binding,cycle,review,now,*,allow_adoption=True):
             saved=con.execute("SELECT operation_sha256,receipt_json,created_at FROM cognitive_local_postconditions WHERE key_sha256=?",(binding["key_sha256"],)).fetchone()
             if saved is None or saved[0]!=op["operation_sha256"] or json.loads(saved[1])!=receipt or clock(saved[2])!=clock(now):
                 raise ValueError("local_postcondition_write_mismatch")
+            if con.execute(OP_SELECT,(binding["key_sha256"],)).fetchone()!=operation_row or lookup(con,binding)!=op:
+                raise ValueError("local_postcondition_operation_changed")
         except BaseException:
             con.execute("ROLLBACK TO local_postcondition_write")
             con.execute("RELEASE local_postcondition_write")

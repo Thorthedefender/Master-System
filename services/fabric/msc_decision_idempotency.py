@@ -71,6 +71,19 @@ def lookup(con,binding):
 def record(con,binding,result,now):
     if not con.in_transaction:
         raise RuntimeError("decision_operation_transaction_required")
+    con.execute("SAVEPOINT decision_operation_record")
+    try:
+        result=_record(con,binding,result,now)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_operation_record")
+        con.execute("RELEASE decision_operation_record")
+        raise
+    con.execute("RELEASE decision_operation_record")
+    return result
+
+def _record(con,binding,result,now):
+    if not con.in_transaction:
+        raise RuntimeError("decision_operation_transaction_required")
     clock(now)
     if type(result) is not dict:
         raise ValueError("decision_operation_result_invalid")

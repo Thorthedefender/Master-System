@@ -115,6 +115,8 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
         if saved["disposition"]=="LOCAL_TRANSIENT":
             from services.fabric import msc_autonomy_retry_budget as budget
             budget.validate(con,saved["schedule_id"],tasks.require_no_pending_attempt(con,saved["schedule_id"]),current)
+        if uncertainty.authenticate(con,tid,generation,holder,token)!=lease:
+            raise PermissionError("autonomy_retry_lease_changed")
         return saved
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_retry_clock_regressed")
@@ -147,7 +149,7 @@ def _record(con,tid,generation,holder,token,expected_start_sha256,code,now,*,env
         from services.fabric import msc_autonomy_retry_budget as budget
         budget.debit(con,r,current)
         leases.current_lease(con,tid,generation,holder,token,current,environ=environ)
-    if load(con,start,ack)!=r:
+    if load(con,start,ack)!=r or uncertainty.authenticate(con,tid,generation,holder,token)!=lease:
         raise ValueError("autonomy_retry_classification_readback")
     return r
 

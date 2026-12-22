@@ -233,6 +233,8 @@ def _report_uncertain(con,cycle,step_id,now):
         con.execute("INSERT INTO cognitive_checkpoint_uncertainties VALUES(?,?,?,?)",
             (cycle["cycle_id"],step_id,json.dumps(receipt,sort_keys=True),now.isoformat()))
         append_event(con,journal_event(cycle["cycle_id"],state["event_count"],state["last_event_sha256"],"uncertainty_reported",receipt,now))
+    if load(con,cycle)!=rows:
+        raise ValueError("checkpoint_uncertainty_baseline_changed")
     journal(con,cycle,rows)
     return receipt
 

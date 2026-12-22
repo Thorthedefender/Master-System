@@ -150,6 +150,10 @@ def load(con,pid):
         or {k:v for k,v in r.items() if k not in ("proof_id","verified_at","proof_sha256")}!=expected
         or expiry(r["verified_at"])<expiry(rec["recorded_at"])):
         raise ValueError("autonomy_outcome_proof_invalid")
+    if kind=="local_hold_noop":
+        successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,rec["result_revision"]+1)).fetchone()
+        if successor and expiry(r["verified_at"])>expiry(tasks.verify(successor[0],"event_sha256")["changed_at"]):
+            raise ValueError("autonomy_outcome_noop_after_state_changed")
     # Historical proof is not permission to assume the state remains current.
     return r
 

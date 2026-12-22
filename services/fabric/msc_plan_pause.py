@@ -80,6 +80,7 @@ def atomic_transition(con,cycle,apply,*,resume=False):
     con.execute("SAVEPOINT plan_pause_transition")
     try:
         receipt=apply()
+        require_not_cancelled(con,cycle["cycle_id"])
         p,r=latest(con,cycle["cycle_id"])
         if (r if resume else p)!=receipt or digest(recovery(con,cycle))!=receipt["checkpoint_sha256"]:
             raise ValueError("plan_pause_write_postcondition")

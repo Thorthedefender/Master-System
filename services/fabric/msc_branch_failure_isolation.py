@@ -77,6 +77,8 @@ def classify(graph,outcomes,*,isolated_model=False):
 
 def from_recovery(cycle,uncertainties,*,native_review_holds=()):
     graph=cycle["evidence"]["plan_graph"]
+    if type(uncertainties) not in (list,tuple) or len(uncertainties)>32 or any(type(r) is not dict or type(r.get("step_id")) is not str for r in uncertainties):
+        raise ValueError("branch_uncertainty_inventory_invalid")
     outcomes={r["step_id"]:"uncertain" for r in uncertainties}
     if len(outcomes)!=len(uncertainties):
         raise ValueError("duplicate_branch_uncertainty")

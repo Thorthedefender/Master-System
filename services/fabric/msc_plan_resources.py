@@ -39,13 +39,13 @@ def parse(observations,graph):
     return limits,demands
 
 def aggregate(ids,limits,demands):
-    if type(ids) not in (list,tuple) or len(ids)>32 or any(type(k) is not str or not k for k in ids) or len(ids)!=len(set(ids)):
+    if type(ids) not in (list,tuple) or len(ids)>32 or any(type(k) is not str or not 1<=len(k)<=160 for k in ids) or len(ids)!=len(set(ids)):
         raise ValueError("invalid_plan_resource_step_inventory")
     vector(limits)
     if type(demands) is not dict or len(demands)>32:
         raise ValueError("invalid_plan_resource_demand_inventory")
     for k,v in demands.items():
-        if type(k) is not str or not k:
+        if type(k) is not str or not 1<=len(k)<=160:
             raise ValueError("invalid_plan_resource_demand_inventory")
         vector(v)
     missing=sorted(set(ids)-set(demands))

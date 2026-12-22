@@ -78,18 +78,22 @@ def register(con,cycle,step_id,review,now):
     return result
 
 def _register(con,cycle,step_id,review,now):
-    receipt,blockers=expected(cycle,step_id,review,recovery(con,cycle))
-    row=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",
+    from services.fabric.msc_plan_timing import instant
+    checkpoint_state=recovery(con,cycle)
+    receipt,blockers=expected(cycle,step_id,review,checkpoint_state)
+    row=con.execute("SELECT revision_sha256,receipt_json,created_at FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",
                     (cycle["cycle_id"],step_id)).fetchone()
     if row:
-        if row[0]!=receipt["revision_sha256"] or json.loads(row[1])!=receipt:
+        if row[0]!=receipt["revision_sha256"] or json.loads(row[1])!=receipt or instant(row[2])>instant(now.isoformat()):
             raise PermissionError("compensation_registry_binding_changed")
     else:
         con.execute("INSERT INTO cognitive_compensation_reviews VALUES(?,?,?,?,?)",
                     (cycle["cycle_id"],step_id,receipt["revision_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
-    saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",(cycle["cycle_id"],step_id)).fetchone()
+    saved=con.execute("SELECT revision_sha256,receipt_json,created_at FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",(cycle["cycle_id"],step_id)).fetchone()
     if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt:
         raise ValueError("compensation_registry_postcondition")
+    if instant(saved[2])!=instant(row[2] if row else now.isoformat()) or recovery(con,cycle)!=checkpoint_state:
+        raise ValueError("compensation_registry_checkpoint_changed")
     return {"receipt":receipt,"blockers":blockers,"created":row is None,"disposition":"held",
             "execution_allowed":False,"retry_allowed":False}
 

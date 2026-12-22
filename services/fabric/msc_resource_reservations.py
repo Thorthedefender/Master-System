@@ -114,7 +114,7 @@ def _release(con,cycle_id,reason,now):
         (json.dumps(receipt,sort_keys=True),cycle_id)).rowcount!=1:
         raise ValueError("reservation_release_conflict")
     saved=con.execute(SELECT+" WHERE cycle_id=?",(cycle_id,)).fetchone()
-    if saved is None or saved[3]!="released" or verify(saved)!=r or json.loads(saved[5])!=receipt:
+    if saved is None or saved[:3]!=row[:3] or saved[6]!=row[6] or saved[3]!="released" or verify(saved)!=r or json.loads(saved[5])!=receipt:
         raise ValueError("reservation_release_postcondition")
     return {**receipt,"duplicate":False}
 

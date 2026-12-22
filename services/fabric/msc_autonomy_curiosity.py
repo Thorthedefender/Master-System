@@ -45,6 +45,9 @@ def load(con,pid):
         or not expiry(historical["changed_at"])<=expiry(at)<expiry(historical["expires_at"])
         or r.get("status")!="SUGGESTION_ONLY"):
         raise ValueError("autonomy_curiosity_historical_evidence_invalid")
+    successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["evidence_revision"]+1)).fetchone()
+    if successor and expiry(at)>expiry(tasks.verify(successor[0],"event_sha256")["changed_at"]):
+        raise ValueError("autonomy_curiosity_proposal_after_evidence_end")
     if historical["state"] not in ("QUEUED","HELD","RESERVED") or historical["action"] not in OBSERVE:
         raise ValueError("autonomy_curiosity_evidence_state_invalid")
     if "source_review" in r and r["source_review"]!=review_evidence(con,historical,r["source_review"]["attempt_id"],expiry(at)):
@@ -69,6 +72,7 @@ def review_evidence(con,task,aid,now):
 @atomic
 def propose(con,tid,expected_task_sha256,kind,now,*,environ=None,review_attempt_id=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
+    control=pause.load(con)
     if type(kind) is not str or kind not in KINDS or type(expected_task_sha256) is not str or not HEX.fullmatch(expected_task_sha256):
         raise PermissionError("autonomy_curiosity_unapproved_suggestion")
     mode=status(con,environ=environ,now=current)
@@ -94,6 +98,8 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None,review_attempt_
         if at>current-timedelta(hours=1):
             recent+=1
     if existing is not None:
+        if pause.load(con)!=control or status(con,environ=environ,now=current)!=mode or tasks.load(con,tid)!=task:
+            raise PermissionError("autonomy_curiosity_admission_changed")
         return existing
     if len(rows)>=MAX_PROPOSALS or recent>=MAX_PER_HOUR:
         raise PermissionError("autonomy_curiosity_budget_exhausted")
@@ -109,7 +115,7 @@ def propose(con,tid,expected_task_sha256,kind,now,*,environ=None,review_attempt_
     if load(con,pid)!=r:
         raise ValueError("autonomy_curiosity_persistence_invalid")
     pause.require_open(con)
-    if status(con,environ=environ,now=current)!=mode or tasks.load(con,tid)!=task:
+    if pause.load(con)!=control or status(con,environ=environ,now=current)!=mode or tasks.load(con,tid)!=task:
         raise PermissionError("autonomy_curiosity_admission_changed")
     return r
 

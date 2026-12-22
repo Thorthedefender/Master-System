@@ -144,6 +144,7 @@ def validate_budget_history(con):
 @atomic
 def apply(con,tid,action,pin,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
+    control=pause.load(con);mode=status(con,environ=environ,now=current)
     if action!=ACTION or type(tid) is not str or not HEX.fullmatch(tid) or type(pin) is not str or not HEX.fullmatch(pin):
         raise PermissionError("autonomy_recovery_action_denied")
     if type(token) is not str or not 32<=len(token)<=512 or any(not 33<=ord(c)<=126 for c in token):
@@ -191,6 +192,8 @@ def apply(con,tid,action,pin,token,now,*,environ=None):
     if load(con,g["grant_id"])!=r or tasks.load(con,tid)!=result or conflicts.load(con,tid) is not None:
         raise ValueError("autonomy_recovery_persistence_invalid")
     pause.require_open(con)
-    if g not in policy(environ):
+    if g not in policy(environ) or pause.load(con)!=control or status(con,environ=environ,now=current)!=mode:
         raise PermissionError("autonomy_recovery_grant_changed_during_write")
+    if r not in validate_budget_history(con):
+        raise ValueError("autonomy_recovery_budget_readback_missing")
     return {"receipt":r,"new_recovery":True,"execution_allowed":False}

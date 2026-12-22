@@ -25,6 +25,8 @@ def initial(cycle):
 FIELDS={"schema","cycle_id","event_no","outcome","previous_sha256","source_kind","source_sha256","native_effect_evidence_verified","execution_allowed","grants_authority","event_sha256"}
 
 def read(con,cycle_id,cycle=None,*,_pending_denial=False):
+    if cycle is not None and cycle.get("cycle_id")!=cycle_id:
+        raise ValueError("decision_outcome_journal_cycle_mismatch")
     rows=con.execute("SELECT event_no,outcome,previous_sha256,receipt_json FROM cognitive_decision_outcome_journal WHERE cycle_id=? ORDER BY event_no LIMIT 3",(cycle_id,)).fetchall()
     if not rows:
         if not _pending_denial and con.execute("SELECT 1 FROM cognitive_decision_rejections WHERE cycle_id=?",(cycle_id,)).fetchone():

@@ -249,6 +249,10 @@ def run():
         def integrity_case():
             require([tuple(row) for row in con.execute('PRAGMA integrity_check')]==[('ok',)])
             require(con.execute('PRAGMA foreign_key_check').fetchall()==[])
+            require(con.execute("PRAGMA foreign_keys").fetchone()[0]==1)
+            require(con.execute("PRAGMA journal_mode").fetchone()[0].lower()=="wal")
+            require(con.execute("PRAGMA synchronous").fetchone()[0]>=2)
+            require(con.execute("PRAGMA busy_timeout").fetchone()[0]>0)
             require(not con.in_transaction)
         stage(CASES[11],integrity_case)
         def world_case():

@@ -435,7 +435,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     if schedule_row(con,schedule_id)!=(new,receipt) or historical_nomination(con,schedule_id,count)!=receipt:
         raise ValueError("scheduler_nomination_readback")
     admission.require_open(con)
-    if admission.load(con)!=control or policy(environ)!=desired or mode_status(con,environ=environ,now=current)!=mode:
+    if admission.load(con)!=control or config(con)!=cfg or windows.require_allowed(definition,current)!=window or policy(environ)!=desired or mode_status(con,environ=environ,now=current)!=mode:
         raise PermissionError("scheduler_policy_changed_during_nomination")
     return receipt
 
@@ -448,9 +448,15 @@ def settle_missed(con,now,*,after="",limit=8,environ=None):
     admission.require_open(con)
     if type(after) is not str or (after and not ID.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
         raise ValueError("scheduler_missed_page_invalid")
-    cfg=config(con);desired=policy(environ)
+    cfg=config(con);desired=policy(environ);control=admission.load(con)
     if cfg.get("policy_sha256")!=digest(desired):
         raise PermissionError("scheduler_config_stale")
+    # An altered due-time index must not hide a missed slot. Verify bounded registry before filtering.
+    registered=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules LIMIT ?",(MAX_SCHEDULES+1,)).fetchall()
+    if len(registered)>MAX_SCHEDULES:
+        raise ValueError("scheduler_missed_registry_limit")
+    for (sid,) in registered:
+        schedule_row(con,sid)
     rows=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules WHERE schedule_id>? AND next_due<=? ORDER BY schedule_id LIMIT ?",(after,stamp(current),limit+1)).fetchall()
     skipped=[];held=[]
     for (sid,) in rows[:limit]:
@@ -468,5 +474,7 @@ def settle_missed(con,now,*,after="",limit=8,environ=None):
             or schedule_row(con,sid)[1]!=receipt):
             raise ValueError("scheduler_missed_settlement_mismatch")
         skipped.append(receipt)
+    if admission.load(con)!=control or config(con)!=cfg or policy(environ)!=desired:
+        raise PermissionError("scheduler_missed_settlement_context_changed")
     return {"skipped":skipped,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,
             "task_created":False,"execution_allowed":False,"grants_authority":False}

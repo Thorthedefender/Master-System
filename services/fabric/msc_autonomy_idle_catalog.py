@@ -45,6 +45,7 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     from services.fabric import msc_autonomy_pause as admission
     from services.fabric import msc_autonomy_maintenance_windows as windows
     scheduler.tx(con);current=clock(now);admission.require_open(con)
+    control=admission.load(con)
     g=grant(definition,current,environ=environ)
     cfg=scheduler.config(con);desired=scheduler.policy(environ)
     if cfg.get("policy_sha256")!=digest(desired) or definition not in desired:
@@ -113,6 +114,7 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
                 raise PermissionError("autonomy_idle_ordinary_due_work")
     admission.require_open(con)
     if (not definition["enabled"] or grant(definition,current,environ=environ)!=g
+        or admission.load(con)!=control or scheduler.config(con)!=cfg
         or scheduler.policy(environ)!=desired or status(con,environ=environ,now=current)!=mode):
         raise PermissionError("autonomy_idle_admission_changed")
     return {"schema":SCHEMA,"grant_id":g["grant_id"],"grant_sha256":digest(g),"grant_expires_at":g["expires_at"],

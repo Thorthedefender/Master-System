@@ -91,6 +91,14 @@ def record_bound(con,task,lease,reason,now):
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,lease["task_revision"])).fetchone()
     if row is None or tasks.verify(row[0],"event_sha256")["to_state"]!="RESERVED":
         raise ValueError("autonomy_dispatch_report_reservation_missing")
+    # A late protective report must not predate its retained attempt.
+    from services.fabric import msc_autonomy_attempts as attempts
+    aid=attempts.identity(tid,lease["generation"])
+    origin=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempts WHERE attempt_id=?",(aid,)).fetchone()
+    if origin is not None:
+        start=attempts.verify(origin[0])
+        if start["lease_sha256"]!=lease["lease_sha256"] or expiry(start["recorded_at"])>current:
+            raise ValueError("autonomy_dispatch_attempt_origin_changed")
     result=task
     if task["state"] in ("QUEUED","RESERVED") and task["revision"]<tasks.MAX_EVENTS-1:
         result=tasks.transition(con,tid,task["revision"],task["task_sha256"],"HELD","dispatch_uncertain",current)

@@ -22,6 +22,10 @@ def dependency_material(cycle):
         expected={(d["reference"],d["projection_sha256"]) for d in dependencies if d["lane"]=="world"}
         if len(entities)>10 or len(entities)!=len(expected) or {(r["entity_id"],digest(r)) for r in entities}!=expected:
             raise ValueError("selective_replan_world_dependency_mismatch")
+    if all(k in cycle for k in ("goal","memory_recall","world_context","associative_reasoning","logic")):
+        from services.fabric.msc_source_dependencies import index,cycle_args
+        if source!=index(**cycle_args(cycle)):
+            raise ValueError("selective_replan_source_dependency_mismatch")
     material={k:source[k] for k in ("dependencies","world_revision","rule_revision")}
     # Domain evidence is a separate native dependency lane. Ignore no
     # revision/grant change just because the memory/world index is unchanged.

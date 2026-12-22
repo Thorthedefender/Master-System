@@ -114,7 +114,7 @@ def native_review_waves(cycle,review,impact,*,isolation=None,feasibility=None):
     rev=verify_cycle_plan_revision(cycle)
     if (impact.get("live_impact_sha256")!=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
         or impact.get("cycle_id")!=cycle["cycle_id"] or impact.get("revision_sha256")!=rev["revision_sha256"]
-        or impact.get("review_receipt_sha256")!=review["receipt_sha256"] or impact.get("execution_allowed") is not False):
+        or impact.get("review_receipt_sha256")!=review["receipt_sha256"] or impact.get("execution_allowed") is not False or impact.get("grants_authority",False) is not False):
         raise ValueError("native_parallel_impact_binding")
     graph=cycle["evidence"]["plan_graph"]
     if not graph["declared"]:

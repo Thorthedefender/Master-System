@@ -135,6 +135,12 @@ def current_review(cycle,state,isolation=None,*,parallel=None,deadline=None):
             or state["execution_allowed"] is not False or state["grants_authority"] is not False
             or state["verified_completed_steps"]!=[]):
             raise ValueError("completion_checkpoint_binding_invalid")
+        if "checkpoints" in state:
+            from services.fabric.msc_plan_checkpoints import baseline,uncertainty_receipt
+            expected=baseline(cycle)
+            holds={r["step_id"]:uncertainty_receipt(r) for r in expected}
+            if state["checkpoints"]!=expected or any(holds.get(r["step_id"])!=r for r in state["uncertainties"]):
+                raise ValueError("completion_checkpoint_inventory_changed")
         seeds=[r["step_id"] for r in state["uncertainties"]]
         add(seeds,"checkpoint_uncertainty")
         if "reconciliation_held_steps" in state:

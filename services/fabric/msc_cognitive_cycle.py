@@ -2013,7 +2013,15 @@ class CognitiveCycleEngine:
         now=datetime.now(timezone.utc)
         require_current_validity(stored,now)
         store_or_check_plan_review(con,review,record=False,now=now)
-        return stored,autonomy_allowlist.assess(con,stored,review,request,now=now),now
+        recheck_live_scope(self,stored)
+        receipt=autonomy_allowlist.assess(con,stored,review,request,now=now)
+        verify_current_cycle(self,stored)
+        final_now=datetime.now(timezone.utc)
+        require_current_validity(stored,final_now)
+        if plan_review_receipt(stored,authorize_plan_review(headers,body))!=review or autonomy_allowlist.assess(con,stored,review,request,now=final_now)!=receipt:
+            raise PermissionError("autonomy_action_admission_changed")
+        store_or_check_plan_review(con,review,record=False,now=final_now)
+        return stored,receipt,final_now
 
     @contextual("cycle")
     @arbitrate_cognitive_write

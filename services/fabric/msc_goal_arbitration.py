@@ -291,5 +291,7 @@ def _record_owner_choice(con,cycle_id,arbitration,body,grant,now):
         lock=con.execute("SELECT cycle_id,preferred_goal_id,expires_at,receipt_sha256 FROM cognitive_goal_resource_locks WHERE resource_key=?",(resource_key,)).fetchone()
         if lock is None or lock[0]!=cycle_id or lock[1]!=body["preferred_goal_id"] or expiry(lock[2])<=now:
             raise ValueError("goal_arbitration_lock_postcondition")
+        if expiry(lock[2])<expiry(receipt["expires_at"]):
+            raise ValueError("goal_arbitration_lock_duration_postcondition")
         lock_origin(con,resource_key,lock)
     return receipt

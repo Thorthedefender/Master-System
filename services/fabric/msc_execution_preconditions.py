@@ -157,6 +157,9 @@ def check_same_store_fence(con,engine,cycle,review,now):
     verify_current_cycle(engine,cycle)
     if recheck_live(engine,cycle)!=scope:
         raise PermissionError("execution_preflight_live_scope_changed")
+    final=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if final!=stored or con.execute("SELECT 1 FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cycle["cycle_id"],)).fetchone():
+        raise PermissionError("execution_preflight_cycle_fence_changed")
     receipt={"schema":"MSC-NATIVE-EXECUTION-PREFLIGHT-1.0",
         "cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],

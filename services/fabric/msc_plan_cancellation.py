@@ -71,6 +71,8 @@ def verify_cleanup(con,receipt):
                 raise ValueError("plan_cancellation_review_run_binding")
         elif receipt.get("local_review_run_terminal_sha256") is not None:
             raise ValueError("plan_cancellation_review_run_missing")
+    elif receipt.get("local_review_run_terminal_sha256") is not None:
+        raise ValueError("plan_cancellation_review_run_registry_missing")
 
 def require_active(con,cycle_id):
     if get(con,cycle_id) is not None:

@@ -229,6 +229,7 @@ def materialize(con,nomination,now,*,environ=None):
             raise PermissionError("autonomy_task_policy_changed")
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
+    control=admission.load(con)
     # A config edit between nomination and materialization must never extend
     # or reinterpret the prior nomination's immutable time window.
     from datetime import timedelta
@@ -266,6 +267,8 @@ def materialize(con,nomination,now,*,environ=None):
     if load(con,tid)!=task:
         raise ValueError("autonomy_task_materialization_readback")
     admission.require_open(con)
+    if admission.load(con)!=control or scheduler.config(con)!=cfg or scheduler.schedule_row(con,sid)!=row or scheduler.historical_nomination(con,sid,nomination["sequence"])!=nomination:
+        raise PermissionError("autonomy_task_materialization_fence_changed")
     if environ is not None and (cfg.get("policy_sha256")!=digest(scheduler.policy(environ))
         or status(con,environ=environ,now=current)!=mode):
         raise PermissionError("autonomy_task_policy_changed_during_materialization")

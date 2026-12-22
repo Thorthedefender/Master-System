@@ -72,6 +72,8 @@ def require_local_admission(con):
     # Legacy isolated run stores do not install the autonomy control tables.
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('cognitive_autonomy_admission_controls','cognitive_autonomy_emergency_latch') LIMIT 1").fetchone():
         admission.require_open(con)
+        return admission.load(con)
+    return None
 
 def require_local_lifecycle(con,cycle_id):
     # Defense in depth for direct internal run helpers, in addition to the
@@ -155,7 +157,7 @@ def load(con,run_id):
 @atomic
 def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
     budget.require_tx(con)
-    require_local_admission(con)
+    control=require_local_admission(con)
     require_local_lifecycle(con,cycle["cycle_id"])
     material=binding(cycle,admission)
     require_unique_active(con,material)
@@ -169,14 +171,15 @@ def open_run(con,run_id,cycle,admission,limits,expires_at,now,*,environ=None):
         (run_id,cycle["cycle_id"],json.dumps(run,sort_keys=True),json.dumps(cp,sort_keys=True)))
     if load(con,run_id)!=(run,cp,None,base):
         raise ValueError("autonomy_run_open_readback")
-    require_local_admission(con)
+    if require_local_admission(con)!=control:
+        raise PermissionError("autonomy_run_admission_changed")
     require_local_lifecycle(con,cycle["cycle_id"])
     return {"run":run,"checkpoint":cp,"terminal":None,"execution_allowed":False}
 
 @atomic
 def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,environ=None):
     budget.require_tx(con)
-    require_local_admission(con)
+    control=require_local_admission(con)
     run,cp,terminal,base=load(con,run_id)
     if terminal is not None or not matches_binding(cycle,admission,run):
         raise PermissionError("autonomy_run_terminal_or_binding_changed")
@@ -186,7 +189,8 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     next_cp=checkpoint(run,*budget.load(con,run_id))
     if load(con,run_id)[1]!=next_cp:
         raise ValueError("autonomy_run_charge_readback")
-    require_local_admission(con)
+    if require_local_admission(con)!=control:
+        raise PermissionError("autonomy_run_admission_changed")
     require_local_lifecycle(con,cycle["cycle_id"])
     return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}
 

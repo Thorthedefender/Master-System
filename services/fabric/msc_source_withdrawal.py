@@ -79,6 +79,8 @@ def register(con,cycle_id,receipt,*,historical=False):
         con.execute("INSERT INTO cognitive_source_dependency_manifests VALUES(?,?)",(cycle_id,receipt["manifest_sha256"]))
         con.executemany("INSERT INTO cognitive_source_reverse_dependencies VALUES(?,?)",[(cycle_id,k) for k in receipt["source_keys"]])
         verify_registered(con,cycle_id,receipt)
+        if not historical:
+            require_keys(con,keys)
     except BaseException:
         con.execute("ROLLBACK TO source_registration_unit")
         con.execute("RELEASE source_registration_unit")

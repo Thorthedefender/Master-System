@@ -115,6 +115,8 @@ class ReviewBudget:
         elapsed=self.check("final_budget_verification")
         result=live_budget(cycle,elapsed)
         elapsed=self.check("return")
+        if verify_cycle_horizon(cycle)!=self.horizon or (result is not None and result["horizon_sha256"]!=self.horizon["horizon_sha256"]):
+            raise ValueError("planning_review_horizon_changed")
         if result is None:
             return None
         material={k:v for k,v in result.items() if k!="live_budget_sha256"}

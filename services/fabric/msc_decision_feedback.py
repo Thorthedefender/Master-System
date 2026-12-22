@@ -128,7 +128,12 @@ def observation_material(con,cycle,receipt):
 
 
 def observed(con,cycle,receipt,now):
-    return persist(con,observation_material(con,cycle,receipt),now)
+    from services.fabric.msc_plan_timing import instant
+    material=observation_material(con,cycle,receipt)
+    row=con.execute("SELECT created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],receipt["step_id"],receipt["observation_sha256"])).fetchone()
+    if row is None or instant(row[0])>instant(now.isoformat() if hasattr(now,"isoformat") else now):
+        raise ValueError("decision_feedback_observation_clock_regressed")
+    return persist(con,material,now)
 
 
 def review_inventory(con,cycle):
@@ -152,8 +157,8 @@ def review_inventory(con,cycle):
             or r.get("verified_outcome") is not None or r.get("prediction_error") is not None):
             raise ValueError("decision_feedback_inventory_binding")
         if kind=="native_projection_observation":
-            row=con.execute("SELECT receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],r["step_id"],source)).fetchone()
-            if row is None or observation_material(con,cycle,json.loads(row[0]))!={k:v for k,v in r.items() if k!="feedback_sha256"}:
+            row=con.execute("SELECT receipt_json,created_at FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",(cycle["cycle_id"],r["step_id"],source)).fetchone()
+            if row is None or instant(row[1])>instant(created_at) or observation_material(con,cycle,json.loads(row[0]))!={k:v for k,v in r.items() if k!="feedback_sha256"}:
                 raise ValueError("decision_feedback_inventory_observation")
             counts["native_projection_observations"]+=1
         elif kind=="unverified_caller_report":

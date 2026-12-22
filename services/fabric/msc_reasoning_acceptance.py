@@ -95,7 +95,7 @@ def compare(corpus,baseline,candidate):
                 negative.append(key)
         if a[key]["outcome"]==expected and b[key]["outcome"]!=expected:
             regressions.append(key)
-    baseline_incomplete=[k for k,r in a.items() if r["outcome"] in ("error","unstable")]
+    baseline_incomplete=[k for k,r in a.items() if r["outcome"]!=("hold" if r["expected_hold"] else "review") or r["max_ms"]>MAX_CASE_MS]
     latency_ok=(not baseline_incomplete and bm["total_median_ms"]<=LATENCY_RATIO*am["total_median_ms"]+LATENCY_SLACK_MS
                 and all(r["max_ms"]<=MAX_CASE_MS for r in b.values()))
     passed=not failed and not regressions and latency_ok

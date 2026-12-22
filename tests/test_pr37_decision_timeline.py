@@ -26,7 +26,7 @@ class TimelineTests(unittest.TestCase):
         self.assertNotIn("private-a",str(r))
         self.assertFalse(r["execution_allowed"]);self.assertFalse(r["actual_outcome_verified"])
     def test_cancelled_takes_precedence(self):
-        with patch("services.fabric.msc_decision_timeline.cancellation.get",return_value={"cancelled":True}):
+        with patch("services.fabric.msc_decision_timeline.cancellation.get",return_value={"cancelled":True}), patch("services.fabric.msc_decision_timeline.cancellation.verify_cleanup"):
             self.assertEqual(self.project()["status"],"cancelled")
     def test_paused_state(self):
         with patch("services.fabric.msc_decision_timeline.pause.latest",return_value=({"generation":2},None)):
@@ -93,3 +93,7 @@ class TimelineTests(unittest.TestCase):
         self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES(?,?,?,?)",("g","c","r",json.dumps(r)))
         with patch("services.fabric.msc_decision_timeline.policy",return_value=[grant]):
             self.assertEqual(self.project()["configured_unexpired_review_count"],0)
+
+    def test_cancelled_cleanup_missing_is_unavailable(self):
+        with patch("services.fabric.msc_decision_timeline.cancellation.get",return_value={"cancelled":True}), patch("services.fabric.msc_decision_timeline.cancellation.verify_cleanup",side_effect=ValueError("missing")):
+            self.assertEqual(self.project(),unavailable())

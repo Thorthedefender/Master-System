@@ -78,6 +78,8 @@ def _project(con,cycle,now,environ):
     validity=current(valid,now)["status"] if valid else "unknown"
     denied=rejections.matching(con,cycle) is not None
     cancelled=cancellation.get(con,cid)
+    if cancelled:
+        cancellation.verify_cleanup(con,cancelled)
     paused,resumed=pause.latest(con,cid)
     corrected=corrections.verified_chain(con,cid)
     superseded=con.execute("SELECT previous_cycle_id,current_cycle_id,supersession_sha256,receipt_json FROM cognitive_plan_supersessions WHERE previous_cycle_id=?",(cid,)).fetchone()

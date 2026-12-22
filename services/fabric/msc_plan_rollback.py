@@ -50,6 +50,8 @@ def cas(value,op):
 
 def verify_model(fixture):
     """An isolated integer model; it never invokes a native capability."""
+    if type(fixture) is not dict or set(fixture)!={"initial","forward","compensation"} or not model_value(fixture["initial"]) or not operation(fixture["forward"]) or not operation(fixture["compensation"]):
+        raise ValueError("rollback_model_fixture_invalid")
     initial=fixture["initial"]
     forward=fixture["forward"]
     compensation=fixture["compensation"]
@@ -73,7 +75,7 @@ def rehearse_variant(ids,reports,steps):
     Exercises every interruption position, reverse compensation order and
     compare-and-swap stale reads. This is not a native rollback execution.
     """
-    if type(ids) not in (list,tuple) or len(ids)>32 or len(set(ids))!=len(ids):
+    if type(ids) not in (list,tuple) or len(ids)>32 or any(type(k) is not str or not k or k not in steps for k in ids) or len(set(ids))!=len(ids):
         raise ValueError("rollback_rehearsal_variant_invalid")
     relevant=[key for key in ids if steps[key]["reported_reversibility"]!="not_applicable"]
     skip=[key for key in relevant if steps[key]["status"] in ("reported_irreversible","compensation_missing")

@@ -258,10 +258,11 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
         except Unverified:
             estimate_blocker=True
     resources=resource_check(con,cycle,revision,review,graph,now) if graph["declared"] else None
-    results={}
+    results={};descriptors={}
     for key in graph["order"]:
         step=steps[key]
         cap=REGISTRY.by_id.get(step["capability_id"])
+        descriptors[key]=cap
         matched=cap is not None and cap.lifecycle=="active" and cap.revision==step["capability_revision"]
         grant=match(grants,cycle,revision,review,step,now) if matched else None
         blockers=[]
@@ -302,6 +303,8 @@ def inspect(con,engine,cycle,review,now,*,review_deadline=None):
     if resources and resources.get("capacity_policy_sha256") is not None and digest(reservations.policy())!=resources["capacity_policy_sha256"]:
         raise PermissionError("step_preflight_capacity_policy_changed")
     for key,result in results.items():
+        if REGISTRY.by_id.get(steps[key]["capability_id"])!=descriptors[key]:
+            raise PermissionError("step_preflight_descriptor_changed")
         if result["step_preflight_grant_verified"] and match(grants,cycle,revision,review,steps[key],finished) is None:
             raise PermissionError("step_preflight_grant_expired")
     store_or_check(con,review,record=False,now=finished)

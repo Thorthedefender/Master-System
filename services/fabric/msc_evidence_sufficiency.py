@@ -71,6 +71,9 @@ def assess(evidence,manifest,graph,seed):
             tier="unknown"
     policy=POLICY[tier]
     bound=seed["initial_planning_score_ceiling"]
+    import math
+    if type(bound) not in (int,float) or not math.isfinite(bound) or not 0<=bound<=1:
+        raise ValueError("evidence_initial_support_invalid")
     # Native retained records are not authenticated independent evidence.
     # Do not accept caller claims of independence or count repetitions.
     diversity=source_diversity(manifest)

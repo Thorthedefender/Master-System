@@ -109,6 +109,7 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
     scheduler.tx(con);current=clock(now)
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
+    control=admission.load(con)
     from services.fabric import msc_autonomy_cancellation as cancellation
     task=tasks.load(con,tid)
     cancellation.require_not_cancelled(con,task)
@@ -122,6 +123,8 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
             raise PermissionError("autonomy_attempt_clock_regressed")
         if prior["start"]["lease_sha256"]!=lease["lease_sha256"]:
             raise PermissionError("autonomy_attempt_lease_changed")
+        if admission.load(con)!=control or leases.current_lease(con,tid,generation,holder,token,current,environ=environ)!=task:
+            raise PermissionError("autonomy_attempt_admission_changed")
         return prior["start"]
     from services.fabric import msc_autonomy_dependencies as dependencies
     dependencies.require_satisfied(con,task,current)
@@ -145,7 +148,7 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
     if load(con,aid)!={"start":r,"ack":None}:
         raise ValueError("autonomy_attempt_start_readback")
     admission.require_open(con)
-    if leases.current_lease(con,tid,generation,holder,token,current,environ=environ)!=task:
+    if admission.load(con)!=control or leases.current_lease(con,tid,generation,holder,token,current,environ=environ)!=task:
         raise PermissionError("autonomy_attempt_lease_changed")
     return r
 

@@ -88,8 +88,11 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
         "resource_admission":capacity,
         "execution_allowed":False,"grants_authority":False}
     receipt={**material,"lease_sha256":digest(material)}
-    con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?) ON CONFLICT(task_id) DO UPDATE SET generation=excluded.generation,receipt_json=excluded.receipt_json",
-                (tid,generation,json.dumps(receipt,sort_keys=True)))
+    if prior is None:
+        con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?)",(tid,generation,json.dumps(receipt,sort_keys=True)))
+    elif con.execute("UPDATE cognitive_autonomy_review_leases SET generation=?,receipt_json=? WHERE task_id=? AND generation=? AND receipt_json=?",
+        (generation,json.dumps(receipt,sort_keys=True),tid,prior["generation"],json.dumps(prior,sort_keys=True))).rowcount!=1:
+        raise PermissionError("autonomy_lease_claim_conflict")
     if load(con,tid)!=receipt or tasks.load(con,tid)!=reserved:
         raise ValueError("autonomy_lease_claim_readback")
     tasks.require_current(con,reserved,current,environ)
@@ -113,6 +116,12 @@ def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=Tr
     cancellation.require_not_cancelled(con,task)
     conflicts.require_fenced(con,task)
     tasks.require_current(con,task,current,environ,new_work=new_work)
+    if new_work:
+        from services.fabric import msc_autonomy_maintenance_windows as windows
+        schedule=scheduler.schedule_row(con,task["schedule_id"])
+        if schedule is None:
+            raise PermissionError("autonomy_lease_schedule_missing")
+        windows.require_continuous_lease(schedule[0]["definition"],expiry(r["issued_at"]),expiry(r["expires_at"]))
     return task
 
 def release(con,tid,generation,holder,token,now,*,environ=None):

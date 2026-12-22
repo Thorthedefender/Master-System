@@ -311,6 +311,8 @@ def inspect(con,engine,cycle,review,now,*,compensation_step_id=None,review_deadl
                 results[key].pop("isolated_transaction_rollback",None)
                 results[key].pop("isolated_committed_compensation",None)
                 results[key]["blockers"].append("native_impact_snapshot_unavailable_or_changed")
+    if review_deadline is not None and time.monotonic()>=review_deadline:
+        raise PermissionError("impact_preview_time_budget_exhausted")
     finished=datetime.now(timezone.utc)
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
         raise PermissionError("impact_preview_grant_or_clock_changed")

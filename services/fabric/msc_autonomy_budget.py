@@ -79,6 +79,8 @@ def open_budget(con,run_id,cycle_id,binding,limits,expires_at,now,*,environ=None
     con.execute("INSERT INTO cognitive_autonomy_budgets VALUES(?,?,?)",(run_id,cycle_id,json.dumps(r,sort_keys=True)))
     if load(con,run_id)[0]!=r:
         raise ValueError("autonomy_budget_open_readback")
+    if policy(environ)!=configured:
+        raise PermissionError("autonomy_budget_policy_changed_during_open")
     return r
 
 def load(con,run_id):

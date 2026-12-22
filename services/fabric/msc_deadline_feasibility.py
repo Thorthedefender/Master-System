@@ -122,6 +122,8 @@ def live_review(cycle,review,parallel,now,*,feasibility=None):
         return None
     if (parallel is None or parallel.get("native_parallel_sha256")!=digest({k:v for k,v in parallel.items() if k!="native_parallel_sha256"})
         or parallel.get("cycle_id")!=cycle["cycle_id"] or parallel.get("revision_sha256")!=rev["revision_sha256"]
+        or review.get("cycle_id",cycle["cycle_id"])!=cycle["cycle_id"] or review.get("execution_approval",False) is not False
+        or parallel.get("parallel_dispatch_allowed",False) is not False
         or review["revision_sha256"]!=rev["revision_sha256"] or parallel.get("review_receipt_sha256")!=review["receipt_sha256"]
         or parallel.get("execution_allowed") is not False or parallel.get("grants_authority") is not False
         or now.tzinfo is None or now.utcoffset() is None or now<instant(original["as_of"])):

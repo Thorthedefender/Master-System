@@ -40,7 +40,7 @@ def inventory(goal,world):
     result={}
     for row in records:
         key=row["entity_id"]
-        if type(key) is not str or key in seen:
+        if type(key) is not str or not 1<=len(key)<=256 or key in seen:
             raise ValueError("invalid_plan_target_inventory")
         seen.add(key)
         if (scope_allowed(row) and overlap(goal,row)
@@ -157,6 +157,8 @@ def recheck_live(engine,cycle):
         raise ValueError("decision_scope_live_world_unavailable")
     new=engine._world_context(cycle["goal"],cycle["observations"])
     checked=recheck_snapshot(receipt,new,cycle["goal"],retained_view=cycle["world_context"]["relevant_entities"])
-    return {**checked,**native_target_recheck(engine,cycle,receipt,new),"live_sample_rechecked":True,
+    native=native_target_recheck(engine,cycle,receipt,new)
+    recheck_snapshot(receipt,engine._world_context(cycle["goal"],cycle["observations"]),cycle["goal"],retained_view=cycle["world_context"]["relevant_entities"])
+    return {**checked,**native,"live_sample_rechecked":True,
         "complete_world_inventory_verified":False,"external_target_scan_performed":False,
         "execution_allowed":False,"grants_authority":False}

@@ -132,6 +132,19 @@ def verify_dependency_index(con,receipt):
     return index
 
 def wake(con,old_id,new_cycle,review,now):
+    if not con.in_transaction:
+        raise RuntimeError("deferred_wake_transaction_required")
+    con.execute("SAVEPOINT deferred_wake")
+    try:
+        result=_wake(con,old_id,new_cycle,review,now)
+    except BaseException:
+        con.execute("ROLLBACK TO deferred_wake")
+        con.execute("RELEASE deferred_wake")
+        raise
+    con.execute("RELEASE deferred_wake")
+    return result
+
+def _wake(con,old_id,new_cycle,review,now):
     """Caller must verify new stored cycle, current review grant and live sources
     inside the cooperative writer fence. Request only a fresh review, not execution.
     """
@@ -155,6 +168,7 @@ def wake(con,old_id,new_cycle,review,now):
         or review["operator_review_attested"] is not True or review["execution_approval"] is not False
         or not current(verify_cycle_validity(new_cycle),now)["within_window"]):
         raise PermissionError("deferred_wake_binding_denied")
+    verify_dependency_index(con,receipt)
     if status=="review_requested":
         prior=json.loads(wake_raw)
         old=verify_dependency_index(con,receipt)
@@ -196,6 +210,10 @@ def wake(con,old_id,new_cycle,review,now):
     if con.execute("UPDATE cognitive_deferred_decisions SET status='review_requested',wake_json=? WHERE cycle_id=? AND status='waiting'",
                    (json.dumps(result,sort_keys=True),old_id)).rowcount!=1:
         raise ValueError("deferred_wake_conflict")
+    saved=con.execute("SELECT status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(old_id,)).fetchone()
+    if saved is None or saved[0]!="review_requested" or saved[1]!=raw or json.loads(saved[2])!=result:
+        raise ValueError("deferred_wake_postcondition")
+    verify_dependency_index(con,receipt)
     return {**result,"duplicate":False}
 
 MAX_EVENT_PAGE=8

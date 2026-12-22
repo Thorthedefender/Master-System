@@ -1551,20 +1551,28 @@ class CognitiveCycleEngine:
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,stored)
-            corrections.require_not_corrected(con,stored["cycle_id"])
+            corrections.require_current_chain(con,stored["cycle_id"])
+            revision_ledger.verify_registered(con,stored)
             def apply():
                 result=checkpoints.initialize(con,stored,now)
                 if uncertain_step_id is not None:
                     checkpoints.report_uncertain(con,stored,uncertain_step_id,now)
                     result=checkpoints.recovery(con,stored)
                 return result
+            def finish(result):
+                finished=datetime.now(timezone.utc)
+                if plan_review_receipt(stored,authorize_plan_review(headers,body,now=finished))!=review:
+                    raise PermissionError("checkpoint_review_grant_changed")
+                require_current_validity(stored,finished)
+                store_or_check_plan_review(con,review,record=False,now=finished)
+                return result
             if operation_key is None:
-                return apply()
+                return finish(apply())
             binding=decision_operations.bind(operation_key,"plan_checkpoint_review",review,{"uncertain_step_id":uncertain_step_id})
             operation=decision_operations.atomic_local(con,binding,apply,
                 lambda result:decision_operations.reconcile_checkpoints(con,stored,result,uncertain_step_id),now)
             local_postconditions.require_verified(con,binding,stored,review,now)
-            return operation
+            return finish(operation)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

@@ -75,3 +75,19 @@ class LeaseTests(unittest.TestCase):
         self.con.execute("DELETE FROM cognitive_autonomy_review_leases")
         with self.assertRaises(PermissionError):self.claim(queued)
         self.assertEqual(t.load(self.con,queued["task_id"]),queued)
+
+    def test_resealed_generation_cannot_skip_reservation_history(self):
+        receipt=self.claim()["lease"]
+        receipt["generation"]=2
+        receipt["lease_sha256"]=digest({k:v for k,v in receipt.items() if k!="lease_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_review_leases SET generation=2,receipt_json=?",(json.dumps(receipt),))
+        with self.assertRaisesRegex(ValueError,"generation_history_invalid"):l.load(self.con,self.task["task_id"])
+
+    def test_direct_lease_recovery_requires_attempt_reconciliation(self):
+        from services.fabric import msc_autonomy_attempts as attempts
+        claim=self.claim(seconds=1);task=claim["task"]
+        attempts.start(self.con,task["task_id"],1,"review-one",claim["token"],self.now,environ=self.e)
+        later=self.now+timedelta(seconds=1)
+        with self.assertRaisesRegex(PermissionError,"attempt_recovery_required"):
+            l.recover(self.con,task["task_id"],task["revision"],task["task_sha256"],later,environ=self.e)
+        self.assertEqual(attempts.recover(self.con,task["task_id"],task["revision"],task["task_sha256"],later,environ=self.e)["state"],"HELD")

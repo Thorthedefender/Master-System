@@ -74,3 +74,16 @@ class ScopedReplayTests(unittest.TestCase):
         self.assertEqual(t.load(self.con,task["task_id"]),task)
         self.con.execute("DROP TRIGGER corrupt_replay")
         self.assertEqual(self.request(p,e)["status"],"REVIEW_RECORDED")
+
+    def test_stop_resume_epoch_invalidates_prior_replay_grant(self):
+        from services.fabric import msc_autonomy_pause as pause, msc_autonomy_resume as resume
+        from tests.test_pr37_autonomy_resume import ResumeTests,TOKEN as RESUME_TOKEN
+        task,old=self.stopped();grant=self.grant(old)
+        pause.pause(self.con,0,0,self.now)
+        ready=resume.preview(self.con,self.now,environ=self.e)
+        resume.resume(self.con,ready["control_revision"],ready["preview_sha256"],RESUME_TOKEN,self.now,
+            environ=ResumeTests.resume_grant(self,ready))
+        fresh=r.preview(self.con,task["task_id"],self.now,environ=self.e)
+        self.assertNotEqual(old["preview_sha256"],fresh["preview_sha256"])
+        with self.assertRaisesRegex(PermissionError,"preview_changed"):self.request(old,grant)
+        self.assertEqual(self.request(fresh,self.grant(fresh))["status"],"REVIEW_RECORDED")

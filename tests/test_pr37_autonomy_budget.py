@@ -76,3 +76,18 @@ class BudgetTests(unittest.TestCase):
         self.assertTrue(self.con.in_transaction)
         self.con.execute("DROP TRIGGER corrupt_debit")
         self.assertTrue(self.charge("a")["new_debit"])
+
+    def test_linked_run_requires_current_checkpoint_and_nonterminal_state(self):
+        from services.fabric import msc_autonomy_runs as runs
+        from unittest.mock import patch
+        self.open()
+        self.con.execute("CREATE TABLE cognitive_autonomy_runs(run_id TEXT,cycle_id TEXT)")
+        self.con.execute("INSERT INTO cognitive_autonomy_runs VALUES('run','c')")
+        cp={"checkpoint_sha256":"checkpoint"}
+        with patch.object(runs,"load",return_value=({},cp,None,{})):
+            with self.assertRaises(PermissionError):self.charge("a")
+            self.assertTrue(b.charge(self.con,"run",BIND,"a",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="checkpoint")["new_debit"])
+        with patch.object(runs,"load",return_value=({},cp,{"reason":"cancelled"},{})):
+            with self.assertRaises(PermissionError):
+                b.charge(self.con,"run",BIND,"b",None,COST,ACTION,NOW,environ=ENV,linked_checkpoint_sha256="checkpoint")
+        self.assertEqual(b.load(self.con,"run")[1],COST)

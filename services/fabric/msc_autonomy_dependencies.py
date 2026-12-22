@@ -4,6 +4,7 @@ A local acknowledgment can satisfy only a LOCAL_REVIEW_RECORDED dependency.
 VERIFIED_OUTCOME remains held until an independent native verifier exists.
 """
 import json
+from services.fabric.msc_autonomy_atomic import atomic
 from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_attempts as attempts
 from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
@@ -119,9 +120,14 @@ def outcome(con,parent,kind,now):
         raise ValueError("autonomy_dependency_attempt_limit")
     if not rows:
         return "PARENT_REVIEW_PENDING",None
-    pair=attempts.load(con,rows[0][0]);ack=pair["ack"]
-    if expiry(pair["start"]["recorded_at"])>now or (ack and expiry(ack["recorded_at"])>now):
-        raise PermissionError("autonomy_dependency_clock_regressed")
+    pairs=[attempts.load(con,aid) for (aid,) in rows]
+    for pair in pairs:
+        ack=pair["ack"]
+        if expiry(pair["start"]["recorded_at"])>now or (ack and expiry(ack["recorded_at"])>now):
+            raise PermissionError("autonomy_dependency_clock_regressed")
+    if any(pair["ack"] is None or pair["ack"]["reason"] in ("dispatch_uncertain","lease_expired") for pair in pairs):
+        return "PARENT_EFFECT_UNCERTAIN",None
+    ack=pairs[0]["ack"]
     if ack is not None and ack["reason"]=="review_recorded":
         return "LOCAL_REVIEW_RECORDED",ack["receipt_sha256"]
     return "PARENT_REVIEW_PENDING",None
@@ -157,6 +163,7 @@ def inspect(con,child,now,*,_cache=None,_depth=0):
     cache[cache_key]=result
     return result
 
+@atomic
 def progress(con,now,*,after="",limit=8,environ=None):
     """Bounded native local dependency progression; never claims or executes a task."""
     scheduler.tx(con);current=clock(now);admission.require_open(con)

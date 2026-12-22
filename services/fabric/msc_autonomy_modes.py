@@ -153,4 +153,6 @@ def _transition(con,headers,body,*,environ=None,now=None):
     r["mode_sha256"]=digest(r)
     con.execute("INSERT INTO cognitive_autonomy_modes VALUES(?,?,?)",
                 (r["revision"],r["previous_sha256"],json.dumps(r,sort_keys=True)))
+    if grant not in policy(os.environ if environ is None else environ):
+        raise PermissionError("autonomy_mode_grant_changed_during_transition")
     return r

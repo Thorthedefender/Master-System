@@ -92,8 +92,15 @@ def native_observations(engine,cycle,expected):
     if type(revision) is not int or revision<0:
         return {},None
     records={}
-    for row in world["entities"]:
+    seen=set()
+    rows=world["entities"]
+    if type(rows) is not list or len(rows)>len(targets):
+        raise ValueError("effect_observation_target_inventory")
+    for row in rows:
         key=row["entity_id"]
+        if key not in targets or key in seen:
+            raise ValueError("effect_observation_target_inventory")
+        seen.add(key)
         if key in expected and key in retained and scope_allowed(row) and overlap(cycle["goal"],row) and row.get("freshness",{}).get("current_evidence_eligible") is True and row.get("temporal",{}).get("current_context_eligible") is not False:
             if key in records:
                 raise ValueError("duplicate_effect_observation")

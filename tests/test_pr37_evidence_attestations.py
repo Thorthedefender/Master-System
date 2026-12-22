@@ -49,3 +49,13 @@ class EvidenceAttestationTests(unittest.TestCase):
         row=self.signed("a",0)
         self.keys=self.keys[1:]
         with self.assertRaises(PermissionError):self.inspect([row])
+
+    def test_two_native_references_with_same_declared_origin_count_once(self):
+        self.cycle["context_manifest"]={"items":[
+            {"lane":"memory","reference":"one","observed_projection_sha256":"c"*64,
+             "origin":"ingest_artifact","source_reference_sha256":"9"*64},
+            {"lane":"world_entity","reference":"two","observed_projection_sha256":"e"*64,
+             "origin":"ingest_artifact","source_reference_sha256":"9"*64}]}
+        result=self.inspect([self.signed("a",0),self.signed("b",2)])
+        self.assertEqual(result["configured_disjoint_corroboration_count"],1)
+        self.assertFalse(result["configured_threshold_met"])

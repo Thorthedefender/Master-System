@@ -105,3 +105,19 @@ class OutcomeTests(unittest.TestCase):
         self.assertTrue(self.con.in_transaction)
         self.con.execute("DROP TRIGGER corrupt_proof")
         self.assertTrue(self.verify("local_recovery_effect")["local_effect_verified"])
+
+    def test_permanent_failure_is_not_generic_unverified_outcome(self):
+        from services.fabric import msc_autonomy_retry_classification as retry
+        claim=self.claim();start=self.start(claim)
+        retry.record(self.con,claim["task"]["task_id"],claim["lease"]["generation"],"review-one",claim["token"],
+            start["receipt_sha256"],"permission_denied",self.now,environ=self.e)
+        out=v.assess_task(self.con,self.task["task_id"],self.now)
+        self.assertEqual(out["status"],"permanent_failure_hold")
+        self.assertTrue(out["permanent_failure_hold"])
+        self.assertFalse(out["task_success_verified"])
+
+    def test_deleted_recovery_receipt_blocks_new_outcome_assessment(self):
+        claim,pin,env=self.prepared();self.apply(pin,env)
+        self.con.execute("DELETE FROM cognitive_autonomy_recovery_receipts")
+        with self.assertRaisesRegex(ValueError,"budget_history_gap"):
+            v.assess_task(self.con,pin["task_id"],self.now)

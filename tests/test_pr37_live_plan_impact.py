@@ -168,3 +168,24 @@ class NativeImpactTests(unittest.TestCase):
             os.environ[impact.ENV]="[]"
             with self.assertRaises(PermissionError):
                 impact.recheck_return(result,datetime.now(timezone.utc))
+
+    def test_isolated_native_rollback_restores_insert_and_update_without_live_write(self):
+        from services.fabric.msc_native_rollback_rehearsal import rehearse
+        before=self.dump()
+        for inputs in (self.inputs,{**self.inputs,"entity_id":"sensor-b","name":"Sensor beta"}):
+            with impact.snapshot(self.engine,time.monotonic()+3) as (con,revision,world):
+                footprint=impact.observe_footprint(con,revision,world,inputs,"Assess sensor evidence",[inputs["entity_id"]])
+                result=rehearse(con,revision,inputs,footprint)
+                self.assertTrue(result["isolated_transaction_rollback_passed"],result)
+                self.assertFalse(result["committed_effect_compensation_verified"])
+        self.assertEqual(before,self.dump())
+
+    def test_return_boundary_rejects_native_world_revision_drift(self):
+        con,cycle,review,now,grant,static=self.review_fixture()
+        with patch.dict(os.environ,{impact.ENV:json.dumps([grant])}),patch.object(impact,"verify_cycle_impact",return_value=static):
+            result=impact.inspect(con,self.engine,cycle,review,now)
+            self.assertTrue(result["steps"][0]["native_footprint_available"])
+            impact.recheck_return(result,datetime.now(timezone.utc),engine=self.engine,cycle=cycle,review=review)
+            self.world.observe(kind="sensor",name="Sensor beta",state={"ready":True},entity_id="sensor-b")
+            with self.assertRaises(ValueError):
+                impact.recheck_return(result,datetime.now(timezone.utc),engine=self.engine,cycle=cycle,review=review)

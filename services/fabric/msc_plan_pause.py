@@ -81,7 +81,7 @@ def atomic_transition(con,cycle,apply,*,resume=False):
     try:
         receipt=apply()
         p,r=latest(con,cycle["cycle_id"])
-        if (r if resume else p)!=receipt:
+        if (r if resume else p)!=receipt or digest(recovery(con,cycle))!=receipt["checkpoint_sha256"]:
             raise ValueError("plan_pause_write_postcondition")
     except BaseException:
         con.execute("ROLLBACK TO plan_pause_transition")

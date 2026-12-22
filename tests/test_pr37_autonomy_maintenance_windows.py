@@ -64,3 +64,11 @@ class SchedulerWindowTests(unittest.TestCase):
         self.apply([d]);r=self.nominate(environ=self.policy(d))
         self.assertTrue(r["maintenance_window"]["allowed"])
         self.assertEqual(r["maintenance_window"]["reason"],"weekly_window")
+
+    def test_second_aligned_historical_offset_caps_lease(self):
+        # Monrovia used UTC-00:44:30 in 1970, so a local minute
+        # boundary occurs at UTC second 30, not UTC second 0.
+        current=at(1970,1,5,0,45)+timedelta(seconds=20)
+        d={"maintenance_windows":policy([weekly(0,"00:00","00:01")],zone="Africa/Monrovia")}
+        self.assertTrue(w.assess(d,current)["allowed"])
+        self.assertEqual(w.cap_lease(d,current,current+timedelta(seconds=30)),current+timedelta(seconds=10))

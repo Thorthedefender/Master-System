@@ -67,3 +67,11 @@ class PostconditionTests(unittest.TestCase):
         record(self.con,self.b,self.review,NOW)
         with patch("services.fabric.msc_local_postconditions.store_or_check",return_value={**self.review,"receipt_sha256":"different"}):
             with self.assertRaises(PermissionError):self.check()
+
+    def test_strict_readback_does_not_adopt_missing_receipt(self):
+        from services.fabric.msc_decision_idempotency import record
+        record(self.con,self.b,self.review,NOW)
+        with self.assertRaises(ValueError):
+            check(self.con,self.b,self.c,self.review,NOW,allow_adoption=False)
+        expected=self.check()
+        self.assertEqual(check(self.con,self.b,self.c,self.review,NOW,allow_adoption=False),expected)

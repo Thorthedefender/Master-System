@@ -110,6 +110,8 @@ class ReviewBudget:
             return None
         return (self.started+self.horizon["limits"]["max_elapsed_ms"]*1000000)/1000000000
     def finish(self,cycle):
+        if verify_cycle_horizon(cycle)!=self.horizon:
+            raise ValueError("planning_review_horizon_changed")
         elapsed=self.check("final_budget_verification")
         result=live_budget(cycle,elapsed)
         elapsed=self.check("return")

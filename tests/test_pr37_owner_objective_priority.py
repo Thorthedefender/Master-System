@@ -38,16 +38,22 @@ def candidate(*args,**kwargs):
     c,r,d,created,seq,env=fixture(*args,**kwargs)
     return fairness.candidate(c,r,created,seq,NOW,environ=env)
 
+def batch(*specs):
+    fixtures=[fixture(cid,seq,**kwargs) for cid,seq,kwargs in specs]
+    grants=[d for _,_,d,_,_,env in fixtures if json.loads(env[priority.ENV])]
+    env={priority.ENV:json.dumps(grants)}
+    return [fairness.candidate(c,r,created,seq,NOW,environ=env) for c,r,_,created,seq,_ in fixtures]
+
 class OwnerPriorityTests(unittest.TestCase):
     def test_authenticated_owner_precedes_older_ordinary_and_discretionary(self):
-        rows=[candidate("ordinary",1,age=300),candidate("discretionary",2,explicit=False,age=300),
-              candidate("owner",3,owner=True)]
+        rows=batch(("ordinary",1,{"age":300}),("discretionary",2,{"explicit":False,"age":300}),
+              ("owner",3,{"owner":True}))
         self.assertEqual(fairness.choose(rows,{})["cycle_id"],"owner")
         self.assertTrue(rows[2]["owner_priority"]["owner_objective_authenticated"])
 
     def test_safety_never_displaced_by_owner_or_age(self):
-        rows=[candidate("owner",1,owner=True,age=300),candidate("safety",2,categories=["constraint"]),
-              candidate("ordinary",3,age=300)]
+        rows=batch(("owner",1,{"owner":True,"age":300}),("safety",2,{"categories":["constraint"]}),
+              ("ordinary",3,{"age":300}))
         self.assertEqual(fairness.choose(rows,{})["cycle_id"],"safety")
         self.assertEqual(candidate("mutation",4,owner=True,effect="write_requested")["owner_priority"]["tier"],0)
 
@@ -82,7 +88,7 @@ class OwnerPriorityTests(unittest.TestCase):
             self.assertEqual(fairness.choose([candidate("new"+str(n),n),old],{})["cycle_id"],"old")
 
     def test_persisted_mixed_queue_drains_in_priority_order(self):
-        rows=[candidate("ordinary",1),candidate("owner",2,owner=True),candidate("safe",3,categories=["conflict"])]
+        rows=batch(("ordinary",1,{}),("owner",2,{"owner":True}),("safe",3,{"categories":["conflict"]}))
         with sqlite3.connect(":memory:") as con:
             con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
             con.executemany("INSERT INTO cognitive_cycles VALUES(?)",[(r["cycle_id"],) for r in rows])
@@ -105,3 +111,7 @@ class OwnerPriorityTests(unittest.TestCase):
             with self.assertRaises(ValueError):fairness.nominate(con,[row],NOW)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_fair_review_nominations").fetchone()[0],0)
             self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0],1)
+
+    def test_mixed_policy_snapshots_denied(self):
+        with self.assertRaises(ValueError):
+            fairness.choose([candidate("owner",1,owner=True),candidate("ordinary",2)],{})

@@ -44,12 +44,19 @@ def precheck(request):
 
 def assess(con,cycle,review,request,*,environ=None,now=None,entrypoint="server_integrated"):
     cap,revision,method,route,effect=precheck(request)
+    from services.fabric import msc_autonomy_pause as admission
+    # The native engine also checks this before opening or charging a run.
+    # Keep the lower-level classifier usable in isolated contract fixtures.
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_admission_control'").fetchone():
+        admission.require_open(con)
     mode=status(con,environ=environ,now=now)
     if (mode["effective_mode"] not in MODES or request["action"] not in ALLOW[mode["effective_mode"]]
         or mode["revision"]!=request["mode_revision"] or mode.get("mode_sha256")!=request["mode_sha256"]):
         raise PermissionError("autonomy_action_mode_denied")
     native=REGISTRY.resolve(cap,entrypoint,revision=revision)
-    if (native.method,native.route)!=(method,route):
+    expected_permission="existing_inspection_boundary" if effect=="metadata_read" else "native_candidate_only_no_external_execution"
+    if ((native.method,native.route)!=(method,route) or native.permission_requirement!=expected_permission
+        or (effect=="metadata_read" and native.prerequisites!=())):
         raise PermissionError("autonomy_action_adapter_changed")
     pin=verify_cycle_plan_revision(cycle)
     expected={"project":cycle["runtime_context"]["project"],"cycle_id":cycle["cycle_id"],

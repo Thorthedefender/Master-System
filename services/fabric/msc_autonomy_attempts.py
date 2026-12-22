@@ -3,6 +3,7 @@
 No attempt receipt permits sending external requests. Incomplete attempts
 block another reservation until explicit reconciliation; no automatic retry.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from datetime import timedelta
 from services.fabric import msc_autonomy_tasks as tasks
@@ -78,6 +79,7 @@ def pending(con,tid,generation):
     result=load(con,identity(tid,generation))
     return result["start"] if result and result["ack"] is None else None
 
+@atomic
 def start(con,tid,generation,holder,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
     from services.fabric import msc_autonomy_pause as admission
@@ -113,12 +115,18 @@ def start(con,tid,generation,holder,token,now,*,environ=None):
         "execution_allowed":False,"grants_authority":False,"external_effect_verified":False})
     con.execute("INSERT INTO cognitive_autonomy_attempts VALUES(?,?,?,?,?)",
                 (aid,tid,task["schedule_id"],generation,json.dumps(r,sort_keys=True)))
+    if load(con,aid)!={"start":r,"ack":None}:
+        raise ValueError("autonomy_attempt_start_readback")
     return r
 
+@atomic
 def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
     scheduler.tx(con);current=clock(now)
-    if reason not in ACKS or (reason=="local_failure_classified")!=(classification_sha256 is not None) or (reason in ("dispatch_uncertain","lease_expired") and hold is None):
+    if type(reason) is not str or reason not in ACKS or (reason=="local_failure_classified")!=(classification_sha256 is not None) or (reason in ("dispatch_uncertain","lease_expired") and hold is None):
         raise ValueError("autonomy_attempt_ack_reason_invalid")
+    pair=load(con,start["attempt_id"])
+    if pair is None or pair["start"]!=start or pair["ack"] is not None:
+        raise PermissionError("autonomy_attempt_ack_start_changed")
     if current<expiry(start["recorded_at"]):
         raise PermissionError("autonomy_attempt_clock_regressed")
     material={"schema":SCHEMA,"attempt_id":start["attempt_id"],"start_sha256":start["receipt_sha256"],
@@ -129,8 +137,11 @@ def append_ack(con,start,reason,now,hold=None,*,classification_sha256=None):
         material["classification_sha256"]=classification_sha256
     r=seal(material)
     con.execute("INSERT INTO cognitive_autonomy_attempt_acks VALUES(?,?)",(r["attempt_id"],json.dumps(r,sort_keys=True)))
+    if load(con,r["attempt_id"])!={"start":start,"ack":r}:
+        raise ValueError("autonomy_attempt_ack_readback")
     return r
 
+@atomic
 def acknowledge(con,tid,generation,holder,token,expected_start_sha256,reason,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
     if type(reason) is not str or reason not in ACKS-{"lease_expired","local_failure_classified"}:
@@ -158,6 +169,7 @@ def acknowledge(con,tid,generation,holder,token,expected_start_sha256,reason,now
         leases.current_lease(con,tid,generation,holder,token,current,environ=environ,new_work=False)
     return append_ack(con,prior["start"],reason,current,hold)
 
+@atomic
 def recover(con,tid,revision,task_sha,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
     task=tasks.load(con,tid);lease=leases.load(con,tid)

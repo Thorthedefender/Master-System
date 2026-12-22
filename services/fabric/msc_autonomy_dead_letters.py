@@ -35,6 +35,23 @@ REQUIREMENTS={
     "expired":"fresh_authorized_task_window",
 }
 
+def unresolved_schedule_attempt(con,sid,current):
+    rows=con.execute("""SELECT a.attempt_id FROM cognitive_autonomy_attempts a
+        LEFT JOIN cognitive_autonomy_attempt_acks k ON a.attempt_id=k.attempt_id
+        WHERE a.schedule_id=? AND k.attempt_id IS NULL ORDER BY a.attempt_id LIMIT ?""",
+        (sid,tasks.MAX_TASKS*attempts.MAX_ATTEMPTS+1)).fetchall()
+    if len(rows)>tasks.MAX_TASKS*attempts.MAX_ATTEMPTS:
+        raise ValueError("autonomy_dead_letter_attempt_limit")
+    for (aid,) in rows:
+        start=attempts.load(con,aid)["start"]
+        task=tasks.load(con,start["task_id"]);lease=leases.load(con,start["task_id"])
+        if current<expiry(start["recorded_at"]):
+            raise PermissionError("autonomy_dead_letter_clock_regressed")
+        if (task["state"]!="RESERVED" or lease is None or lease["generation"]!=start["generation"]
+            or current>=expiry(lease["expires_at"])):
+            return True
+    return False
+
 def inspect_task(con,tid,now,*,schedule_cache=None):
     scheduler.tx(con);current=clock(now);task=tasks.load(con,tid);sid=task["schedule_id"]
     if current<expiry(task["changed_at"]):
@@ -111,9 +128,12 @@ def inspect_task(con,tid,now,*,schedule_cache=None):
             # individual expiry/state check above determines that condition.
             if str(exc) not in SCHEDULE_BLOCKERS:
                 raise
-            cache[sid]=(SCHEDULE_BLOCKERS[str(exc)],None)
+            reason=SCHEDULE_BLOCKERS[str(exc)]
+            if reason=="schedule_attempt_unresolved" and not unresolved_schedule_attempt(con,sid,current):
+                reason=None
+            cache[sid]=(reason,None)
     schedule_reason,budget_head=cache[sid]
-    if schedule_reason and (schedule_reason!="schedule_attempt_unresolved" or "attempt_unresolved" in reasons):
+    if schedule_reason:
         reasons.add(schedule_reason)
     if not reasons:
         return None
@@ -139,6 +159,10 @@ def page(con,now,*,after="",limit=8):
     # An orphan cannot be represented by a task page; fail closed instead of
     # returning a deceptively empty inventory.
     for table,key,parent,parent_key in (
+        ("cognitive_autonomy_task_events","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_attempts","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_attempt_acks","attempt_id","cognitive_autonomy_attempts","attempt_id"),
         ("cognitive_autonomy_retry_classifications","attempt_id","cognitive_autonomy_attempts","attempt_id"),

@@ -42,6 +42,8 @@ def parse(observations,graph):
     return result
 
 def cas(value,op):
+    if not model_value(value) or not operation(op):
+        raise ValueError("invalid_rollback_model_operation")
     if value!=op["expected"]:
         return value,False
     return op["replacement"],True
@@ -53,9 +55,9 @@ def verify_model(fixture):
     compensation=fixture["compensation"]
     changed,applied=cas(initial,forward)
     restored,compensated=cas(changed,compensation)
-    stale=changed+1
+    stale=changed-1 if changed==MAX_VALUE else changed+1
     preserved,stale_applied=cas(stale,compensation)
-    forward_stale=initial+1
+    forward_stale=initial-1 if initial==MAX_VALUE else initial+1
     forward_preserved,forward_stale_applied=cas(forward_stale,forward)
     checks={"forward_applied":applied and changed!=initial,
             "compensation_restored_initial":applied and compensated and restored==initial,

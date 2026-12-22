@@ -16,7 +16,8 @@ class TaskTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
         self.path=Path(tmp.name)/"tasks.sqlite3";self.con=sqlite3.connect(self.path);self.addCleanup(self.con.close)
         self.con.execute("PRAGMA foreign_keys=ON")
-        self.con.executescript(m.DDL+s.DDL+t.DDL);self.con.execute("BEGIN IMMEDIATE")
+        from services.fabric import msc_autonomy_review_leases as leases
+        self.con.executescript(m.DDL+s.DDL+t.DDL+leases.DDL);self.con.execute("BEGIN IMMEDIATE")
         self.g=grant(mode="OBSERVE");change(self.con,self.g)
         self.e={**env(self.g),s.ENV:json.dumps([definition()])}
         s.reconcile(self.con,0,NOW,environ=self.e)

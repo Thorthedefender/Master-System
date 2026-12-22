@@ -1233,6 +1233,8 @@ class CognitiveCycleEngine:
             parallel=native_parallel.native_review_waves(stored,review,impact)
             state=checkpoints.recovery(con,stored) if checkpoints.load(con,stored) is not None else None
             isolation=native_isolation.live_review(stored,review,live,impact,state["uncertainties"] if state else [])
+            from services.fabric.msc_completion_aggregation import current_review as current_completion_review
+            completion=current_completion_review(stored,state,isolation)
             deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc))
             budget=native_horizon.live_budget(stored,monotonic_ns()-review_started)
             finished=datetime.now(timezone.utc)
@@ -1242,7 +1244,7 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
             return {**result,"live_step_feasibility":live,"live_plan_impact":impact,"live_evidence_corroboration":evidence_report,
-                "live_parallel_review":parallel,"live_branch_isolation":isolation,"live_deadline_review":deadline,"live_horizon_budget":budget}
+                "live_parallel_review":parallel,"live_branch_isolation":isolation,"live_deadline_review":deadline,"live_horizon_budget":budget,"live_completion_review":completion}
 
 
     @contextual("cycle")
@@ -1373,9 +1375,17 @@ class CognitiveCycleEngine:
             now=datetime.now(timezone.utc)
             require_current_validity(stored,now)
             store_or_check_plan_review(con,review,record=False,now=now)
+            revision_ledger.verify_registered(con,stored)
             if expected_pause_sha256 is None:
                 return pause_control.pause(con,stored,review,now)
-            return pause_control.resume(con,stored,review,expected_pause_sha256,now)
+            receipt=pause_control.resume(con,stored,review,expected_pause_sha256,now)
+            verify_current_cycle(self,stored)
+            finished=datetime.now(timezone.utc)
+            if plan_review_receipt(stored,authorize_plan_review(headers,body,now=finished))!=review:
+                raise PermissionError("plan_resume_grant_changed")
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            return receipt
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1393,6 +1403,7 @@ class CognitiveCycleEngine:
                 raise PermissionError("plan_review_grant_changed")
             now=datetime.now(timezone.utc)
             store_or_check_plan_review(con,review,record=False,now=now)
+            revision_ledger.verify_registered(con,stored)
             return cancellation.cancel(con,stored,review,reason,now)
 
     @contextual("cycle")
@@ -1821,7 +1832,24 @@ class CognitiveCycleEngine:
                 final.append(refreshed)
             if checkpoints.digest(owner_priority.policy())!=policy_sha:
                 raise PermissionError("owner_objective_priority_changed")
-            return fairness.nominate(con,final,finished)
+            nomination=fairness.nominate(con,final,finished)
+            if nomination["status"]=="review_nominated":
+                selected=next((i for i,r in enumerate(reviews) if r["cycle_id"]==nomination["cycle_id"]),None)
+                if selected is None:
+                    raise ValueError("fair_review_nomination_binding")
+                stored=final_candidates[selected][0]
+                review=reviews[selected]
+                item=requests[selected]
+                revision_ledger.verify_registered(con,stored)
+                verify_current_cycle(self,stored)
+                checked=datetime.now(timezone.utc)
+                if plan_review_receipt(stored,authorize_plan_review(item["headers"],item["body"],now=checked))!=review:
+                    raise PermissionError("fair_review_grant_changed_after_nomination")
+                require_current_validity(stored,checked)
+                store_or_check_plan_review(con,review,record=False,now=checked)
+                if checkpoints.digest(owner_priority.policy())!=policy_sha:
+                    raise PermissionError("owner_objective_priority_changed")
+            return nomination
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))

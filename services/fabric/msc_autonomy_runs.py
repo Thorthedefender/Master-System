@@ -4,6 +4,7 @@ No execution lease, automatic recovery dispatch or public write endpoint.
 All changes share the cognitive store transaction with the budget ledger.
 """
 import json
+import sqlite3
 from services.fabric import msc_autonomy_budget as budget
 from services.fabric import msc_autonomy_modes as modes
 from services.fabric import msc_autonomy_allowlist as allowlist
@@ -166,3 +167,30 @@ def recover(con,run_id,now,*,environ=None):
         "clock_regressed":current<expiry(terminal["closed_at"] if terminal else cp["last_charged_at"]),
         "automatic_resume_allowed":False,"external_execution_recovered":False,
         "execution_allowed":False,"grants_authority":False}
+
+
+def close_mode_mismatches(con,mode,now,*,limit=32):
+    """Close incompatible *local review runs*, not external workers.
+    Mode OFF must remain effective even if a retained run is corrupt.
+    """
+    budget.require_tx(con)
+    if type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("autonomy_mode_reconciliation_limit")
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT ?",(limit+1,)).fetchall()
+    closed=held=0
+    for (rid,) in rows[:limit]:
+        con.execute("SAVEPOINT autonomy_mode_run_reconcile")
+        try:
+            run,_,terminal,_=load(con,rid)
+            if terminal is None and (mode["effective_mode"]=="OFF" or run["binding"]["mode_sha256"]!=mode.get("mode_sha256")):
+                receipt=close(con,rid,"mode_changed",now)
+                if load(con,rid)[2]!=receipt:
+                    raise ValueError("autonomy_mode_run_close_mismatch")
+                closed+=1
+        except (ValueError,PermissionError,KeyError,TypeError,OverflowError,sqlite3.Error):
+            con.execute("ROLLBACK TO autonomy_mode_run_reconcile")
+            held+=1
+        finally:
+            con.execute("RELEASE autonomy_mode_run_reconcile")
+    return {"local_review_runs_closed":closed,"local_review_runs_held":held,"more_active_runs":len(rows)>limit,
+        "external_workers_stopped_verified":False,"execution_allowed":False,"grants_authority":False}

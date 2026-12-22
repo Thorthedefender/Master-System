@@ -1550,3 +1550,31 @@ Next scoped repairs:
 - PR37-174: Resource admission
 - PR37-175: Active run deduplication
 - PR37-176: Task expiry
+
+
+## Continued repair batch — PR37-167–176
+
+- 167 (`597afc3`): replay preview binds the current admission-control revision/hash, invalidating old grants across stop/resume; bounded duplicate-key-rejecting receipt read. PARTIAL: review-only, no actual reopen/reset/independent reconciliation.
+- 168 (`cfeb3ec`): exact cancellation receipt schema and equal-time unresolved attempt validation; retained conflict lock remains reconciliation evidence. PARTIAL: no native worker cancellation or independent effect verification; equal-time acknowledged history cannot always be reconstructed.
+- 169 (`1231905`): drain counts orphaned local evidence and automatically includes installed review-run inventory. PARTIAL: local logical drain only; no physical worker quiescence.
+- 170 (`1ae3f3e`, `0a0042c`): direct review-run open and charge enforce installed persistent admission controls; explicit exhausted-history denial. PARTIAL: local admission stop, not a system-wide worker kill switch; legacy isolated run stores without control tables retain compatibility.
+- 171 (`f19d2bc`): resume binds installed run inventory, all retained task events and parent nomination identities; bounded evidence byte count. PARTIAL: local review reopening only; no physical worker readiness.
+- 172 (`93990cd`): every retained parent attempt is checked before a local dependency can satisfy; earlier unresolved evidence blocks later acknowledgment; progression page atomic. PARTIAL: no independent native outcome adapter or automatic background progression.
+- 173 (`d31a7c4`): acquisition rechecks conflicting targets excluding only the newly reserved task; settlement requires exact persisted successor and historical predecessor. PARTIAL: local capability-target locks, not distributed external-resource locks.
+- 174 (`12d3482`): cgroup ancestor memory.high included in headroom, bounded occupied inventory, exact admission receipt fields, persisted task/lease/window recheck. PARTIAL: sampled local capacity only, not enforced physical worker quotas; legacy attempt entry can omit recheck while native path requests it.
+- 175 (`f560a19`): new runs retain canonical active-key revision material and recompute key on load; legacy binding comparison preserved. PARTIAL: exact local review dedup only, no external active-run identity or distributed coordination.
+- 176 (`a43fe83`): expiry reconciliation receipts preserve retained uncertainty event hashes and conflict lock identity even if auxiliary hold is missing. PARTIAL: explicit local expiry settlement, not physical worker termination or background expiry enforcement.
+- Ten new repository regression methods committed: `ed2f723`, `8cc899d`, `048b8d6`, `c5983a9`, `834f83f`, `31d491c`, `8ecc54b`, `8e74619`, `a12b452`, `875a4b6`. Not executed: local git ls-remote failed DNS (exit 128).
+- Executed eight isolated checks against exact fetched PR37-174 module, verified git blob `94b265d979d7cb227c6a9599e0d5b6ff40db51ad`, with mocked imported dependencies, temporary SQLite tables and synthetic cgroup files: valid recheck, stale task, expired lease, resealed extra authority, occupied union deduplication, registry bound, ancestor memory.high and pressure denial. 8/8 passed in 0.009s. Not full repository integration or live host acceptance.
+- All ten remain PARTIAL_VALIDATION_PENDING. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged. Forward implementation after 184 remains paused.
+
+Counts (unique authoritative transaction IDs): {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"OPEN":316}.
+Remaining later scoped repairs:
+- PR37-177: Recurring schedule revision
+- PR37-178: Missed-run policy
+- PR37-179: Maintenance windows
+- PR37-180: Idle workload policy
+- PR37-181: Curiosity proposals
+- PR37-182: Health-triggered diagnosis
+- PR37-183: Preauthorized recovery automation
+- PR37-184: Task success validation

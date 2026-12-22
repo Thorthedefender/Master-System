@@ -59,3 +59,11 @@ class FairnessTests(unittest.TestCase):
     def test_corrupt_history_fails_closed(self):
         self.con.execute("DELETE FROM cognitive_autonomy_task_events")
         with self.assertRaises(ValueError):f.inspect(self.con,self.now,environ=self.e)
+
+    def test_retained_uncertainty_consumes_capacity_after_reservation_ends(self):
+        r=self.reserve()
+        held=self.transition("HELD","dispatch_uncertain",r)
+        self.assertEqual(held["state"],"HELD")
+        result=f.inspect(self.con,self.now,environ=self.e)
+        self.assertEqual(result["reserved_count"],0)
+        self.assertEqual(result["occupied_capacity_count"],1)

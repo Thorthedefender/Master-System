@@ -72,3 +72,13 @@ class SchedulerWindowTests(unittest.TestCase):
         d={"maintenance_windows":policy([weekly(0,"00:00","00:01")],zone="Africa/Monrovia")}
         self.assertTrue(w.assess(d,current)["allowed"])
         self.assertEqual(w.cap_lease(d,current,current+timedelta(seconds=30)),current+timedelta(seconds=10))
+
+    def test_continuous_lease_cannot_cross_exception(self):
+        from datetime import datetime,timezone,timedelta
+        from services.fabric import msc_autonomy_maintenance_windows as w
+        at=datetime(2026,1,1,tzinfo=timezone.utc)
+        cutoff=at+timedelta(seconds=3)
+        definition={"maintenance_windows":{"timezone":"UTC","weekly":[],"exceptions":[
+            {"exception_id":"short","start_at":at.isoformat(),"end_at":cutoff.isoformat(),"allow":True}]}}
+        self.assertEqual(w.require_continuous_lease(definition,at,cutoff),cutoff)
+        with self.assertRaises(PermissionError):w.require_continuous_lease(definition,at,cutoff+timedelta(seconds=1))

@@ -102,9 +102,20 @@ def nominate(con,rows,now):
     # Native nomination timestamps are server-owned. A regressed clock
     # must not make an older candidate appear newly aged or newly served.
     instant(now.isoformat())
-    latest=con.execute("SELECT created_at FROM cognitive_fair_review_nominations ORDER BY sequence DESC LIMIT 1").fetchone()
-    if latest and instant(latest[0])>now:
-        raise PermissionError("fair_review_clock_regressed")
+    history=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json,created_at FROM cognitive_fair_review_nominations ORDER BY sequence LIMIT 4097").fetchall()
+    if len(history)>4096:
+        raise PermissionError("fair_review_history_capacity")
+    seen_sequences=set()
+    last_at=None
+    for row in history:
+        _,receipt=verify_saved(row[:5])
+        at=instant(row[5])
+        if at>now or (last_at is not None and at<last_at):
+            raise PermissionError("fair_review_clock_regressed")
+        if receipt["sequence"] in seen_sequences:
+            raise ValueError("fair_review_causal_sequence_reused")
+        seen_sequences.add(receipt["sequence"])
+        last_at=at
     eligible=[]
     last={}
     # Native causal sequences identify exactly one cycle across batches.

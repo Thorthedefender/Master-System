@@ -142,3 +142,90 @@ class RejectionTests(unittest.TestCase):
         changed,_=fixture("a","changed")
         self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='a'",(json.dumps(changed),))
         with self.assertRaises(ValueError):require_candidate_admission(self.con,fixture("b")[0])
+
+    def test_repeated_labels_renamed_graph_is_still_denied(self):
+        def graph(a,b,c,d,changed=False):
+            return {"declared":True,"entry_steps":[a,b],"steps":[
+                {"id":a,"capability_id":"world.state","depends_on":[]},
+                {"id":b,"capability_id":"world.state","depends_on":[]},
+                {"id":c,"capability_id":"world.observe","depends_on":[a]},
+                {"id":d,"capability_id":"world.observe","depends_on":[a if changed else b]}]}
+        self.c["evidence"]["plan_graph"]=graph("a","b","c","d")
+        self.con.execute("UPDATE cognitive_cycles SET result_json=? WHERE cycle_id='a'",(json.dumps(self.c),))
+        self.reject()
+        new,_=fixture("b",graph="renamed")
+        new["evidence"]["plan_graph"]=graph("w","x","y","z")
+        with self.assertRaisesRegex(PermissionError,"decision_rejected_unchanged_native_evidence"):
+            require_candidate_admission(self.con,new)
+        new["evidence"]["plan_graph"]=graph("w","x","y","z",changed=True)
+        require_candidate_admission(self.con,new)
+
+    def test_equivalence_search_exhaustion_holds_instead_of_permitting(self):
+        from services.fabric.msc_decision_rejections import equivalent_graph
+        graph={"declared":True,"entry_steps":["a","b"],"steps":[
+            {"id":"a","capability_id":"world.state","depends_on":[]},
+            {"id":"b","capability_id":"world.state","depends_on":[]}]}
+        self.c["evidence"]["plan_graph"]=graph
+        with self.assertRaisesRegex(PermissionError,"equivalence_search_exhausted"):
+            equivalent_graph(self.c,self.c,[0])
+
+class NativeRejectionPublicationTests(unittest.TestCase):
+    def test_authenticated_denial_blocks_fresh_native_candidate_after_restart(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from contextlib import closing
+        from datetime import timedelta
+        from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
+        from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+        from services.fabric.msc_logic_rules import LogicRuleStore
+        from services.fabric.msc_memory_fabric import MemoryFabricStore
+        from services.fabric.msc_world_model import WorldModelStore
+        from services.fabric import msc_reasoning_request as request
+        from services.fabric import msc_plan_approval as approval
+        from services.fabric.msc_context_manifest import bind_preflight,ContextHold
+        from services.fabric.msc_goal_normalization import SCHEMA as GOAL
+        from services.fabric.msc_plan_graph import SCHEMA as GRAPH
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            fabric=ExpandedCognitiveFabricStore(root/"fabric.sqlite3")
+            logic=LogicRuleStore(root/"logic.sqlite3")
+            memory=MemoryFabricStore(root/"memory.sqlite3",fabric)
+            world=WorldModelStore(root/"world.sqlite3",fabric,memory)
+            engine=CognitiveCycleEngine(root/"cycles.sqlite3",fabric,logic,memory,world)
+            token="test-scope-"+"s"*40
+            review_token="test-review-"+"r"*40
+            headers={"Authorization":"Bearer "+token}
+            body={"goal":"Review fixture evidence","constraints":[],"contract_revision":1,
+                "observations":{"fixture_input":True,
+                    "goal_contract":{"schema":GOAL,"outcome":"Review fixture evidence","scope":"legacy-shared",
+                        "effect":"read_only","permission":"review_only","completion_checks":[{"fact":"fixture_input","op":"eq","value":True}]},
+                    "plan_graph":{"schema":GRAPH,"entry_steps":["a"],"steps":[{"id":"a","goal_ref":"root","required":True,
+                        "depends_on":[],"capability_id":"world.state","capability_revision":1,"cost_ref":None,"risk_ref":None}]}},
+                "reasoning_request":{"schema":request.SCHEMA,"output_schema":request.OUTPUT_SCHEMA,
+                    "evidence_scope":{"project":"legacy-shared","sources":list(request.SOURCE_LANES)},"budget":dict(request.NATIVE_BUDGET)}}
+            with patch.dict("os.environ",{request.TOKEN_HASH_ENV:hashlib.sha256(token.encode()).hexdigest()}):
+                inputs,preflight=request.preflight_http(body,headers)
+                with bind_preflight(preflight,entrypoint="server_integrated"):
+                    first=engine.run(**inputs)["cycle"]
+                    pin=first["evidence"]["plan_revision"]
+                    review_body={"cycle_id":first["cycle_id"],"project":"legacy-shared","scope_sha256":pin["scope_sha256"],
+                        "revision_sha256":pin["revision_sha256"],"action":approval.ACTION}
+                    grant={**review_body,"grant_id":"review-fixture","reviewer":"owner",
+                        "token_sha256":hashlib.sha256(review_token.encode()).hexdigest(),
+                        "expires_at":(datetime.now(timezone.utc)+timedelta(minutes=5)).isoformat()}
+                    review_headers={"Authorization":"Bearer "+review_token}
+                    with patch.dict("os.environ",{approval.ENV:json.dumps([grant])}):
+                        engine.record_plan_review(review_headers,review_body)
+                        engine.reject_decision(review_headers,review_body,"owner_review_denial")
+                    restarted=CognitiveCycleEngine(root/"cycles.sqlite3",fabric,logic,memory,world)
+                    with self.assertRaises(ContextHold) as held:
+                        restarted.run(**inputs)
+                    self.assertIn("decision_rejected_unchanged_native_evidence",held.exception.gaps)
+                    with closing(restarted._connect()) as con:
+                        self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0],1)
+                    logic.create_rule(name="changed fixture rule",when=[{"fact":"fixture_input","op":"eq","value":True}],
+                                      then={"fixture_output":True},priority=50)
+                    new=restarted.run(**inputs)["cycle"]
+                    self.assertNotEqual(new["cycle_id"],first["cycle_id"])
+                    self.assertFalse(new["action"]["may_execute"])

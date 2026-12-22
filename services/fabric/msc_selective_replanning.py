@@ -11,12 +11,27 @@ SCHEMA="MSC-SELECTIVE-REPLAN-1.0"
 
 def dependency_material(cycle):
     source=cycle["evidence"]["source_dependencies"]
-    return digest({k:source[k] for k in ("dependencies","world_revision","rule_revision")})
+    material={k:source[k] for k in ("dependencies","world_revision","rule_revision")}
+    # Domain evidence is a separate native dependency lane. Ignore no
+    # revision/grant change just because the memory/world index is unchanged.
+    domain=cycle["evidence"].get("domain_adapter",{})
+    if domain.get("typed") is True:
+        material["domain_adapter"]=domain
+    return digest(material)
 
 def downstream(graph,seeds):
     affected=set(seeds)
-    for step_id in graph["order"]:
-        step=next(s for s in graph["steps"] if s["id"]==step_id)
+    steps={s["id"]:s for s in graph["steps"]}
+    order=graph["order"]
+    if len(steps)!=len(graph["steps"]) or len(order)!=len(steps) or set(order)!=set(steps) or len(order)>32:
+        raise ValueError("replan_graph_inventory_invalid")
+    preceding=set()
+    for step_id in order:
+        step=steps[step_id]
+        deps=step["depends_on"]
+        if type(deps) is not list or len(deps)!=len(set(deps)) or not set(deps)<=preceding:
+            raise ValueError("replan_graph_dependency_order_invalid")
+        preceding.add(step_id)
         if affected.intersection(step["depends_on"]):
             affected.add(step_id)
     return affected

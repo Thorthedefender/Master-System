@@ -1236,10 +1236,10 @@ class CognitiveCycleEngine:
             result=exec_preconditions.check_same_store_fence(con,self,stored,review,now)
             from services.fabric import msc_live_plan_feasibility as live_feasibility
             review_budget.check("native_feasibility")
-            live=live_feasibility.inspect(con,self,stored,review,now)
+            live=live_feasibility.inspect(con,self,stored,review,now,review_deadline=review_budget.deadline_seconds())
             from services.fabric import msc_live_plan_impact as live_impact
             review_budget.check("native_impact")
-            impact=live_impact.inspect(con,self,stored,review,datetime.now(timezone.utc))
+            impact=live_impact.inspect(con,self,stored,review,datetime.now(timezone.utc),review_deadline=review_budget.deadline_seconds())
             from services.fabric import msc_evidence_attestations as corroboration
             signed=[] if evidence_attestations is None else evidence_attestations
             review_budget.check("evidence_corroboration")
@@ -1254,7 +1254,7 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=finished)
             verify_current_cycle(self,stored)
             review_budget.check("impact_recheck")
-            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
+            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review,review_deadline=review_budget.deadline_seconds())
             finished=datetime.now(timezone.utc)
             if authorize_plan_review(headers,body,now=finished)!=grant:
                 raise PermissionError("execution_preflight_operator_grant_changed")
@@ -1269,7 +1269,7 @@ class CognitiveCycleEngine:
             review_budget.check("branch_isolation")
             state=checkpoints.recovery(con,stored) if checkpoints.load(con,stored) is not None else None
             isolation=native_isolation.live_review(stored,review,live,impact,state["uncertainties"] if state else [])
-            parallel=native_parallel.native_review_waves(stored,review,impact,isolation=isolation)
+            parallel=native_parallel.native_review_waves(stored,review,impact,isolation=isolation,feasibility=live)
             from services.fabric.msc_completion_aggregation import current_review as current_completion_review
             review_budget.check("deadline_projection")
             deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc),feasibility=live)

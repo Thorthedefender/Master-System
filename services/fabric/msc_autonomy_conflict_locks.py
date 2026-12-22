@@ -43,6 +43,9 @@ def require_available(con,task):
 
 def _require_available(con,task,*,exclude_task_id=None):
     scheduler.tx(con);resource=key(task)
+    for table in ("cognitive_autonomy_conflict_locks","cognitive_autonomy_dispatch_holds"):
+        if con.execute("SELECT 1 FROM "+table+" e LEFT JOIN cognitive_autonomy_tasks t ON e.task_id=t.task_id WHERE t.task_id IS NULL LIMIT 1").fetchone():
+            raise ValueError("autonomy_conflict_orphan_evidence")
     row=con.execute("SELECT task_id FROM cognitive_autonomy_conflict_locks WHERE resource_key=?",(resource,)).fetchone()
     if row:
         load(con,row[0])

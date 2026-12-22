@@ -36,7 +36,8 @@ CASES=("graph_and_candidate_hold","grant_and_local_postcondition","pause_resume_
        "cancel_fences_and_queue_cleanup","synthetic_completion_boundary","rollback_atomicity",
        "redacted_timeline_hold","revoked_grant_denial","database_integrity",
        "native_world_target_snapshot","withdrawal_timeline_fence","feedback_quarantine_inventory","atomic_pause_write_failure",
-       "native_rejection_publication_fence","native_correction_chain_and_transitive_invalidation")
+       "native_rejection_publication_fence","native_correction_chain_and_transitive_invalidation",
+       "transitive_cancellation_restart","atomic_finalizer_failure")
 
 def require(condition):
     if condition is not True:
@@ -344,6 +345,51 @@ def run():
                     db.execute("DELETE FROM cognitive_plan_review_approvals WHERE cycle_id='d'")
                     require(denies(lambda:corrections.verified_chain(db,"c"),ValueError))
         stage(CASES[17],correction_case)
+        def transitive_cancel_case():
+            a,b,c=[fixture(cid,i%2==1) for i,cid in enumerate(("a","b","c"))]
+            path=Path(tmp)/"cancel-chain.sqlite3"
+            init(path,[a,b,c])
+            from contextlib import closing
+            reviews=[authorize(cycle)[0] for cycle in (a,b,c)]
+            with closing(connect(path)) as db:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    for cycle,review in zip((a,b,c),reviews):
+                        approval.store_or_check(db,review,record=True,now=NOW)
+                        deferred.enqueue(db,cycle,review,NOW)
+                    deferred.wake(db,"a",b,reviews[1],NOW)
+                    deferred.wake(db,"b",c,reviews[2],NOW)
+                    receipt=cancellation.cancel(db,c,reviews[2],"operator_cancelled",NOW)
+                    require(receipt["invalidated_deferred_cycle_ids"]==["a","b","c"])
+            with closing(connect(path)) as db:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    require(cancellation.cancel(db,c,reviews[2],"operator_cancelled",NOW)==receipt)
+                    require(denies(lambda:cancellation.require_active(db,"c")))
+                    require(db.execute("SELECT COUNT(*) FROM cognitive_deferred_decisions WHERE status='superseded'").fetchone()[0]==3)
+        stage(CASES[18],transitive_cancel_case)
+        def finalizer_failure_case():
+            candidate=fixture("finalizer")
+            path=Path(tmp)/"finalizer.sqlite3"
+            init(path,[candidate])
+            review=authorize(candidate)[0]
+            binding=operations.bind("synthetic-finalizer-operation","record_plan_review",review,{})
+            from contextlib import closing
+            with closing(connect(path)) as db:
+                with db:
+                    db.execute("BEGIN IMMEDIATE")
+                    def fail(_):
+                        postconditions.require_verified(db,binding,candidate,review,NOW)
+                        raise ValueError("fixture finalizer failure")
+                    require(denies(lambda:operations.atomic_local(db,binding,
+                        lambda:approval.store_or_check(db,review,record=True,now=NOW),
+                        lambda r:require(r==review),NOW,finalize=fail),ValueError))
+                    require(operations.lookup(db,binding) is None)
+                    require(db.execute("SELECT COUNT(*) FROM cognitive_plan_review_approvals").fetchone()[0]==0)
+                    require(db.execute("SELECT COUNT(*) FROM cognitive_local_postconditions").fetchone()[0]==0)
+            with closing(connect(path)) as db:
+                require(operations.lookup(db,binding) is None)
+        stage(CASES[19],finalizer_failure_case)
         con.close()
     passed=len(results)==len(CASES) and all(r["passed"] for r in results)
     return {"schema":SCHEMA,"cases":results,"local_synthetic_gate_passed":passed,

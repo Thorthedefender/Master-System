@@ -75,7 +75,7 @@ def valid_inputs(capability,inputs):
     return type(inputs) is dict and (capability=="world.subscription" and not inputs
         or capability=="world.state" and set(inputs)=={"limit"} and type(inputs["limit"]) is int and 1<=inputs["limit"]<=200)
 
-def probe_world(engine,inputs,*,capability="world.state"):
+def probe_world(engine,inputs,*,capability="world.state",review_deadline=None):
     """Check a supported native read contract; never return entity/event data."""
     if not valid_inputs(capability,inputs):
         raise ValueError("world_probe_input_invalid")
@@ -89,8 +89,11 @@ def probe_world(engine,inputs,*,capability="world.state"):
     before=path.stat()
     if not stat.S_ISREG(before.st_mode) or before.st_nlink!=1:
         raise ValueError("world_native_store_aliased")
-    deadline=time.monotonic()+.5
-    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.25)) as con:
+    deadline=min(time.monotonic()+.5,review_deadline) if review_deadline is not None else time.monotonic()+.5
+    remaining=deadline-time.monotonic()
+    if remaining<=0:
+        raise ValueError("world_probe_review_budget_exhausted")
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=min(.25,remaining))) as con:
         con.execute("PRAGMA query_only=ON")
         con.set_progress_handler(lambda: int(time.monotonic()>=deadline),1000)
         before_version=con.execute("PRAGMA data_version").fetchone()[0]
@@ -179,6 +182,8 @@ def resource_check(con,cycle,revision,review,graph,now):
             r=reservations.verify(row)
             if reservations.stamp(now)<row[6] or r["capacity_policy_sha256"]!=digest(capacity):
                 raise ValueError("reservation_policy_or_clock_changed")
+            if reservations.stamp(now)<r["expires_at"]:
+                reservations.require_active_approval(con,r,now)
             # Expired rows cannot provide coverage. Retain their demand until
             # normal reconciliation releases them, conservatively.
             for k in DIMENSIONS:
@@ -202,6 +207,7 @@ def resource_check(con,cycle,revision,review,graph,now):
         capacity_sha=None
     sample=None
     active_reviews=None
+    wave_capacity=None
     try:
         measured=host.inspect(con,now)
         sample=measured["sample"]
@@ -209,7 +215,10 @@ def resource_check(con,cycle,revision,review,graph,now):
         if measured["blockers"]:
             blockers.append("host_review_headroom_insufficient")
         blockers.extend(cumulative_headroom(sample,active_reviews,[*other_demands,demand]))
-        needed=active_reviews+1
+        needed=active_reviews+max(1,len(other_demands)+1)
+        other_rate=sum((Fraction(d["cpu_ms"]*1000,d["elapsed_ms"]) for d in other_demands if d["elapsed_ms"]),Fraction(0))
+        wave_capacity={"cpu_milli":max(0,int(sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW-other_rate)),
+            "disk_bytes":max(0,sample["disk_free_bytes"]-host.MIN_DISK-needed*host.DISK_PER_REVIEW-sum(d["disk_bytes"] for d in other_demands))}
         spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW)
         if demand["cpu_ms"]*1000>spare*demand["elapsed_ms"]:
             blockers.append("reported_cpu_demand_exceeds_sampled_headroom")
@@ -219,9 +228,9 @@ def resource_check(con,cycle,revision,review,graph,now):
         sample=None
         blockers.append("host_capacity_measurement_unavailable")
     return {"blockers":sorted(set(blockers)),"sample":sample,"active_autonomy_reviews":active_reviews,
-            "reservation_sha256":reservation,"capacity_policy_sha256":capacity_sha}
+            "reservation_sha256":reservation,"capacity_policy_sha256":capacity_sha,"sampled_wave_capacity":wave_capacity if not blockers else None}
 
-def inspect(con,engine,cycle,review,now):
+def inspect(con,engine,cycle,review,now,*,review_deadline=None):
     """Caller owns the native transaction and freshly authenticated review."""
     if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise PermissionError("step_preflight_transaction_or_clock_required")
@@ -238,6 +247,7 @@ def inspect(con,engine,cycle,review,now):
         or len(graph["order"])!=len(steps) or set(static_rows)!=set(steps) or set(graph["order"])!=set(steps)):
         raise ValueError("step_preflight_inventory_changed")
     started=time.monotonic()
+    deadline=min(started+MAX_PREFLIGHT_SECONDS,review_deadline) if review_deadline is not None else started+MAX_PREFLIGHT_SECONDS
     grants=policy()
     estimate_blocker=False
     if graph["declared"]:
@@ -268,13 +278,13 @@ def inspect(con,engine,cycle,review,now):
             blockers.append("aggregate_cost_or_risk_unverified")
         if resources is not None:
             blockers.extend(resources["blockers"])
-        if time.monotonic()-started>=MAX_PREFLIGHT_SECONDS:
+        if time.monotonic()>=deadline:
             blockers.append("preflight_time_budget_exhausted")
         if any(not results[d]["native_read_preflight_passed"] for d in step["depends_on"]):
             blockers.append("prerequisite_preflight_held")
         if not blockers:
             try:
-                probe=probe_world(engine,grant["inputs"],capability=cap.capability_id)
+                probe=probe_world(engine,grant["inputs"],capability=cap.capability_id,review_deadline=deadline)
             except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,RuntimeError):
                 blockers.append("native_read_probe_failed")
         results[key]={"step_id":key,"capability_id":step["capability_id"],"capability_revision":step["capability_revision"],
@@ -283,7 +293,7 @@ def inspect(con,engine,cycle,review,now):
             "probe_inputs_verified":grant is not None,"probe":probe,"blockers":sorted(set(blockers)),
             "native_read_preflight_passed":not blockers,"execution_grant_verified":False,"dispatch_allowed":False}
     finished=datetime.now(timezone.utc)
-    if time.monotonic()-started>=MAX_PREFLIGHT_SECONDS:
+    if time.monotonic()>=deadline:
         for result in results.values():
             result["native_read_preflight_passed"]=False
             result["blockers"]=sorted(set(result["blockers"])|{"preflight_time_budget_exhausted"})

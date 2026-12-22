@@ -71,3 +71,9 @@ class RetryBudgetTests(unittest.TestCase):
         r["debit_sha256"]=digest({k:v for k,v in r.items() if k!="debit_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_retry_debits SET receipt_json=?",(json.dumps(r),))
         with self.assertRaises(ValueError):self.status()
+
+    def test_direct_validation_cannot_hide_retained_classification(self):
+        self.failure()
+        self.con.execute("DELETE FROM cognitive_autonomy_retry_debits")
+        with self.assertRaisesRegex(ValueError,"history_mismatch"):
+            budget.validate(self.con,self.task["schedule_id"],[],self.now)

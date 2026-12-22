@@ -257,6 +257,14 @@ def inspect(con,engine,cycle,review,now):
                         inputs=matched_grants[key]["inputs"]
                         result["native_footprint"]=read_footprint(world_con,inputs) if step["capability_id"]=="world.state" else observe_footprint(world_con,revision,world,inputs,cycle["goal"],target_map.get(key,[]))
                         result["native_footprint_available"]=True
+                        if step["capability_id"]=="world.observe":
+                            from services.fabric.msc_native_rollback_rehearsal import rehearse
+                            try:
+                                result["isolated_transaction_rollback"]=rehearse(world_con,revision,inputs,result["native_footprint"])
+                                if not result["isolated_transaction_rollback"]["isolated_transaction_rollback_passed"]:
+                                    result["blockers"].append("isolated_native_transaction_rollback_failed")
+                            except (ValueError,TypeError,KeyError,sqlite3.Error,RuntimeError):
+                                result["blockers"].append("isolated_native_transaction_rollback_unavailable")
                         if result["native_footprint"].get("selected_identity_inventory_exact") is False:
                             result["blockers"].append("native_read_selection_boundary_ambiguous")
                     except (ValueError,TypeError,KeyError,PermissionError,sqlite3.Error,OverflowError,RecursionError,RuntimeError):

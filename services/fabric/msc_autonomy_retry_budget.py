@@ -1,4 +1,5 @@
 """PR37-165: independent, chained, schedule-scoped retry debit journal."""
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from services.fabric import msc_autonomy_tasks as tasks
 from services.fabric import msc_autonomy_scheduler as scheduler
@@ -8,6 +9,7 @@ from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-RETRY-BUDGET-1.0"
 LIMIT=4
+FIELDS=frozenset({"schema","scope","ordinal","attempt_id","classification_sha256","task_id","generation","config_sha256","mode_sha256","task_expires_at","recorded_at","previous_sha256","limit","remaining","execution_allowed","grants_authority","debit_sha256"})
 
 def scope(con,sid):
     row=scheduler.schedule_row(con,sid)
@@ -18,6 +20,8 @@ def scope(con,sid):
 
 def validate(con,sid,classifications,now):
     scheduler.tx(con);current=clock(now);binding=scope(con,sid)
+    if type(classifications) is not list or len(classifications)>LIMIT:
+        raise ValueError("autonomy_retry_budget_history_mismatch")
     expected={r["attempt_id"]:r for r in classifications}
     rows=con.execute("SELECT ordinal,attempt_id,receipt_json FROM cognitive_autonomy_retry_debits WHERE schedule_id=? ORDER BY ordinal LIMIT ?",(sid,LIMIT+1)).fetchall()
     if len(rows)>LIMIT or len(expected)!=len(classifications) or len(rows)!=len(expected):
@@ -25,7 +29,7 @@ def validate(con,sid,classifications,now):
     prior=digest([SCHEMA,binding]);at=None;ordered=[]
     for i,(ordinal,aid,raw) in enumerate(rows,1):
         r=json.loads(raw);failure=expected.pop(aid,None)
-        if failure is None or type(r) is not dict:
+        if failure is None or type(r) is not dict or set(r)!=FIELDS:
             raise ValueError("autonomy_retry_debit_missing_failure")
         task=tasks.load(con,failure["task_id"])
         if ({k:task[k] for k in binding}!=binding or failure["disposition"]!="LOCAL_TRANSIENT"
@@ -48,6 +52,7 @@ def validate(con,sid,classifications,now):
     return {"used":len(rows),"remaining":LIMIT-len(rows),"head_sha256":prior,
             "last_recorded_at":scheduler.stamp(at) if at else None,"ordered_attempt_ids":ordered}
 
+@atomic
 def debit(con,classification,now):
     scheduler.tx(con);current=clock(now)
     if classification["disposition"]!="LOCAL_TRANSIENT":

@@ -152,18 +152,21 @@ def reconcile_revoked(con,now,limit=MAX_SWEEP):
     try:
         for row in active:
             r=verify(row)
-            candidates=con.execute("""SELECT a.grant_id,a.receipt_json,v.receipt_json,v.cycle_id,v.revision_sha256,v.revoked_at
+            candidates=con.execute("""SELECT a.grant_id,a.receipt_json,v.receipt_json,v.cycle_id,v.revision_sha256,v.revoked_at,a.created_at
                 FROM cognitive_plan_review_approvals a JOIN cognitive_plan_review_revocations v ON a.grant_id=v.grant_id
                 WHERE a.cycle_id=? AND a.revision_sha256=? ORDER BY a.grant_id LIMIT 65""",
                 (r["cycle_id"],r["revision_sha256"])).fetchall()
             if len(candidates)>64:
                 raise ValueError("reservation_revocation_inventory_budget")
-            for gid,raw,revoked,cid,revision,revoked_at in candidates:
+            for gid,raw,revoked,cid,revision,revoked_at,approved_at in candidates:
                 approval=json.loads(raw)
                 if approval.get("receipt_sha256")!=r["review_receipt_sha256"]:
                     continue
                 v=json.loads(revoked)
                 if (approval.get("receipt_sha256")!=digest({k:x for k,x in approval.items() if k!="receipt_sha256"})
+                    or approval.get("schema")!="MSC-PLAN-REVIEW-1.0" or approval.get("operator_review_attested") is not True
+                    or approval.get("execution_approval") is not False or approval.get("execution_allowed") is not False
+                    or approval.get("grants_authority") is not False
                     or approval.get("grant_id")!=gid or approval.get("cycle_id")!=r["cycle_id"]
                     or approval.get("revision_sha256")!=r["revision_sha256"] or approval.get("scope_sha256")!=r["scope_sha256"]
                     or v.get("schema")!="MSC-PLAN-REVIEW-REVOCATION-1.0"
@@ -172,7 +175,7 @@ def reconcile_revoked(con,now,limit=MAX_SWEEP):
                     or v.get("cycle_id")!=cid or v.get("revision_sha256")!=revision or v.get("grant_id")!=gid
                     or v.get("original_receipt_sha256")!=r["review_receipt_sha256"] or v.get("revoked_at")!=revoked_at
                     or v.get("review_grant_active") is not False or v.get("execution_allowed") is not False
-                    or v.get("grants_authority") is not False or instant(revoked_at)>now):
+                    or v.get("grants_authority") is not False or not instant(approved_at)<=instant(revoked_at)<=now):
                     raise ValueError("reservation_revocation_binding_invalid")
                 release(con,r["cycle_id"],"review_revoked",now)
                 released+=1

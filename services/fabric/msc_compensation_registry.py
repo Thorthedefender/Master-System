@@ -69,8 +69,40 @@ def register(con,cycle,step_id,review,now):
     else:
         con.execute("INSERT INTO cognitive_compensation_reviews VALUES(?,?,?,?,?)",
                     (cycle["cycle_id"],step_id,receipt["revision_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    saved=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",(cycle["cycle_id"],step_id)).fetchone()
+    if saved is None or saved[0]!=receipt["revision_sha256"] or json.loads(saved[1])!=receipt:
+        raise ValueError("compensation_registry_postcondition")
     return {"receipt":receipt,"blockers":blockers,"created":row is None,"disposition":"held",
             "execution_allowed":False,"retry_allowed":False}
+
+def native_rehearsal_review(cycle,step_id,review,registration,impact):
+    """Bind an actual isolated rollback rehearsal to the registered step.
+    A transaction rollback is not compensation of a committed effect.
+    """
+    rev=verify_cycle_plan_revision(cycle)
+    if (impact.get("live_impact_sha256")!=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
+        or impact.get("cycle_id")!=cycle["cycle_id"] or impact.get("revision_sha256")!=rev["revision_sha256"]
+        or impact.get("review_receipt_sha256")!=review["receipt_sha256"]
+        or impact.get("execution_allowed") is not False or impact.get("mutation_performed") is not False):
+        raise ValueError("compensation_native_impact_binding")
+    rows=[r for r in impact["steps"] if r["step_id"]==step_id]
+    if len(rows)!=1:
+        raise ValueError("compensation_native_step_missing")
+    row=rows[0]
+    rehearsal=row.get("isolated_transaction_rollback")
+    if rehearsal is not None:
+        if (row["native_footprint_available"] is not True
+            or rehearsal.get("rehearsal_sha256")!=digest({k:v for k,v in rehearsal.items() if k!="rehearsal_sha256"})
+            or rehearsal.get("footprint_sha256")!=digest(row["native_footprint"])
+            or rehearsal.get("live_mutation_performed") is not False
+            or rehearsal.get("committed_effect_compensation_verified") is not False):
+            raise ValueError("compensation_native_rehearsal_binding")
+    material={"schema":"MSC-COMPENSATION-NATIVE-REHEARSAL-1.0",
+        "registry_sha256":registration["receipt"]["registry_sha256"],"impact_sha256":impact["live_impact_sha256"],
+        "step_id":step_id,"rehearsal_sha256":rehearsal["rehearsal_sha256"] if rehearsal else None,
+        "isolated_native_rollback_passed":bool(rehearsal and rehearsal["isolated_transaction_rollback_passed"] is True),
+        "committed_effect_compensation_verified":False,"execution_allowed":False,"grants_authority":False}
+    return {**material,"review_sha256":digest(material)}
 
 def isolated_effect_match(effect,request,current_revision):
     """Pure synthetic exact-effect model; no receipt can authorize native rollback."""

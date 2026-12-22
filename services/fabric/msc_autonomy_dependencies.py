@@ -91,7 +91,9 @@ def declare(con,tid,revision,task_sha,specs,now,*,environ=None):
         con.execute("INSERT INTO cognitive_autonomy_dependencies VALUES(?,?)",(tid,json.dumps(r,sort_keys=True)))
         held=tasks.transition(con,tid,revision,task_sha,"HELD","dependency_declared",current,
                               environ=environ,dependency_sha256=r["dependency_sha256"])
-        load(con,held)
+        if load(con,held)!=r or tasks.load(con,tid)!=held:
+            raise ValueError("autonomy_dependency_declaration_readback")
+        admission.require_open(con)
     except BaseException:
         con.execute("ROLLBACK TO autonomy_dependency_unit")
         con.execute("RELEASE autonomy_dependency_unit")

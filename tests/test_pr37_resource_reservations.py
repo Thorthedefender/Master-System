@@ -130,3 +130,13 @@ class ReservationTests(unittest.TestCase):
         release(self.con,"a","cancelled",NOW+timedelta(seconds=1))
         with self.assertRaises(ValueError):release(self.con,"a","cancelled",NOW)
         with self.assertRaises(PermissionError):self.reserve("a")
+
+    def test_missing_durable_approval_cannot_support_active_native_reservation(self):
+        from services.fabric.msc_resource_reservations import require_active_approval,SELECT,verify
+        from services.fabric import msc_plan_approval as approval
+        self.con.execute(approval.DDL)
+        self.con.execute(approval.REVOCATIONS_DDL)
+        self.reserve("a")
+        row=verify(self.con.execute(SELECT).fetchone())
+        with self.assertRaisesRegex(PermissionError,"active_approval_missing"):
+            require_active_approval(self.con,row,NOW)

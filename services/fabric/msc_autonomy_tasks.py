@@ -103,6 +103,7 @@ def load(con,task_id):
     if (task["task_id"]!=task_id or task_id!=digest([SCHEMA,sid,seq])
         or (task["schedule_id"],task["nomination_sequence"],task["revision"],task["state"])!=(sid,seq,revision,state)
         or state not in LEGAL or type(revision) is not int or not 1<=revision<=MAX_EVENTS
+        or any(type(task.get(k)) is not int for k in ("revision","nomination_sequence","config_revision"))
         or task["native_worker_claimed"] is not False or task["actual_outcome_verified"] is not False):
         raise ValueError("autonomy_task_binding_invalid")
     created=expiry(task["created_at"]);deadline=expiry(task["expires_at"])
@@ -113,7 +114,7 @@ def load(con,task_id):
     cfg=scheduler.checked(cfg_row[0],"config_sha256")
     definitions=[d for d in cfg["definitions"] if d["schedule_id"]==sid]
     from datetime import timedelta
-    if (len(definitions)!=1 or not definitions[0]["enabled"] or task["config_revision"]!=nomination["config_revision"]
+    if (nomination.get("nomination_disposition","NOMINATED")!="NOMINATED" or len(definitions)!=1 or not definitions[0]["enabled"] or task["config_revision"]!=nomination["config_revision"]
         or task["config_sha256"]!=cfg["config_sha256"] or task["nomination_sha256"]!=nomination["nomination_sha256"]
         or task["mode_sha256"]!=nomination["mode_sha256"] or any(task[k]!=definitions[0][k] for k in ("owner","project","action"))
         or deadline!=expiry(nomination["nominated_at"])+timedelta(seconds=definitions[0]["interval_seconds"])
@@ -207,13 +208,23 @@ def materialize(con,nomination,now,*,environ=None):
     existing=con.execute("SELECT 1 FROM cognitive_autonomy_tasks WHERE task_id=?",(tid,)).fetchone()
     if existing:
         saved=load(con,tid)
-        if current<expiry(saved["created_at"]):
+        if current<expiry(saved["changed_at"]):
             raise PermissionError("autonomy_task_clock_regressed")
         if saved["nomination_sha256"]!=nomination["nomination_sha256"]:
             raise ValueError("autonomy_task_nomination_changed")
         return saved
     if last!=nomination:
         raise PermissionError("autonomy_task_nomination_superseded")
+    cfg=scheduler.config(con)
+    if cfg["revision"]!=r["config_revision"] or cfg["config_sha256"]!=r["config_sha256"]:
+        raise PermissionError("autonomy_task_nomination_revision_changed")
+    # Explicit runtime policy must still match the nomination before materialization.
+    # Legacy internal callers without an environment create bookkeeping only.
+    if environ is not None:
+        mode=status(con,environ=environ,now=current)
+        if (cfg.get("policy_sha256")!=digest(scheduler.policy(environ)) or mode.get("mode_sha256")!=nomination["mode_sha256"]
+            or r["definition"]["action"] not in ALLOW[mode["effective_mode"]]):
+            raise PermissionError("autonomy_task_policy_changed")
     from services.fabric import msc_autonomy_pause as admission
     admission.require_open(con)
     # A config edit between nomination and materialization must never extend
@@ -282,6 +293,11 @@ def require_no_pending_attempt(con,sid):
         fence=cancellation.status(con,tid)
         if fence["reconciliation_required"]:
             raise PermissionError("autonomy_attempt_reconciliation_required")
+    # A permanent-failure event remains a schedule fence even if its attempt
+    # and classification were lost. No new nomination can bypass that history.
+    if con.execute("""SELECT 1 FROM cognitive_autonomy_task_events e JOIN cognitive_autonomy_tasks t ON t.task_id=e.task_id
+        WHERE t.schedule_id=? AND json_extract(e.receipt_json,'$.reason')='retry_classification_hold' LIMIT 1""",(sid,)).fetchone():
+        raise PermissionError("autonomy_retry_classification_hold")
     transient=[]
     for aid,tid,generation,raw,ack_raw in rows:
         pair=attempts.load(con,aid)

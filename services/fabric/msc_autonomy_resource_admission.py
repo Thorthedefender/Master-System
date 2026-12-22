@@ -85,8 +85,12 @@ def occupied(con):
     if len(rows)>tasks.MAX_TASKS:
         raise ValueError("autonomy_resource_registry_limit")
     ids={tid for (tid,) in rows}
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
     for tid in ids:
         tasks.load(con,tid)
+        conflicts.load(con,tid)
+        uncertainty.load(con,tid)
     return ids
 
 def inspect(con,now,*,sample=None):

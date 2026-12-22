@@ -75,3 +75,21 @@ class CancellationTests(unittest.TestCase):
         l=self.claim();p=self.start(l);task=self.cancel(l["task"])
         self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(p["attempt_id"],))
         with self.assertRaises(ValueError):t.require_no_pending_attempt(self.con,task["schedule_id"])
+
+    def test_resealed_previous_task_pin_denied(self):
+        l=self.claim();task=self.cancel(l["task"])
+        self.assertEqual(t.at_revision(self.con,task["task_id"],l["task"]["revision"]),l["task"])
+        r=c.load(self.con,task["task_id"]);r["previous_task_sha256"]="0"*64
+        r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_cancellations SET receipt_json=?",(json.dumps(r),))
+        with self.assertRaises(ValueError):c.status(self.con,task["task_id"])
+
+    def test_omitted_earlier_pending_attempt_denied(self):
+        l=self.claim();self.start(l)
+        self.now+=timedelta(seconds=1)
+        task=self.cancel(l["task"])
+        r=c.load(self.con,task["task_id"]);r["pending_at_cancellation"]=[]
+        r["reconciliation_required_at_cancellation"]=False
+        r["receipt_sha256"]=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+        self.con.execute("UPDATE cognitive_autonomy_cancellations SET receipt_json=?",(json.dumps(r),))
+        with self.assertRaises(ValueError):c.status(self.con,task["task_id"])

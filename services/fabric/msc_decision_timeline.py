@@ -99,8 +99,16 @@ def _project(con,cycle,now,environ):
             or r.get("execution_approval") is not False or r.get("grants_authority") is not False
             or r.get("schema")!="MSC-PLAN-REVIEW-1.0" or r.get("execution_allowed") is not False):
             raise ValueError("timeline_approval_invalid")
-        revoked=con.execute("SELECT 1 FROM cognitive_plan_review_revocations WHERE grant_id=?",(grant_id,)).fetchone() is not None
+        revocation=con.execute("SELECT cycle_id,revision_sha256,receipt_json,revoked_at FROM cognitive_plan_review_revocations WHERE grant_id=?",(grant_id,)).fetchone()
+        revoked=revocation is not None
         if revoked:
+            rr=sealed(revocation[2],"revoke_sha256")
+            if (tuple(revocation[:2])!=(cid,revision) or rr.get("schema")!="MSC-PLAN-REVIEW-REVOCATION-1.0"
+                or (rr.get("grant_id"),rr.get("cycle_id"),rr.get("revision_sha256"))!=(grant_id,cid,revision)
+                or rr.get("original_receipt_sha256")!=r["receipt_sha256"] or rr.get("review_grant_active") is not False
+                or rr.get("grants_authority") is not False or expiry(rr["revoked_at"])!=expiry(revocation[3])
+                or expiry(rr["revoked_at"])>now):
+                raise ValueError("timeline_revocation_binding_invalid")
             revoked_count+=1
         grant=configured.get(grant_id)
         if not revoked and revision==rev["revision_sha256"] and grant and digest(grant)==r["grant_fingerprint"] and expiry(grant["expires_at"])==expiry(r["expires_at"]) and expiry(r["expires_at"])>now:

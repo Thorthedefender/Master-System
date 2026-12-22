@@ -9,6 +9,7 @@ import os
 import sqlite3
 import stat
 import time
+from fractions import Fraction
 from contextlib import closing
 from datetime import datetime,timezone
 from pathlib import Path
@@ -100,6 +101,28 @@ def probe_world(engine,inputs):
     return {"native_store_readable":True,"world_revision":row[0],
             "input_sha256":digest(inputs),"full_operation_executed":False}
 
+def cumulative_headroom(sample,active_reviews,demands):
+    """Conservative simultaneous demand across logical review reservations."""
+    host.validate(sample)
+    if type(active_reviews) is not int or active_reviews<0:
+        raise ValueError("resource_active_count_invalid")
+    from services.fabric.msc_plan_resources import vector
+    vectors=[vector(d) for d in demands]
+    if len(vectors)>reservations.MAX_ACTIVE+1:
+        raise ValueError("resource_demand_count_invalid")
+    needed=active_reviews+1
+    spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW)
+    disk=max(0,sample["disk_free_bytes"]-host.MIN_DISK-needed*host.DISK_PER_REVIEW)
+    blockers=[]
+    if any(d["cpu_ms"] and not d["elapsed_ms"] for d in vectors):
+        blockers.append("positive_cpu_with_zero_elapsed_budget")
+    rate=sum((Fraction(d["cpu_ms"]*1000,d["elapsed_ms"]) for d in vectors if d["elapsed_ms"]),Fraction(0))
+    if rate>spare:
+        blockers.append("cumulative_cpu_demand_exceeds_sampled_headroom")
+    if sum(d["disk_bytes"] for d in vectors)>disk:
+        blockers.append("cumulative_disk_demand_exceeds_sampled_headroom")
+    return blockers
+
 def resource_check(con,cycle,revision,review,graph,now):
     """Validate current logical reservations plus actual local headroom."""
     blockers=[]
@@ -115,6 +138,7 @@ def resource_check(con,cycle,revision,review,graph,now):
         blockers.append("read_preflight_effect_budget_nonzero")
     reservation=None
     capacity_sha=None
+    other_demands=[]
     try:
         capacity=reservations.policy()
         capacity_sha=digest(capacity)
@@ -130,6 +154,8 @@ def resource_check(con,cycle,revision,review,graph,now):
             # normal reconciliation releases them, conservatively.
             for k in DIMENSIONS:
                 used[k]+=r["demand"][k]
+            if r["cycle_id"]!=cycle["cycle_id"]:
+                other_demands.append(r["demand"])
             if r["cycle_id"]==cycle["cycle_id"] and reservations.stamp(now)<r["expires_at"]:
                 if (r["revision_sha256"]!=revision["revision_sha256"] or r["scope_sha256"]!=revision["scope_sha256"]
                     or r["review_receipt_sha256"]!=review["receipt_sha256"] or r["demand"]!=demand
@@ -153,6 +179,7 @@ def resource_check(con,cycle,revision,review,graph,now):
         active_reviews=measured["active_reservations"]
         if measured["blockers"]:
             blockers.append("host_review_headroom_insufficient")
+        blockers.extend(cumulative_headroom(sample,active_reviews,[*other_demands,demand]))
         needed=active_reviews+1
         spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW)
         if demand["cpu_ms"]*1000>spare*demand["elapsed_ms"]:

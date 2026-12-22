@@ -15,6 +15,8 @@ from services.fabric.msc_observation_freshness import ObservationFreshness
 
 class IsolatedWorld(WorldModelStore):
     def __init__(self,con):
+        if any(r[2] for r in con.execute("PRAGMA database_list")):
+            raise PermissionError("isolated_world_memory_database_required")
         self.con=con
         self.fabric=None
         self.memory=None
@@ -84,6 +86,8 @@ def compensate_isolated(world,effect,expected_revision):
     if type(expected_revision) is not int or expected_revision!=effect["after_revision"]:
         raise ValueError("isolated_compensation_revision_binding")
     with world._lock,world._connect() as con:
+        if any(r[2] for r in con.execute("PRAGMA database_list")):
+            raise PermissionError("isolated_world_memory_database_required")
         before=world._begin_revision_write(con,expected_revision)
         eid=effect["entity_id"]
         current=con.execute("SELECT * FROM world_entities WHERE entity_id=?",(eid,)).fetchone()
@@ -123,6 +127,8 @@ def committed_rehearse(source,revision,inputs,footprint):
     eid=inputs["entity_id"]
     row=source.execute("SELECT * FROM world_entities WHERE entity_id=?",(eid,)).fetchone()
     prior=list(row) if row is not None else None
+    if row is not None and digest(json.loads(row["state_json"]))!=footprint["before_state_sha256"]:
+        raise ValueError("committed_rehearsal_before_state_changed")
     if (row is None)!=(footprint["existing_target_count"]==0):
         raise ValueError("committed_rehearsal_target_changed")
     with closing(sqlite3.connect(":memory:")) as con:

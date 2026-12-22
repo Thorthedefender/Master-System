@@ -367,8 +367,9 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
             previous,last=prior
             if last is not None and previous.get("history_start_sequence") is None:
                 archive(con,sid,last)
-            con.execute("UPDATE cognitive_autonomy_schedules SET config_revision=?,next_due=?,receipt_json=? WHERE schedule_id=?",
-                (revision,r["next_due"],json.dumps(r,sort_keys=True),sid))
+            if con.execute("UPDATE cognitive_autonomy_schedules SET config_revision=?,next_due=?,receipt_json=? WHERE schedule_id=? AND receipt_json=?",
+                (revision,r["next_due"],json.dumps(r,sort_keys=True),sid,json.dumps(previous,sort_keys=True))).rowcount!=1:
+                raise PermissionError("scheduler_reconcile_schedule_conflict")
         else:
             con.execute("INSERT INTO cognitive_autonomy_schedules VALUES(?,?,?,?,?,NULL,?)",
                 (sid,definition["owner"],job_key(definition),revision,r["next_due"],json.dumps(r,sort_keys=True)))
@@ -382,6 +383,7 @@ def reconcile(con,expected_revision,now,*,environ=None,expected_preview_sha256=N
 def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,now,*,environ=None):
     """CAS consumes one due slot, never creates/claims a worker. No catch-up burst."""
     tx(con);current=clock(now);admission.require_open(con);cfg=config(con)
+    control=admission.load(con)
     desired=policy(environ)
     if type(expected_config_revision) is not int or cfg["revision"]!=expected_config_revision or cfg.get("policy_sha256")!=digest(desired):
         raise PermissionError("scheduler_config_stale")
@@ -433,7 +435,7 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     if schedule_row(con,schedule_id)!=(new,receipt) or historical_nomination(con,schedule_id,count)!=receipt:
         raise ValueError("scheduler_nomination_readback")
     admission.require_open(con)
-    if policy(environ)!=desired or mode_status(con,environ=environ,now=current)!=mode:
+    if admission.load(con)!=control or policy(environ)!=desired or mode_status(con,environ=environ,now=current)!=mode:
         raise PermissionError("scheduler_policy_changed_during_nomination")
     return receipt
 

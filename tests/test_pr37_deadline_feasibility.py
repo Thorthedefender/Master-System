@@ -85,3 +85,21 @@ class DeadlineTests(unittest.TestCase):
             self.assertEqual(result["rows"][0]["status"],"known_duration_lower_bound_exceeds_window")
             self.assertEqual(result["rows"][0]["known_reported_duration_lower_bound_ms"],1000)
             with self.assertRaises(ValueError):live_review(c,review,p,NOW,feasibility={**f,"cycle_id":"other"})
+
+    def test_native_window_requires_new_review_before_expiry(self):
+        from unittest.mock import patch
+        from services.fabric.msc_deadline_feasibility import live_review
+        from services.fabric.msc_goal_normalization import digest
+        g,t,n,r,w=fixture(); t["c"]=NOW+timedelta(seconds=5)
+        c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g}}
+        p={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,**w}
+        p["native_parallel_sha256"]=digest(p)
+        f={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
+            "resource_check":{"blockers":[]}}
+        f["live_feasibility_sha256"]=digest(f)
+        review={"revision_sha256":"r","receipt_sha256":"review","expires_at":(NOW+timedelta(seconds=3)).isoformat()}
+        old={"declared":True,"as_of":NOW.isoformat(),"deadline_sha256":"old"}
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}),patch("services.fabric.msc_deadline_feasibility.verify_cycle_deadlines",return_value=old),patch("services.fabric.msc_deadline_feasibility.deadlines",return_value=t),patch("services.fabric.msc_deadline_feasibility.resource_contract",return_value=r):
+            result=live_review(c,review,p,NOW,feasibility=f)
+        self.assertEqual(result["rows"][0]["status"],"current_review_window_insufficient")
+        self.assertFalse(result["completion_guaranteed"])

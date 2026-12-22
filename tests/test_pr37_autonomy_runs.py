@@ -163,3 +163,14 @@ class RunTests(unittest.TestCase):
             b.charge(self.con,"run",opened["run"]["binding_sha256"],"b",None,COST,digest("action"),NOW,
                 environ=ENV,linked_checkpoint_sha256=opened["checkpoint"]["checkpoint_sha256"])
         self.assertEqual(r.load(self.con,"run")[1],cp)
+
+    def test_direct_run_open_and_charge_obey_persisted_stop(self):
+        from services.fabric import msc_autonomy_pause as pause
+        self.con.commit();self.con.executescript(pause.DDL)
+        self.con.execute("BEGIN IMMEDIATE")
+        self.open()
+        pause.pause(self.con,0,0,NOW)
+        with self.assertRaisesRegex(PermissionError,"admission_paused"):self.charge("a")
+        self.assertEqual(r.load(self.con,"run")[1]["attempt_count"],0)
+        r.close(self.con,"run","admission_stopped",NOW)
+        with self.assertRaisesRegex(PermissionError,"admission_paused"):self.open()

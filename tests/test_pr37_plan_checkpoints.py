@@ -73,8 +73,13 @@ class CheckpointsTests(unittest.TestCase):
         state=initialize(self.con,self.c,NOW)
         base=state["checkpoints"][0]
         report_uncertain(self.con,self.c,"a",NOW)
-        r={"cycle_id":"a","step_id":"a","revision_sha256":"rev","checkpoint_sha256":base["checkpoint_sha256"],
-            "status":"diverged","execution_allowed":False,"postcondition_verified":False}
+        from services.fabric.msc_effect_divergence import SCHEMA,compare
+        self.c["evidence"]["plan_graph"]["declared"]=True
+        self.c["observations"]={"plan_targets":{"schema":"MSC-DECISION-SCOPE-1.0","maximum_records":1,"steps":[{"step_id":"a","entity_ids":["one"]}]},
+            "plan_expected_effects":{"schema":SCHEMA,"steps":[{"step_id":"a","targets":[{"entity_id":"one","expected_projection_sha256":"a"*64}]}]}}
+        r={"schema":SCHEMA,"cycle_id":"a","step_id":"a","revision_sha256":"rev","checkpoint_sha256":base["checkpoint_sha256"],
+            "review_receipt_sha256":"review","world_revision":2,"native_snapshot_available":True,
+            **compare({"one":"a"*64},{"one":"b"*64}),"independent_effect_adapter_available":False,"automatic_progression_allowed":False}
         r["observation_sha256"]=digest(r)
         self.con.execute("INSERT INTO cognitive_effect_divergences VALUES(?,?,?,?,?,?)",("a","a","rev",r["observation_sha256"],json.dumps(r),NOW.isoformat()))
         self.assertEqual(recovery(self.con,self.c)["reconciliation_held_steps"],["a","b"])

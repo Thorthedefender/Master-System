@@ -75,6 +75,8 @@ def record_bound(con,task,lease,reason,now):
         raise ValueError("autonomy_dispatch_reason_invalid")
     tid=task["task_id"];prior=load(con,tid)
     if prior:
+        if tasks.load(con,tid)!=task or leases.load(con,tid)!=lease:
+            raise PermissionError("autonomy_dispatch_report_stale")
         if current<expiry(prior["reported_at"]):
             raise PermissionError("autonomy_dispatch_report_clock_regressed")
         if (prior["lease_sha256"],prior["reason"])!=(lease["lease_sha256"],reason):

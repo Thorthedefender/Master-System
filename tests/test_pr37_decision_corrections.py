@@ -63,3 +63,14 @@ class CorrectionsTests(unittest.TestCase):
     def test_conflicting_supersession_denied(self):
         self.con.execute("INSERT INTO cognitive_plan_supersessions VALUES('a','other')")
         with self.assertRaises(PermissionError):self.correct()
+
+    def test_failed_invalidation_rolls_back_correction(self):
+        self.con.execute("CREATE TRIGGER fail_correction BEFORE UPDATE ON cognitive_deferred_decisions WHEN OLD.cycle_id='parent' BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.correct()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_decision_corrections").fetchone()[0],0)
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id='a'").fetchone()[0],"waiting")
+
+    def test_replay_detects_restored_stale_dependent(self):
+        self.correct()
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='waiting' WHERE cycle_id='a'")
+        with self.assertRaises(ValueError):self.correct()

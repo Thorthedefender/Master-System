@@ -47,3 +47,22 @@ class ParallelTests(unittest.TestCase):
         for keys in (["*"],["a","a"]):
             with self.assertRaises(ValueError):
                 parse({"plan_access":{"schema":SCHEMA,"max_parallel":2,"steps":[{"step_id":"a","reads":keys,"writes":[]}]}},g)
+
+    def test_native_shared_table_conflict_overrides_disjoint_declared_keys(self):
+        from unittest.mock import patch
+        from services.fabric.msc_parallel_plan import native_review_waves
+        from services.fabric.msc_goal_normalization import digest
+        g,a,b,r,s=fixture()
+        a[1]["a"]={"reads":set(),"writes":{"one"}}
+        a[1]["b"]={"reads":{"two"},"writes":set()}
+        c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g,"plan_branches":b}}
+        read={"effect":"read_only","selected_identity_inventory_exact":True,"tables":[{"table":"world_entities"}]}
+        write={"effect":"potential_mutation","expected_world_writes":[{"table":"world_entities"}],"expected_external_effects":[]}
+        impact={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+            "steps":[{"step_id":k,"native_footprint_available":True,"blockers":[],"native_footprint":write if k=="a" else read} for k in g["order"]]}
+        impact["live_impact_sha256"]=digest(impact)
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r","scope_admitted":True}),patch("services.fabric.msc_parallel_plan.parse",return_value=a),patch("services.fabric.msc_parallel_plan.resource_contract",return_value=r):
+            result=native_review_waves(c,{"receipt_sha256":"review"},impact)
+        self.assertEqual(result["review_waves"][0]["step_ids"],["a"])
+        self.assertTrue(result["serialized_conflicts"])
+        self.assertFalse(result["physical_locks_acquired"])

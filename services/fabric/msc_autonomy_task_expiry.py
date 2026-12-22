@@ -39,6 +39,13 @@ def settle(con,tid,revision,task_sha,now):
             # cannot requeue it or claim an external effect did not happen.
             attempts.recover(con,tid,task["revision"],task["task_sha256"],current)
     hold=uncertainty.load(con,tid)
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    lock=conflicts.load(con,tid)
+    retained=[]
+    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision",(tid,)):
+        event=tasks.verify(raw,"event_sha256")
+        if event["reason"]=="dispatch_uncertain":
+            retained.append(event["event_sha256"])
     pending=[]
     rows=con.execute("SELECT attempt_id FROM cognitive_autonomy_attempts WHERE task_id=? ORDER BY generation LIMIT ?",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
     if len(rows)>attempts.MAX_ATTEMPTS:
@@ -51,9 +58,12 @@ def settle(con,tid,revision,task_sha,now):
             pending.append(aid)
     if pending and lease is None:
         raise ValueError("autonomy_expiry_pending_lease_missing")
+    if hold and current<expiry(hold["reported_at"]):
+        raise PermissionError("autonomy_expiry_clock_regressed")
     return {"schema":SCHEMA,"task":tasks.load(con,tid),"unresolved_attempt_ids":pending,
         "hold_sha256":hold["receipt_sha256"] if hold else None,
-        "reconciliation_required":bool(pending or hold),"deadline_elapsed":True,
+        "retained_uncertainty_event_sha256":retained,"retained_lock_sha256":lock["lock_sha256"] if lock else None,
+        "reconciliation_required":bool(pending or hold or lock or retained),"deadline_elapsed":True,
         "reopen_allowed":False,"external_effect_verified":False,"execution_allowed":False,"grants_authority":False}
 
 @atomic

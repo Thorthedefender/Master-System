@@ -40,6 +40,22 @@ def load(con,tid):
         raise ValueError("autonomy_dispatch_hold_clock_binding")
     if r["held_task_sha256"]==task["task_sha256"] and r["held_task_state"]!=task["state"]:
         raise ValueError("autonomy_dispatch_hold_state_invalid")
+    # Bind both historical task hashes to the actual retained event chain.
+    # Legacy receipts lack revision pins; bounded reconstruction is required.
+    if "observed_task_revision" in r or "held_task_revision" in r:
+        observed=tasks.at_revision(con,tid,r["observed_task_revision"])
+        held=tasks.at_revision(con,tid,r["held_task_revision"])
+    else:
+        historical=[tasks.at_revision(con,tid,i) for i in range(lease["task_revision"],task["revision"]+1)]
+        observed=next((p for p in historical if p["task_sha256"]==r["observed_task_sha256"]),None)
+        held=next((p for p in historical if p["task_sha256"]==r["held_task_sha256"]),None)
+    if (observed is None or held is None or observed["task_sha256"]!=r["observed_task_sha256"]
+        or held["task_sha256"]!=r["held_task_sha256"] or held["state"]!=r["held_task_state"]
+        or observed["revision"]<lease["task_revision"] or held["revision"] not in (observed["revision"],observed["revision"]+1)
+        or reported<expiry(observed["changed_at"])
+        or (held["revision"]!=observed["revision"] and (held["state"]!="HELD" or held["reason"]!="dispatch_uncertain"
+            or expiry(held["changed_at"])!=reported))):
+        raise ValueError("autonomy_dispatch_hold_historical_binding_invalid")
     return r
 
 def authenticate(con,tid,generation,holder,token):
@@ -80,6 +96,7 @@ def record_bound(con,task,lease,reason,now):
         "nomination_sha256":task["nomination_sha256"],"generation":lease["generation"],
         "lease_sha256":lease["lease_sha256"],"observed_task_sha256":task["task_sha256"],
         "held_task_sha256":result["task_sha256"],"held_task_state":result["state"],
+        "observed_task_revision":task["revision"],"held_task_revision":result["revision"],
         "reason":reason,"phase":"UNCERTAIN","reported_at":scheduler.stamp(current),
         "external_effect_verified":False,"reconciliation_required":True,
         "retry_allowed":False,"execution_allowed":False,"grants_authority":False}

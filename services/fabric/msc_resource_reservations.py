@@ -80,6 +80,17 @@ def verify(row):
 SELECT="SELECT cycle_id,revision_sha256,expires_at,status,receipt_json,release_json,created_at FROM cognitive_resource_reservations"
 
 def release(con,cycle_id,reason,now):
+    con.execute("SAVEPOINT resource_release")
+    try:
+        result=_release(con,cycle_id,reason,now)
+    except BaseException:
+        con.execute("ROLLBACK TO resource_release")
+        con.execute("RELEASE resource_release")
+        raise
+    con.execute("RELEASE resource_release")
+    return result
+
+def _release(con,cycle_id,reason,now):
     if reason not in RELEASE_REASONS:
         raise ValueError("invalid_reservation_release_reason")
     row=con.execute(SELECT+" WHERE cycle_id=?",(cycle_id,)).fetchone()

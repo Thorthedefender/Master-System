@@ -28,6 +28,7 @@ class ReservationTests(unittest.TestCase):
         for name,key in (("verify_cycle_plan_revision","plan_revision"),("verify_cycle_validity","decision_validity"),("verify_cycle_resources","plan_resources")):
             p=patch("services.fabric.msc_resource_reservations."+name,side_effect=lambda c,k=key:c["evidence"][k]);p.start();self.addCleanup(p.stop)
         self.env={ENV:json.dumps(vec(10))}
+        self.con.execute("BEGIN IMMEDIATE")
     def reserve(self,cid):
         c,r=fixture(cid);return reserve(self.con,c,r,NOW,environ=self.env)
     def test_capacity_across_cycles(self):
@@ -89,3 +90,13 @@ class ReservationTests(unittest.TestCase):
                 self.assertEqual(sweep(b,NOW+timedelta(seconds=30)),1);b.commit()
                 self.assertTrue(release(b,"a","cancelled",NOW)["duplicate"])
             finally:b.close()
+
+    def test_failed_admission_rolls_back_expiry_sweep(self):
+        self.reserve("a")
+        self.con.execute("CREATE TRIGGER fail_reserve BEFORE INSERT ON cognitive_resource_reservations WHEN NEW.cycle_id='b' BEGIN SELECT RAISE(ABORT,'failed'); END")
+        c,r=fixture("b")
+        later=NOW+timedelta(seconds=31)
+        r["expires_at"]=(later+timedelta(seconds=10)).isoformat()
+        with self.assertRaises(sqlite3.IntegrityError):reserve(self.con,c,r,later,environ=self.env)
+        self.assertEqual(self.con.execute("SELECT status FROM cognitive_resource_reservations WHERE cycle_id='a'").fetchone()[0],"active")
+        self.assertIsNone(self.con.execute("SELECT 1 FROM cognitive_resource_reservations WHERE cycle_id='b'").fetchone())

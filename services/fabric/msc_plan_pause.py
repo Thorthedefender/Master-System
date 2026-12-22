@@ -101,7 +101,13 @@ def _pause(con,cycle,review,now):
         raise RuntimeError("plan_pause_transaction_required")
     require_not_cancelled(con,cycle["cycle_id"])
     rev=binding(cycle,review)
-    p,r=latest(con,cycle["cycle_id"])
+    cid=cycle["cycle_id"]
+    for table,column in (("cognitive_plan_supersessions","previous_cycle_id"),
+                         ("cognitive_decision_corrections","previous_cycle_id")):
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone() and con.execute(
+                f"SELECT 1 FROM {table} WHERE {column}=?",(cid,)).fetchone():
+            raise PermissionError("plan_resume_revision_retired")
+    p,r=latest(con,cid)
     instant(now.isoformat())
     if p is not None and (p["revision_sha256"]!=rev["revision_sha256"] or p["scope_sha256"]!=rev["scope_sha256"]
         or now<instant(r["resumed_at"] if r else p["paused_at"])):

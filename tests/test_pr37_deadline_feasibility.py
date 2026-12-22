@@ -48,3 +48,17 @@ class DeadlineTests(unittest.TestCase):
     def test_parallel_wave_shortens_projected_finish(self):
         g,t,n,r,w=fixture();w["review_waves"]=[{"step_ids":["a","b"]},{"step_ids":["c"]}]
         self.assertEqual(estimate(g,t,n,r,w)["rows"][0]["review_wave_finish_ms"],2000)
+
+    def test_live_review_recomputes_elapsed_deadline_from_current_clock(self):
+        from unittest.mock import patch
+        from services.fabric.msc_deadline_feasibility import live_review
+        from services.fabric.msc_goal_normalization import digest
+        g,t,n,r,w=fixture()
+        c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g}}
+        p={"cycle_id":"c","revision_sha256":"r","execution_allowed":False,**w}
+        p["native_parallel_sha256"]=digest(p)
+        old={"declared":True,"as_of":NOW.isoformat(),"deadline_sha256":"old"}
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}),patch("services.fabric.msc_deadline_feasibility.verify_cycle_deadlines",return_value=old),patch("services.fabric.msc_deadline_feasibility.deadlines",return_value=t),patch("services.fabric.msc_deadline_feasibility.resource_contract",return_value=r):
+            result=live_review(c,{"revision_sha256":"r","receipt_sha256":"review"},p,NOW+timedelta(seconds=3))
+        self.assertEqual(result["rows"][0]["status"],"deadline_elapsed")
+        self.assertFalse(result["completion_guaranteed"])

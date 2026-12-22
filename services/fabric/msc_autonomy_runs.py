@@ -97,6 +97,8 @@ def matches_binding(cycle,admission,run):
 def require_unique_active(con,material):
     if con.execute("SELECT 1 FROM cognitive_autonomy_budgets b LEFT JOIN cognitive_autonomy_runs r ON b.run_id=r.run_id WHERE r.run_id IS NULL LIMIT 1").fetchone():
         raise ValueError("autonomy_active_run_orphan_budget")
+    if con.execute("SELECT 1 FROM cognitive_autonomy_runs r LEFT JOIN cognitive_autonomy_budgets b ON r.run_id=b.run_id WHERE b.run_id IS NULL LIMIT 1").fetchone():
+        raise ValueError("autonomy_active_run_budget_missing")
     rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT 1025").fetchall()
     if len(rows)>1024:
         raise PermissionError("autonomy_active_run_registry_capacity")

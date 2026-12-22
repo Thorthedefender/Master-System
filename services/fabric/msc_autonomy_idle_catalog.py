@@ -46,6 +46,9 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     from services.fabric import msc_autonomy_maintenance_windows as windows
     scheduler.tx(con);current=clock(now);admission.require_open(con)
     g=grant(definition,current,environ=environ)
+    cfg=scheduler.config(con);desired=scheduler.policy(environ)
+    if cfg.get("policy_sha256")!=digest(desired) or definition not in desired:
+        raise PermissionError("autonomy_idle_config_stale")
     mode=status(con,environ=environ,now=current)
     if definition["action"] not in ALLOW[mode["effective_mode"]]:
         raise PermissionError("autonomy_idle_mode_denied")
@@ -67,7 +70,11 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
     if con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
         ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL AND a.task_id!=? LIMIT 1""",(exclude_task_id or "",)).fetchone():
         raise PermissionError("autonomy_idle_unresolved_work")
-    if con.execute("SELECT 1 FROM cognitive_autonomy_runs WHERE terminal_json IS NULL LIMIT 1").fetchone():
+    if con.execute("""SELECT 1 FROM cognitive_autonomy_task_events
+        WHERE json_extract(receipt_json,'$.reason')='dispatch_uncertain' LIMIT 1""").fetchone():
+        raise PermissionError("autonomy_idle_unresolved_work")
+    from services.fabric import msc_autonomy_runs as runs
+    if runs.stop_inventory(con,current)["active_count"]:
         raise PermissionError("autonomy_idle_active_run")
     if check_due:
         desired=scheduler.policy(environ)
@@ -77,6 +84,8 @@ def require_idle(con,definition,now,*,environ=None,exclude_task_id=None,check_du
             row=scheduler.schedule_row(con,other["schedule_id"])
             if row is None:
                 raise PermissionError("autonomy_idle_schedule_missing")
+            if row[0]["config_sha256"]!=cfg["config_sha256"] or row[0]["definition"]!=other:
+                raise ValueError("autonomy_idle_schedule_binding_invalid")
             if current>=expiry(row[0]["next_due"]) and windows.assess(other,current)["allowed"]:
                 raise PermissionError("autonomy_idle_ordinary_due_work")
     return {"schema":SCHEMA,"grant_id":g["grant_id"],"grant_sha256":digest(g),"grant_expires_at":g["expires_at"],

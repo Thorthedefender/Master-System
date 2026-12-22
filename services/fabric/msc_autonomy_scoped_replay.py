@@ -119,6 +119,9 @@ def request(con,tid,pin,key,token,now,*,environ=None):
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_replay_reviews VALUES(?,?,?,?)",(key,grant["grant_id"],tid,json.dumps(r,sort_keys=True)))
     saved=con.execute("SELECT grant_id,task_id,receipt_json FROM cognitive_autonomy_replay_reviews WHERE idempotency_key=?",(key,)).fetchone()
-    if saved is None or saved[:2]!=(grant["grant_id"],tid) or json.loads(saved[2])!=r:
+    if saved is None or tuple(saved[:2])!=(grant["grant_id"],tid) or json.loads(saved[2])!=r:
         raise ValueError("autonomy_replay_persistence_invalid")
+    admission.require_open(con)
+    if authorize(tid,pin,key,token,current,environ)!=grant or preview(con,tid,current,environ=environ)!=p:
+        raise PermissionError("autonomy_replay_policy_or_preview_changed")
     return r

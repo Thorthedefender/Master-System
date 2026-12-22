@@ -37,6 +37,8 @@ def downstream(graph,seeds):
     return affected
 
 def compare(old_graph,new_graph,*,global_change,protected=()):
+    if type(global_change) is not bool:
+        raise ValueError("replan_global_change_invalid")
     old={s["id"]:s for s in old_graph["steps"]}
     new={s["id"]:s for s in new_graph["steps"]}
     removed=set(old)-set(new)
@@ -50,7 +52,18 @@ def compare(old_graph,new_graph,*,global_change,protected=()):
     if global_change:
         seeds.update(old)
         seeds.update(new)
-    affected=downstream(old_graph,seeds)|downstream(new_graph,seeds)
+    # A dependency may have moved between revisions. Propagate across both
+    # graphs to a fixed point rather than losing a cross-revision descendant.
+    affected=set(seeds)
+    for _ in range(len(old)+len(new)+1):
+        expanded=downstream(old_graph,affected)|downstream(new_graph,affected)
+        if expanded==affected:
+            break
+        affected=expanded
+    else:
+        raise ValueError("replan_dependency_closure_unstable")
+    if len(protected)>32 or len(protected)!=len(set(protected)):
+        raise ValueError("replan_checkpoint_inventory_invalid")
     protected=set(protected)
     if not protected<=set(old):
         raise ValueError("replan_unknown_checkpoint")
@@ -82,12 +95,13 @@ def assess(previous,current,checkpoint_state=None):
             or checkpoint_state.get("execution_allowed") is not False or checkpoint_state.get("grants_authority") is not False
             or checkpoint_state.get("automatic_retry_allowed") is not False):
             raise ValueError("selective_replan_checkpoint_binding_invalid")
-        if checkpoint_state["verified_completed_steps"]:
+        if checkpoint_state.get("verified_completed_steps")!=[]:
             raise PermissionError("native_completed_effect_adapter_unavailable")
         protected=[r["step_id"] for r in checkpoint_state["uncertainties"]]
         if len(protected)!=len(set(protected)):
             raise ValueError("selective_replan_duplicate_uncertainty")
-        if not set(protected)<=set(checkpoint_state["reconciliation_held_steps"]):
+        expected_held=downstream(previous["evidence"]["plan_graph"],protected)
+        if checkpoint_state["reconciliation_held_steps"]!=sorted(expected_held):
             raise ValueError("selective_replan_checkpoint_hold_missing")
     comparison=compare(previous["evidence"]["plan_graph"],current["evidence"]["plan_graph"],
                        global_change=global_change,protected=protected)
@@ -100,6 +114,8 @@ def assess(previous,current,checkpoint_state=None):
     return {**result,"replan_sha256":digest(result)}
 
 def checked(con,previous,current):
+    if not con.in_transaction:
+        raise RuntimeError("selective_replan_transaction_required")
     state=recovery(con,previous) if load(con,previous) is not None else None
     receipt=assess(previous,current,state)
     if receipt["review_hold"]:

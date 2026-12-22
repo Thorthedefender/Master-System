@@ -169,6 +169,52 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
     con.execute("RELEASE source_withdrawal_unit")
     return r
 
+
+def withdraw_many(con,entries,now,*,environ=None):
+    """Commit all explicitly granted native source fences in one caller transaction.
+
+    A revocation may cover input, revision and grant references together. Each
+    entry still requires its own exact owner credential. No cross-database
+    transaction, external provider authentication or source deletion is implied.
+    """
+    if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None:
+        raise ValueError("source_withdrawal_transaction_or_clock_invalid")
+    if type(entries) is not list or not 1<=len(entries)<=32:
+        raise ValueError("source_withdrawal_batch_invalid")
+    # Detach bounded scalar fields and reject aliases before any registry writes.
+    requests=[];seen=set()
+    for entry in entries:
+        if type(entry) is not dict or set(entry)!={"lane","reference","token"}:
+            raise ValueError("source_withdrawal_batch_invalid")
+        lane,reference,token=entry["lane"],entry["reference"],entry["token"]
+        source_key=key(lane,reference)
+        if source_key in seen:
+            raise ValueError("source_withdrawal_batch_duplicate")
+        seen.add(source_key)
+        if type(token) is not str or not 32<=len(token)<=512 or any(not 33<=ord(c)<=126 for c in token):
+            raise PermissionError("source_withdrawal_grant_required")
+        requests.append((lane,reference,token))
+    # Bind all grants to a single configuration snapshot. A changed policy
+    # invalidates the complete batch before its savepoint is released.
+    live=os.environ if environ is None else environ
+    raw=live.get(ENV,"[]")
+    snapshot={ENV:raw}
+    policy(snapshot)
+    con.execute("SAVEPOINT source_withdrawal_batch")
+    try:
+        receipts=[withdraw(con,lane,reference,token,now,environ=snapshot)
+                  for lane,reference,token in requests]
+        if live.get(ENV,"[]")!=raw:
+            raise PermissionError("source_withdrawal_policy_changed")
+    except BaseException:
+        con.execute("ROLLBACK TO source_withdrawal_batch")
+        con.execute("RELEASE source_withdrawal_batch")
+        raise
+    con.execute("RELEASE source_withdrawal_batch")
+    return {"receipts":receipts,"registry_atomic":True,"cross_store_atomic":False,
+            "grants_authority":False,"historical_records_deleted":False}
+
+
 def backfill(con,*,after="",limit=32):
     """Index historical receipts without reauthorizing or rewriting inference.
 

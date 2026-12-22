@@ -15,6 +15,10 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_approval import ID,HEX,unique,expiry,store_or_check
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_plan_resources import parse,aggregate,DIMENSIONS
+from services.fabric.msc_plan_alternatives import estimates
+from services.fabric.msc_numerical_verification import Unverified
+from services.fabric.msc_constraint_verification import projection
+from services.fabric.msc_context_budget import canonical
 from services.fabric import msc_resource_reservations as reservations
 from services.fabric import msc_autonomy_resource_admission as host
 from services.system.msc_master_capabilities import REGISTRY
@@ -25,6 +29,7 @@ ENV="MSC_MASTER_STEP_PREFLIGHT_GRANTS"
 KEYS={"review_grant_id","review_grant_fingerprint","cycle_id","revision_sha256","scope_sha256",
       "step_id","capability_id","capability_revision","inputs","expires_at"}
 SUPPORTED="world.state"
+MAX_PREFLIGHT_SECONDS=5
 
 def policy(environ=None):
     raw=(os.environ if environ is None else environ).get(ENV,"[]")
@@ -132,20 +137,24 @@ def resource_check(con,cycle,revision,review,graph,now):
         blockers.append("logical_capacity_unverified")
         reservation=None
     sample=None
+    active_reviews=None
     try:
-        sample=host.measure(con)
-        host.validate(sample)
-        if host.evaluate(sample,0):
+        measured=host.inspect(con,now)
+        sample=measured["sample"]
+        active_reviews=measured["active_reservations"]
+        if measured["blockers"]:
             blockers.append("host_review_headroom_insufficient")
-        spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-host.CPU_PER_REVIEW)
+        needed=active_reviews+1
+        spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW)
         if demand["cpu_ms"]*1000>spare*demand["elapsed_ms"]:
             blockers.append("reported_cpu_demand_exceeds_sampled_headroom")
-        if demand["disk_bytes"]>max(0,sample["disk_free_bytes"]-host.MIN_DISK-host.DISK_PER_REVIEW):
+        if demand["disk_bytes"]>max(0,sample["disk_free_bytes"]-host.MIN_DISK-needed*host.DISK_PER_REVIEW):
             blockers.append("reported_disk_demand_exceeds_sampled_headroom")
     except (PermissionError,ValueError,TypeError,KeyError,OSError,sqlite3.Error):
         sample=None
         blockers.append("host_capacity_measurement_unavailable")
-    return {"blockers":sorted(set(blockers)),"sample":sample,"reservation_sha256":reservation}
+    return {"blockers":sorted(set(blockers)),"sample":sample,"active_autonomy_reviews":active_reviews,
+            "reservation_sha256":reservation}
 
 def inspect(con,engine,cycle,review,now):
     """Caller owns the native transaction and freshly authenticated review."""
@@ -162,7 +171,16 @@ def inspect(con,engine,cycle,review,now):
     steps={r["id"]:r for r in graph["steps"]}
     if set(static_rows)!=set(steps) or set(graph["order"])!=set(steps):
         raise ValueError("step_preflight_inventory_changed")
+    started=time.monotonic()
     grants=policy()
+    estimate_blocker=False
+    if graph["declared"]:
+        facts=projection(cycle["logic"],cycle["evidence"],cycle["contradiction_graph"],cycle["observations"])
+        reported={k:v for k,v in cycle["observations"].items() if k in facts and canonical(v)==canonical(facts[k])}
+        try:
+            estimates(graph["order"],steps,reported)
+        except Unverified:
+            estimate_blocker=True
     resources=resource_check(con,cycle,revision,review,graph,now) if graph["declared"] else None
     results={}
     for key in graph["order"]:
@@ -180,8 +198,12 @@ def inspect(con,engine,cycle,review,now):
             blockers.append("exact_step_preflight_grant_missing")
         if not static_rows[key]["declared_inputs_bounded"] or graph["review_hold"]:
             blockers.append("candidate_contract_held")
+        if estimate_blocker:
+            blockers.append("aggregate_cost_or_risk_unverified")
         if resources is not None:
             blockers.extend(resources["blockers"])
+        if time.monotonic()-started>=MAX_PREFLIGHT_SECONDS:
+            blockers.append("preflight_time_budget_exhausted")
         if any(not results[d]["native_read_preflight_passed"] for d in step["depends_on"]):
             blockers.append("prerequisite_preflight_held")
         if not blockers:
@@ -195,6 +217,10 @@ def inspect(con,engine,cycle,review,now):
             "probe_inputs_verified":grant is not None,"probe":probe,"blockers":sorted(set(blockers)),
             "native_read_preflight_passed":not blockers,"execution_grant_verified":False,"dispatch_allowed":False}
     finished=datetime.now(timezone.utc)
+    if time.monotonic()-started>=MAX_PREFLIGHT_SECONDS:
+        for result in results.values():
+            result["native_read_preflight_passed"]=False
+            result["blockers"]=sorted(set(result["blockers"])|{"preflight_time_budget_exhausted"})
     if finished<now or finished>=expiry(review["expires_at"]) or policy()!=grants:
         raise PermissionError("step_preflight_grant_or_clock_changed")
     for key,result in results.items():

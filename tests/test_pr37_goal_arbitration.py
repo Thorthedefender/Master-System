@@ -111,3 +111,22 @@ class GoalArbitrationTests(unittest.TestCase):
             self.assertEqual(old[0],a_receipt["choice_sha256"])
             current=con.execute("SELECT cycle_id FROM cognitive_goal_resource_locks").fetchone()
             self.assertEqual(current[0],"cycle-b")
+
+    def test_replay_without_retained_resource_lock_denied(self):
+        import sqlite3
+        from datetime import datetime,timezone,timedelta
+        from services.fabric.msc_goal_arbitration import DDL,record_owner_choice
+        now=datetime(2026,1,1,tzinfo=timezone.utc)
+        a=run(fixture())
+        conflict=next(v for v in a["conflicts"] if v["kind"]=="exclusive_resource_contention")
+        body={"cycle_id":"cycle-a","arbitration_sha256":a["arbitration_sha256"],
+            "conflict_id":conflict["conflict_id"],"preferred_goal_id":"a"}
+        grant={**body,"grant_id":"g","operator":"owner","expires_at":(now+timedelta(minutes=5)).isoformat()}
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.executescript(DDL)
+            con.execute("INSERT INTO cognitive_cycles VALUES('cycle-a')")
+            record_owner_choice(con,"cycle-a",a,body,grant,now)
+            con.execute("DELETE FROM cognitive_goal_resource_locks")
+            with self.assertRaises(PermissionError):
+                record_owner_choice(con,"cycle-a",a,body,grant,now)

@@ -41,6 +41,13 @@ class MaintenanceWindowTests(unittest.TestCase):
     def test_legacy_unrestricted_is_explicit(self):
         self.assertEqual(w.assess({},NOW)["reason"],"legacy_unrestricted")
 
+
+    def test_lease_capped_at_subsecond_exception_boundary(self):
+        start=NOW+timedelta(seconds=5,microseconds=123)
+        row={"exception_id":"x","start_at":NOW.isoformat(),"end_at":start.isoformat(),"allow":True}
+        d={"maintenance_windows":policy([], [row])}
+        self.assertEqual(w.cap_lease(d,NOW,NOW+timedelta(seconds=30)),start)
+
 class SchedulerWindowTests(unittest.TestCase):
     setUp=SchedulerTests.setUp
     policy=SchedulerTests.policy

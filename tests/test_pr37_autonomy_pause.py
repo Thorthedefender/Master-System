@@ -68,3 +68,9 @@ class PauseTests(unittest.TestCase):
         p.pause(self.con,0,1,self.now)
         self.con.execute("DELETE FROM cognitive_autonomy_attempts WHERE attempt_id=?",(a["attempt_id"],))
         with self.assertRaises(ValueError):p.drain(self.con,self.now)
+
+    def test_corrupt_pause_insert_rolls_back_control(self):
+        self.con.execute("CREATE TRIGGER corrupt_pause AFTER INSERT ON cognitive_autonomy_admission_controls BEGIN UPDATE cognitive_autonomy_admission_controls SET receipt_json='{}'; END")
+        with self.assertRaises(ValueError):p.pause(self.con,0,30,self.now)
+        self.assertEqual(p.load(self.con),p.genesis())
+        self.assertTrue(self.con.in_transaction)

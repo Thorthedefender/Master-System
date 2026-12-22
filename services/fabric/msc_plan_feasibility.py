@@ -51,14 +51,14 @@ def assess(goal, observations, constraints, scoped, facts):
             local_resources=resource_aggregate([key],limits,demands)
             if local_resources["review_hold"]:
                 blockers.append("reported_resource_envelope_missing_or_exceeded")
-        estimates = {}
+        estimate_digests = {}
         for field in ("cost_ref", "risk_ref"):
             ref = step[field]
             if ref is None or ref not in observations or ref not in facts or facts[ref] is None or canonical(facts[ref]) != canonical(observations[ref]):
                 blockers.append("missing_or_changed_" + field)
-                estimates[field] = None
+                estimate_digests[field] = None
             else:
-                estimates[field] = digest(facts[ref])
+                estimate_digests[field] = digest(facts[ref])
         # Legacy cognitive admission is not authenticated operation permission.
         # Never infer capacity from caller costs or boot-time catalog evidence.
         blockers.extend(("authenticated_step_grant_missing", "required_input_contract_missing",
@@ -69,7 +69,7 @@ def assess(goal, observations, constraints, scoped, facts):
         rows[key] = {"step_id": key, "required_for_plan": key in required,
                      "capability_id": step["capability_id"], "capability_revision": step["capability_revision"],
                      "catalog_descriptor_matched": capability is not None and capability.lifecycle == "active" and capability.revision == step["capability_revision"],
-                     "estimate_reference_digests": estimates, "reported_cost_and_risk":local_estimate,
+                     "estimate_reference_digests": estimate_digests, "reported_cost_and_risk":local_estimate,
                      "reported_resource_check":local_resources, "reported_constraints_sha256":digest(constraint_receipt),
                      "declared_inputs_bounded":bool(local_estimate is not None and not constraint_receipt["review_hold"]),
                      "held_prerequisites": held_deps,

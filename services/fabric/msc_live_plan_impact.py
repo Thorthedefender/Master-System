@@ -101,7 +101,10 @@ def snapshot(engine,deadline):
     before=path.stat()
     if path.is_symlink() or not stat.S_ISREG(before.st_mode) or before.st_nlink!=1:
         raise ValueError("impact_world_path_invalid")
-    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.25)) as con:
+    remaining=deadline-time.monotonic()
+    if remaining<=0:
+        raise ValueError("impact_snapshot_review_budget_exhausted")
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=min(.25,remaining))) as con:
         con.row_factory=sqlite3.Row
         con.execute("PRAGMA query_only=ON")
         con.set_progress_handler(lambda: int(time.monotonic()>=deadline),1000)
@@ -226,7 +229,7 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
         "expected_external_effects":["in_memory_freshness_update"]+(["fabric_sensor_fusion_pulse"] if world.fabric is not None else []),
         "cross_store_effect_count_verified":False,"full_route_executed":False,"project_isolation_verified":False}
 
-def inspect(con,engine,cycle,review,now,*,compensation_step_id=None):
+def inspect(con,engine,cycle,review,now,*,compensation_step_id=None,review_deadline=None):
     if not con.in_transaction or not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise PermissionError("impact_preview_transaction_or_clock_required")
     rev=verify_cycle_plan_revision(cycle)
@@ -265,7 +268,7 @@ def inspect(con,engine,cycle,review,now,*,compensation_step_id=None):
     revision=None
     if matched_grants:
         try:
-            with snapshot(engine,time.monotonic()+MAX_SECONDS) as (world_con,revision,world):
+            with snapshot(engine,min(time.monotonic()+MAX_SECONDS,review_deadline) if review_deadline is not None else time.monotonic()+MAX_SECONDS) as (world_con,revision,world):
                 retained=cycle.get("world_context",{}).get("snapshot") or {}
                 if type(retained.get("revision")) is not int or retained["revision"]!=revision:
                     raise ValueError("impact_retained_world_revision_changed")
@@ -339,7 +342,7 @@ def inspect(con,engine,cycle,review,now,*,compensation_step_id=None):
     return {**material,"live_impact_sha256":digest(material)}
 
 
-def recheck_return(receipt,now,*,engine=None,cycle=None,review=None):
+def recheck_return(receipt,now,*,engine=None,cycle=None,review=None,review_deadline=None):
     """Recheck the preview policy after the outer source revalidation."""
     if receipt.get("live_impact_sha256")!=digest({k:v for k,v in receipt.items() if k!="live_impact_sha256"}):
         raise ValueError("impact_preview_receipt_changed")
@@ -365,7 +368,7 @@ def recheck_return(receipt,now,*,engine=None,cycle=None,review=None):
     steps={s["id"]:s for s in graph["steps"]}
     targets=parse_targets(cycle["observations"],graph)
     target_map=targets["steps"] if targets else {}
-    with snapshot(engine,time.monotonic()+MAX_SECONDS) as (con,revision,world):
+    with snapshot(engine,min(time.monotonic()+MAX_SECONDS,review_deadline) if review_deadline is not None else time.monotonic()+MAX_SECONDS) as (con,revision,world):
         if revision!=receipt["world_revision"]:
             raise ValueError("impact_preview_return_world_changed")
         for r in available:

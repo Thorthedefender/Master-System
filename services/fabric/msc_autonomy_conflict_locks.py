@@ -33,7 +33,8 @@ def load(con,tid):
     if event is None:
         raise ValueError("autonomy_conflict_lock_event_missing")
     e=tasks.verify(event[0],"event_sha256")
-    if e["to_state"]!="RESERVED" or e["event_sha256"]!=r["reservation_event_sha256"] or e["changed_at"]!=r["acquired_at"]:
+    historical=tasks.at_revision(con,tid,r["reservation_revision"])
+    if e["to_state"]!="RESERVED" or e["event_sha256"]!=r["reservation_event_sha256"] or e["changed_at"]!=r["acquired_at"] or historical["task_sha256"]!=r.get("reservation_task_sha256"):
         raise ValueError("autonomy_conflict_lock_event_invalid")
     return r
 
@@ -46,6 +47,7 @@ def require_available(con,task):
     # Legacy reservations and unresolved effects must not bypass the lock.
     rows=con.execute("""SELECT t.task_id FROM cognitive_autonomy_tasks t
         WHERE t.state='RESERVED' OR EXISTS(SELECT 1 FROM cognitive_autonomy_dispatch_holds h WHERE h.task_id=t.task_id)
+        OR EXISTS(SELECT 1 FROM cognitive_autonomy_task_events e WHERE e.task_id=t.task_id AND json_extract(e.receipt_json,'$.reason')='dispatch_uncertain')
         OR EXISTS(SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
                   ON a.attempt_id=k.attempt_id WHERE a.task_id=t.task_id AND k.attempt_id IS NULL)
         ORDER BY t.task_id LIMIT ?""",(tasks.MAX_TASKS+1,)).fetchall()
@@ -65,6 +67,8 @@ def acquire(con,reserved,now):
         "acquired_at":scheduler.stamp(current),"execution_allowed":False,"grants_authority":False}
     r={**material,"lock_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_conflict_locks VALUES(?,?,?)",(r["task_id"],r["resource_key"],json.dumps(r,sort_keys=True)))
+    if load(con,r["task_id"])!=r:
+        raise ValueError("autonomy_conflict_lock_persistence_invalid")
     return r
 
 def require_fenced(con,task):
@@ -87,4 +91,5 @@ def settle(con,before,after,reason):
     if con.execute("""SELECT 1 FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k
         ON a.attempt_id=k.attempt_id WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT 1""",(before["task_id"],)).fetchone():
         return
-    con.execute("DELETE FROM cognitive_autonomy_conflict_locks WHERE task_id=? AND resource_key=?",(before["task_id"],r["resource_key"]))
+    if con.execute("DELETE FROM cognitive_autonomy_conflict_locks WHERE task_id=? AND resource_key=?",(before["task_id"],r["resource_key"])).rowcount!=1 or load(con,before["task_id"]) is not None:
+        raise ValueError("autonomy_conflict_lock_settlement_invalid")

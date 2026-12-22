@@ -17,6 +17,13 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_compensation_reviews(
     PRIMARY KEY(cycle_id,step_id),
     FOREIGN KEY(cycle_id,step_id) REFERENCES cognitive_plan_checkpoints(cycle_id,step_id));"""
 
+EVIDENCE_DDL="""CREATE TABLE IF NOT EXISTS cognitive_compensation_rehearsals(
+    cycle_id TEXT NOT NULL,step_id TEXT NOT NULL,registry_sha256 TEXT NOT NULL,
+    rehearsal_sha256 TEXT NOT NULL,receipt_json TEXT NOT NULL,created_at TEXT NOT NULL,
+    PRIMARY KEY(cycle_id,step_id,rehearsal_sha256),
+    FOREIGN KEY(cycle_id,step_id) REFERENCES cognitive_compensation_reviews(cycle_id,step_id));"""
+MAX_REHEARSALS=32
+
 def expected(cycle,step_id,review,checkpoint_state):
     rev=verify_cycle_plan_revision(cycle)
     if (not rev["declared"] or rev["scope_admitted"] is not True
@@ -91,6 +98,13 @@ def native_rehearsal_review(cycle,step_id,review,registration,impact):
     A transaction rollback is not compensation of a committed effect.
     """
     rev=verify_cycle_plan_revision(cycle)
+    reg=registration["receipt"]
+    if (reg.get("registry_sha256")!=digest({k:v for k,v in reg.items() if k!="registry_sha256"})
+        or reg.get("cycle_id")!=cycle["cycle_id"] or reg.get("step_id")!=step_id
+        or reg.get("revision_sha256")!=rev["revision_sha256"] or reg.get("scope_sha256")!=rev["scope_sha256"]
+        or reg.get("review_receipt_sha256")!=review["receipt_sha256"] or reg.get("completed_effect_verified") is not False
+        or reg.get("execution_allowed") is not False or reg.get("grants_authority") is not False):
+        raise ValueError("compensation_native_registry_binding")
     if (impact.get("live_impact_sha256")!=digest({k:v for k,v in impact.items() if k!="live_impact_sha256"})
         or impact.get("cycle_id")!=cycle["cycle_id"] or impact.get("revision_sha256")!=rev["revision_sha256"]
         or impact.get("review_receipt_sha256")!=review["receipt_sha256"]
@@ -132,6 +146,47 @@ def native_rehearsal_review(cycle,step_id,review,registration,impact):
         "isolated_committed_compensation_passed":bool(committed and committed["isolated_committed_compensation_passed"]),
         "committed_effect_compensation_verified":False,"execution_allowed":False,"grants_authority":False}
     return {**material,"review_sha256":digest(material)}
+
+def retain_committed_rehearsal(con,cycle,step_id,review,registration,impact,now):
+    """Persist the first verified isolated committed rehearsal per exact digest.
+
+    A repeated inspection must still obtain current native evidence. This
+    history never substitutes for current grants or actual committed effects.
+    """
+    if not con.in_transaction:
+        raise RuntimeError("compensation_rehearsal_transaction_required")
+    projection=native_rehearsal_review(cycle,step_id,review,registration,impact)
+    if projection["isolated_committed_compensation_passed"] is not True:
+        return None
+    reg=registration["receipt"]
+    committed=next(r["isolated_committed_compensation"] for r in impact["steps"] if r["step_id"]==step_id)
+    material={"schema":"MSC-COMPENSATION-REHEARSAL-HISTORY-1.0","cycle_id":cycle["cycle_id"],"step_id":step_id,
+        "registry_sha256":reg["registry_sha256"],"review_receipt_sha256":review["receipt_sha256"],
+        "revision_sha256":reg["revision_sha256"],"rehearsal":committed,
+        "live_effect_verified":False,"execution_allowed":False,"grants_authority":False}
+    receipt={**material,"history_sha256":digest(material)}
+    key=(cycle["cycle_id"],step_id,committed["rehearsal_sha256"])
+    con.execute("SAVEPOINT compensation_rehearsal_history")
+    try:
+        registered=con.execute("SELECT receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()
+        if registered is None or json.loads(registered[0])!=reg:
+            raise ValueError("compensation_rehearsal_registry_missing")
+        query="SELECT registry_sha256,receipt_json FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=? AND rehearsal_sha256=?"
+        prior=con.execute(query,key).fetchone()
+        if prior is None:
+            if con.execute("SELECT COUNT(*) FROM cognitive_compensation_rehearsals WHERE cycle_id=? AND step_id=?",key[:2]).fetchone()[0]>=MAX_REHEARSALS:
+                raise ValueError("compensation_rehearsal_history_budget")
+            con.execute("INSERT INTO cognitive_compensation_rehearsals VALUES(?,?,?,?,?,?)",
+                (*key[:2],reg["registry_sha256"],key[2],json.dumps(receipt,sort_keys=True),now.isoformat()))
+        saved=con.execute(query,key).fetchone()
+        if saved is None or saved[0]!=reg["registry_sha256"] or json.loads(saved[1])!=receipt:
+            raise ValueError("compensation_rehearsal_history_changed")
+    except BaseException:
+        con.execute("ROLLBACK TO compensation_rehearsal_history")
+        con.execute("RELEASE compensation_rehearsal_history")
+        raise
+    con.execute("RELEASE compensation_rehearsal_history")
+    return {"receipt":receipt,"created":prior is None}
 
 def isolated_effect_match(effect,request,current_revision):
     """Pure synthetic exact-effect model; no receipt can authorize native rollback."""

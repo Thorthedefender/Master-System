@@ -54,3 +54,20 @@ class CancellationTests(unittest.TestCase):
     def test_corruption_fails_closed(self):
         self.cancel();self.con.execute("UPDATE cognitive_plan_cancellations SET receipt_json='{}'")
         with self.assertRaises(ValueError):require_active(self.con,"c")
+
+    def test_cancel_closes_linked_local_review_run(self):
+        from services.fabric import msc_autonomy_runs as runs
+        self.con.execute("CREATE TABLE cognitive_autonomy_runs(run_id TEXT,cycle_id TEXT)")
+        self.con.execute("INSERT INTO cognitive_autonomy_runs VALUES('run','c')")
+        run={"binding":{"revision_sha256":"r"}}
+        terminal={"terminal_sha256":"terminal"}
+        with patch.object(runs,"load",side_effect=[(run,{},None,{}),(run,{},terminal,{})]),patch.object(runs,"close",return_value=terminal) as close:
+            r=self.cancel()
+        close.assert_called_once_with(self.con,"run","cancelled",NOW)
+        self.assertEqual(r["local_review_run_terminal_sha256"],"terminal")
+        self.assertFalse(r["external_worker_stopped_verified"])
+
+    def test_cancel_replay_rejects_restored_deferred_work(self):
+        self.cancel()
+        self.con.execute("UPDATE cognitive_deferred_decisions SET status='waiting' WHERE cycle_id='c'")
+        with self.assertRaises(ValueError):self.cancel()

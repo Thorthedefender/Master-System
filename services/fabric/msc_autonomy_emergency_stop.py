@@ -73,6 +73,12 @@ def engage(con,expected_revision,expected_control_sha256,token,now,*,environ=Non
         con.execute("INSERT INTO cognitive_autonomy_emergency_latch VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,control_sha256=excluded.control_sha256",(receipt["revision"],receipt["control_sha256"]))
         if admission.load(con)!=receipt:
             raise ValueError("autonomy_emergency_stop_persistence_invalid")
+        try:
+            admission.require_open(con)
+        except PermissionError:
+            pass
+        else:
+            raise ValueError("autonomy_emergency_stop_admission_not_latched")
     except BaseException:
         con.execute("ROLLBACK TO autonomy_emergency_stop_unit")
         con.execute("RELEASE autonomy_emergency_stop_unit")

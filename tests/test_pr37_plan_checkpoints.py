@@ -80,3 +80,57 @@ class CheckpointsTests(unittest.TestCase):
         self.assertEqual(recovery(self.con,self.c)["reconciliation_held_steps"],["a","b"])
         self.con.execute("DELETE FROM cognitive_checkpoint_uncertainties")
         with self.assertRaises(ValueError):recovery(self.con,self.c)
+
+    def test_uncertainty_deletion_detected_without_divergence(self):
+        initialize(self.con,self.c,NOW)
+        report_uncertain(self.con,self.c,"a",NOW)
+        self.con.execute("DELETE FROM cognitive_checkpoint_uncertainties")
+        with self.assertRaisesRegex(ValueError,"journal_uncertainty_inventory_changed"):
+            recovery(self.con,self.c)
+
+    def test_journal_append_only_and_atomic_report(self):
+        initialize(self.con,self.c,NOW)
+        self.con.execute("CREATE TRIGGER fail_journal BEFORE INSERT ON cognitive_checkpoint_journal WHEN NEW.event_no=1 BEGIN SELECT RAISE(ABORT,'failed'); END")
+        with self.assertRaises(sqlite3.IntegrityError):report_uncertain(self.con,self.c,"a",NOW)
+        self.assertEqual(recovery(self.con,self.c)["uncertainties"],[])
+        self.con.execute("DROP TRIGGER fail_journal")
+        report_uncertain(self.con,self.c,"a",NOW)
+        for sql in ("DELETE FROM cognitive_checkpoint_journal","UPDATE cognitive_checkpoint_journal SET receipt_json='{}'"):
+            with self.assertRaises(sqlite3.IntegrityError):self.con.execute(sql)
+        self.assertEqual(recovery(self.con,self.c)["reconciliation_held_steps"],["a","b"])
+
+    def test_legacy_adoption_preserves_existing_uncertainty(self):
+        from services.fabric.msc_plan_checkpoints import baseline,uncertainty_receipt,journal
+        rows=baseline(self.c)
+        self.con.executemany("INSERT INTO cognitive_plan_checkpoints VALUES(?,?,?,?,?)",
+            [(r["cycle_id"],r["step_id"],r["revision_sha256"],json.dumps(r),NOW.isoformat()) for r in rows])
+        self.con.execute("INSERT INTO cognitive_checkpoint_uncertainties VALUES(?,?,?,?)",
+            ("a","a",json.dumps(uncertainty_receipt(rows[0])),NOW.isoformat()))
+        self.assertIsNone(journal(self.con,self.c,rows))
+        self.assertEqual(initialize(self.con,self.c,NOW)["reconciliation_held_steps"],["a","b"])
+        self.assertEqual(journal(self.con,self.c,rows)["origin"],"legacy_adopted")
+        report_uncertain(self.con,self.c,"c",NOW)
+        self.assertEqual(journal(self.con,self.c,rows)["event_count"],2)
+
+    def test_regressed_clock_and_orphan_journal_denied(self):
+        from datetime import timedelta
+        initialize(self.con,self.c,NOW)
+        with self.assertRaisesRegex(ValueError,"clock_regressed"):
+            report_uncertain(self.con,self.c,"a",NOW-timedelta(seconds=1))
+        self.con.execute("DELETE FROM cognitive_plan_checkpoints")
+        with self.assertRaisesRegex(ValueError,"journal_orphan"):
+            recovery(self.con,self.c)
+
+    def test_restart_retains_uncertainty_journal(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"checkpoints.sqlite"
+            initialize(self.con,self.c,NOW)
+            report_uncertain(self.con,self.c,"a",NOW)
+            self.con.commit()
+            with sqlite3.connect(path) as target:self.con.backup(target)
+            with sqlite3.connect(path) as reopened:
+                self.assertEqual(recovery(reopened,self.c)["reconciliation_held_steps"],["a","b"])
+                reopened.execute("DELETE FROM cognitive_checkpoint_uncertainties")
+                with self.assertRaises(ValueError):recovery(reopened,self.c)

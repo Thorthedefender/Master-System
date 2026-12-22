@@ -1197,8 +1197,20 @@ class CognitiveCycleEngine:
             stored=json.loads(row[0])
             if authorize_plan_review(headers,body)!=grant:
                 raise PermissionError("execution_preflight_operator_grant_changed")
-            return exec_preconditions.check_same_store_fence(
-                con,self,stored,review,datetime.now(timezone.utc))
+            now=datetime.now(timezone.utc)
+            result=exec_preconditions.check_same_store_fence(con,self,stored,review,now)
+            from services.fabric import msc_live_plan_feasibility as live_feasibility
+            live=live_feasibility.inspect(con,self,stored,review,now)
+            # A probe is a transient observation; never cache or modify the
+            # immutable plan revision. Recheck the existing grant and source
+            # fences after potentially slow native resource/store reads.
+            if authorize_plan_review(headers,body)!=grant or plan_review_receipt(stored,grant)!=review:
+                raise PermissionError("execution_preflight_operator_grant_changed")
+            finished=datetime.now(timezone.utc)
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            verify_current_cycle(self,stored)
+            return {**result,"live_step_feasibility":live}
 
 
     @contextual("cycle")

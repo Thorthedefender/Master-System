@@ -19,8 +19,10 @@ def load(con,tid):
     row=con.execute("SELECT receipt_json FROM cognitive_autonomy_cancellations WHERE task_id=?",(tid,)).fetchone()
     if row is None:
         return None
+    if len(row[0])>65536:
+        raise ValueError("autonomy_cancellation_receipt_limit")
     r=json.loads(row[0]);task=tasks.load(con,tid)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
+    if (type(r) is not dict or set(r)!={"schema","task_id","schedule_id","nomination_sha256","previous_task_sha256","task_sha256","task_revision","recorded_at","lease_sha256","pending_at_cancellation","hold_sha256_at_cancellation","reconciliation_required_at_cancellation","future_work_allowed","external_worker_stopped","external_effect_verified","execution_allowed","grants_authority","receipt_sha256"} or r.get("schema")!=SCHEMA or r.get("task_id")!=tid
         or r.get("task_sha256")!=task["task_sha256"] or type(r.get("task_revision")) is not int or r.get("task_revision")!=task["revision"]
         or r.get("schedule_id")!=task["schedule_id"] or r.get("nomination_sha256")!=task["nomination_sha256"]
         or task["state"]!="CANCELLED" or r.get("recorded_at")!=task["changed_at"]
@@ -116,7 +118,7 @@ def status(con,tid):
         pinned={item["attempt_id"] for item in r["pending_at_cancellation"]}
         for (aid,) in ids:
             pair=attempts.load(con,aid)
-            if expiry(pair["start"]["recorded_at"])<recorded and (pair["ack"] is None or expiry(pair["ack"]["recorded_at"])>recorded) and aid not in pinned:
+            if expiry(pair["start"]["recorded_at"])<=recorded and (pair["ack"] is None or expiry(pair["ack"]["recorded_at"])>recorded) and aid not in pinned:
                 raise ValueError("autonomy_cancellation_pending_evidence_omitted")
         for item in r["pending_at_cancellation"]:
             pair=attempts.load(con,item["attempt_id"])
@@ -124,8 +126,11 @@ def status(con,tid):
                 or expiry(pair["start"]["recorded_at"])>expiry(r["recorded_at"])
                 or (pair["ack"] and expiry(pair["ack"]["recorded_at"])<expiry(r["recorded_at"]))):
                 raise ValueError("autonomy_cancellation_evidence_missing")
+    from services.fabric import msc_autonomy_conflict_locks as conflicts
+    lock=conflicts.load(con,tid)
     return {"schema":SCHEMA,"task_id":tid,"task_sha256":task["task_sha256"],"receipt":r,
         "legacy_cancellation":r is None,"unresolved_attempt_ids":unresolved,
-        "reconciliation_required":bool(unresolved or hold),"current_hold_sha256":hold["receipt_sha256"] if hold else None,
+        "reconciliation_required":bool(unresolved or hold or lock),"current_hold_sha256":hold["receipt_sha256"] if hold else None,
+        "retained_lock_sha256":lock["lock_sha256"] if lock else None,
         "future_work_allowed":False,"external_worker_stopped":False,"external_effect_verified":False,
         "execution_allowed":False,"grants_authority":False}

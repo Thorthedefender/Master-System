@@ -1184,6 +1184,8 @@ class CognitiveCycleEngine:
     @arbitrate_cognitive_write
     def inspect_execution_preconditions(self,headers,body,*,evidence_attestations=None):
         """Native transaction-bound *review*, never an execution grant."""
+        from time import monotonic_ns
+        review_started=monotonic_ns()
         if not explicit_scope():
             raise PermissionError("execution_preflight_scope_required")
         review=self._plan_review(headers,body,record=False)
@@ -1224,7 +1226,23 @@ class CognitiveCycleEngine:
             if corroboration.inspect(stored,review,signed,finished)!=evidence_report:
                 raise PermissionError("execution_preflight_evidence_attestation_changed")
             verify_current_cycle(self,stored)
-            return {**result,"live_step_feasibility":live,"live_plan_impact":impact,"live_evidence_corroboration":evidence_report}
+            from services.fabric import msc_parallel_plan as native_parallel
+            from services.fabric import msc_branch_failure_isolation as native_isolation
+            from services.fabric import msc_deadline_feasibility as native_deadlines
+            from services.fabric import msc_planning_horizon as native_horizon
+            parallel=native_parallel.native_review_waves(stored,review,impact)
+            state=checkpoints.recovery(con,stored) if checkpoints.load(con,stored) is not None else None
+            isolation=native_isolation.live_review(stored,review,live,impact,state["uncertainties"] if state else [])
+            deadline=native_deadlines.live_review(stored,review,parallel,datetime.now(timezone.utc))
+            budget=native_horizon.live_budget(stored,monotonic_ns()-review_started)
+            finished=datetime.now(timezone.utc)
+            if authorize_plan_review(headers,body,now=finished)!=grant:
+                raise PermissionError("execution_preflight_operator_grant_changed")
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            verify_current_cycle(self,stored)
+            return {**result,"live_step_feasibility":live,"live_plan_impact":impact,"live_evidence_corroboration":evidence_report,
+                "live_parallel_review":parallel,"live_branch_isolation":isolation,"live_deadline_review":deadline,"live_horizon_budget":budget}
 
 
     @contextual("cycle")
@@ -1444,10 +1462,19 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,new)
             corrections.require_not_corrected(con,new["cycle_id"])
+            revision_ledger.verify_registered(con,previous)
+            revision_ledger.verify_registered(con,new)
             replanning.checked(con,previous,new)
             receipt=corrections.record(con,previous,new,review,reason,
                 previous_sequence=sequences[0],new_sequence=sequences[1],now=now)
             reservations.release(con,previous["cycle_id"],"corrected",now)
+            finished=datetime.now(timezone.utc)
+            if plan_review_receipt(new,authorize_plan_review(headers,body,now=finished))!=review:
+                raise PermissionError("decision_correction_grant_changed")
+            require_current_validity(new,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            verify_current_cycle(self,new)
+            corrections.verify_invalidations(con,receipt)
             return receipt
 
     @contextual("cycle")
@@ -1509,7 +1536,18 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
-            return compensation_registry.register(con,stored,step_id,review,now)
+            registration=compensation_registry.register(con,stored,step_id,review,now)
+            from services.fabric import msc_live_plan_impact as live_impact
+            impact=live_impact.inspect(con,self,stored,review,now)
+            rehearsal=compensation_registry.native_rehearsal_review(stored,step_id,review,registration,impact)
+            live_impact.recheck_return(impact,datetime.now(timezone.utc),engine=self,cycle=stored,review=review)
+            finished=datetime.now(timezone.utc)
+            if plan_review_receipt(stored,authorize_plan_review(headers,body,now=finished))!=review:
+                raise PermissionError("compensation_review_grant_changed")
+            require_current_validity(stored,finished)
+            store_or_check_plan_review(con,review,record=False,now=finished)
+            verify_current_cycle(self,stored)
+            return {**registration,"native_rehearsal_review":rehearsal}
 
     @contextual("cycle")
     @arbitrate_cognitive_write
@@ -1573,8 +1611,10 @@ class CognitiveCycleEngine:
             store_or_check_plan_review(con,review,record=False,now=now)
             rejections.require_not_rejected(con,stored)
             corrections.require_not_corrected(con,stored["cycle_id"])
+            revision_ledger.verify_registered(con,stored)
             receipt=divergence.inspect(con,self,stored,step_id,review,now)
             decision_feedback.observed(con,stored,receipt,now.isoformat())
+            checkpoints.recovery(con,stored)
             current=authorize_plan_review(headers,body)
             if plan_review_receipt(stored,current)!=review:
                 raise PermissionError("plan_review_grant_changed")

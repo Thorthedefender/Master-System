@@ -62,3 +62,16 @@ class LeaseTests(unittest.TestCase):
     def test_legacy_reservation_recovery(self):
         p=self.transition("RESERVED","review_reservation")
         self.assertEqual(l.recover(self.con,p["task_id"],p["revision"],p["task_sha256"],self.now,environ=self.e)["state"],"HELD")
+
+    def test_failed_lease_write_rolls_back_reservation(self):
+        self.con.execute("CREATE TRIGGER reject_lease BEFORE INSERT ON cognitive_autonomy_review_leases BEGIN SELECT RAISE(ABORT,'fixture'); END")
+        with self.assertRaises(sqlite3.IntegrityError):self.claim()
+        self.assertEqual(t.load(self.con,self.task["task_id"]),self.task)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_conflict_locks").fetchone()[0],0)
+
+    def test_deleted_lease_cannot_reset_generation(self):
+        first=self.claim()
+        queued=self.release(first)
+        self.con.execute("DELETE FROM cognitive_autonomy_review_leases")
+        with self.assertRaises(PermissionError):self.claim(queued)
+        self.assertEqual(t.load(self.con,queued["task_id"]),queued)

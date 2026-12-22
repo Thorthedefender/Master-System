@@ -2029,6 +2029,27 @@ class CognitiveCycleEngine:
             con.execute("BEGIN IMMEDIATE")
             return autonomy_health_diagnosis.record(con,datetime.now(timezone.utc))
 
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def sweep_expired_autonomy_review_runs(self,*,after="",limit=32):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_runs.expire_active(con,datetime.now(timezone.utc),after=after,limit=limit)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def settle_autonomy_missed_slots(self,*,after="",limit=8):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_scheduler.settle_missed(con,datetime.now(timezone.utc),after=after,limit=limit)
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
+    def discover_autonomy_curiosity(self,*,after="",limit=8):
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            return autonomy_curiosity.discover(con,datetime.now(timezone.utc),after=after,limit=limit)
+
     def preview_autonomy_local_recovery(self,task_id):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
@@ -2056,7 +2077,7 @@ class CognitiveCycleEngine:
     def autonomy_health_diagnosis_inventory(self):
         with self._lock,self._connect() as con:
             con.execute("BEGIN")
-            return autonomy_health_diagnosis.inventory(con)
+            return autonomy_health_diagnosis.inventory(con,datetime.now(timezone.utc))
 
     def autonomy_curiosity_inventory(self,*,after="",limit=8):
         with self._lock,self._connect() as con:
@@ -2158,7 +2179,7 @@ class CognitiveCycleEngine:
     def start_autonomy_review_attempt(self,task_id,generation,holder,token):
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            return autonomy_attempts.start(con,task_id,generation,holder,token,datetime.now(timezone.utc))
+            return autonomy_attempts.start(con,task_id,generation,holder,token,datetime.now(timezone.utc),recheck_resources=True)
 
     @contextual("cycle")
     @arbitrate_cognitive_write

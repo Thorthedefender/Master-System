@@ -92,7 +92,9 @@ def verify_invalidations(con,receipt):
     mode=receipt.get("invalidation_scope","direct_wake_v1")
     if mode not in ("direct_wake_v1","transitive_wake_v2"):
         raise ValueError("decision_correction_invalidation_scope")
-    if dependent_inventory(con,receipt["previous_cycle_id"],transitive=mode=="transitive_wake_v2"):
+    # Legacy direct-only receipts remain immutable. If a transitive stale
+    # dependency survives, fail closed rather than certify the old chain.
+    if dependent_inventory(con,receipt["previous_cycle_id"]):
         raise ValueError("decision_correction_new_stale_dependency")
 
 MAX_CHAIN=32
@@ -177,6 +179,20 @@ def verified_chain(con,cycle_id):
             raise ValueError("decision_correction_review_missing")
         verify_invalidations(con,receipt)
         chain.append(receipt);seen.add(nxt);cursor=nxt
+
+def current_chain_status(con,cycle_id):
+    root=chain_root(con,cycle_id)
+    chain=verified_chain(con,root)
+    if any(r["previous_cycle_id"]==cycle_id for r in chain):
+        return "corrected"
+    if root!=cycle_id and (not chain or chain[-1]["current_cycle_id"]!=cycle_id):
+        raise ValueError("decision_correction_terminal_binding_changed")
+    return "not_corrected"
+
+def require_current_chain(con,cycle_id):
+    require_not_corrected(con,cycle_id)
+    if current_chain_status(con,cycle_id)!="not_corrected":
+        raise PermissionError("decision_revision_corrected")
 
 def record(con,previous,new,review,reason,*,previous_sequence,new_sequence,now):
     if not con.in_transaction:

@@ -25,11 +25,19 @@ HEADER="X-MSC-Domain-Authorization"
 SCHEMA="MSC-NATIVE-DOMAIN-METADATA-1.0"
 SECRET=secrets.token_bytes(32)
 FIELDS={"grant_id","token_sha256","domain","input_sha256","actor_person_id","expires_at"}
+LEARNING_SOURCE_FIELD="source_identity_sha256"
 ROLES=frozenset({"self","parent","guardian","caregiver","household_member","medical_contributor","viewer"})
 MAX_ACL_ROWS=64
 
 def fingerprint(g):
     return hmac.new(SECRET,canonical(g),hashlib.sha256).hexdigest()
+
+def learning_source_identity(kind,reference):
+    """Stable exact native source identity, independent of observation/revision."""
+    if (type(kind) is not str or not 1<=len(kind)<=128
+        or type(reference) is not str or not 1<=len(reference)<=1024):
+        raise ValueError("domain_learning_source_identity_invalid")
+    return domain.digest(["MSC-LEARNING-SOURCE-1.0",kind,reference])
 
 def grants(environ=None):
     raw=(os.environ if environ is None else environ).get(ENV,"[]")
@@ -41,7 +49,12 @@ def grants(environ=None):
             raise ValueError()
         ids=set();tokens=set()
         for r in rows:
-            if (type(r) is not dict or set(r)!=FIELDS or r["domain"] not in domain.DOMAINS
+            if type(r) is not dict or set(r) not in (FIELDS,FIELDS|{LEARNING_SOURCE_FIELD}):
+                raise ValueError()
+            if LEARNING_SOURCE_FIELD in r and (r["domain"]!="learning"
+                or type(r[LEARNING_SOURCE_FIELD]) is not str or not HEX.fullmatch(r[LEARNING_SOURCE_FIELD])):
+                raise ValueError()
+            if (r["domain"] not in domain.DOMAINS
                 or type(r["grant_id"]) is not str or not ID.fullmatch(r["grant_id"])
                 or type(r["actor_person_id"]) is not str or not domain.REF.fullmatch(r["actor_person_id"])
                 or any(type(r[k]) is not str or not HEX.fullmatch(r[k]) for k in ("token_sha256","input_sha256"))
@@ -69,6 +82,8 @@ def authorize(observations,headers,*,environ=None,now=None):
              and (g["domain"],g["input_sha256"])==(base["domain"],base["input_sha256"]) and current<expiry(g["expires_at"])]
     if len(matches)!=1:
         raise PermissionError("domain_read_grant_denied")
+    if base["domain"]=="learning" and LEARNING_SOURCE_FIELD not in matches[0]:
+        raise PermissionError("domain_learning_source_grant_required")
     return fingerprint(matches[0])
 
 def resolve(base,pin,*,environ=None,now=None):
@@ -79,6 +94,8 @@ def resolve(base,pin,*,environ=None,now=None):
         and (g["domain"],g["input_sha256"])==(base["domain"],base["input_sha256"]) and current<expiry(g["expires_at"])]
     if len(matches)!=1:
         raise PermissionError("domain_read_grant_denied")
+    if base["domain"]=="learning" and LEARNING_SOURCE_FIELD not in matches[0]:
+        raise PermissionError("domain_learning_source_grant_required")
     return matches[0]
 
 def connect(root,filename):
@@ -116,7 +133,7 @@ def person_access(con,actor,target):
             raise PermissionError("domain_person_view_denied")
     return domain.digest([actor,target,dict(actor_row),dict(person),acl])
 
-def project(root,entrypoint,kind,data,actor):
+def project(root,entrypoint,kind,data,actor,*,source_identity=None):
     if entrypoint not in ENTRYPOINTS:
         raise PermissionError("domain_source_layer_unavailable")
     if kind=="operational":
@@ -156,12 +173,17 @@ def project(root,entrypoint,kind,data,actor):
             # source bytes. Only a registered owner-bound observation state.
             with closing(connect(root,"learning-fabric.sqlite3")) as learning:
                 row=learning.execute("""SELECT o.observation_id,o.review_state,o.updated_at AS observation_updated,
-                    s.source_id,s.person_id,s.status,s.authorization_scope,s.updated_at AS source_updated
+                    s.source_id,s.source_kind,s.source_ref,s.person_id,s.status,s.authorization_scope,s.updated_at AS source_updated
                     FROM observations o JOIN sources s ON s.source_id=o.source_id WHERE o.observation_id=?""",
                     (data["example_ref"],)).fetchone()
                 if (row is None or row["person_id"]!=actor or row["status"]!="registered" or row["authorization_scope"]!="owner"
                     or row["review_state"] not in ("pending","approved","rejected","outdated")):
                     raise PermissionError("domain_learning_source_denied")
+                # The observation may have been rebound to another provider
+                # record after the grant was issued. Check the current join,
+                # not caller content or the historical observation receipt.
+                if source_identity!=learning_source_identity(row["source_kind"],row["source_ref"]):
+                    raise PermissionError("domain_learning_source_grant_mismatch")
                 people=learning.execute("SELECT person_id FROM source_people WHERE source_id=? ORDER BY person_id LIMIT ?",(row["source_id"],MAX_ACL_ROWS+1)).fetchall()
                 if len(people)>MAX_ACL_ROWS or any(p["person_id"]!=actor for p in people):
                     raise PermissionError("domain_learning_source_denied")
@@ -176,7 +198,8 @@ def read(observations,scoped,root,entrypoint,pin,*,environ=None,now=None):
         return base
     g=resolve(base,pin,environ=environ,now=now)
     try:
-        projection,revision=project(root,entrypoint,base["domain"],observations[domain.FIELD]["input"],g["actor_person_id"])
+        projection,revision=project(root,entrypoint,base["domain"],observations[domain.FIELD]["input"],g["actor_person_id"],
+            source_identity=g.get(LEARNING_SOURCE_FIELD))
     except (OSError,sqlite3.Error,ValueError,TypeError,KeyError) as exc:
         raise PermissionError("domain_native_metadata_unavailable") from exc
     # Recheck current authorization after the native read.
@@ -184,6 +207,8 @@ def read(observations,scoped,root,entrypoint,pin,*,environ=None,now=None):
     material={"schema":SCHEMA,"domain":base["domain"],"input_sha256":base["input_sha256"],
         "grant_binding":pin,"source_revision_sha256":revision,"projection":projection,
         "source_metadata_read":True,"source_payload_read":False,"grants_authority":False}
+    if base["domain"]=="learning":
+        material[LEARNING_SOURCE_FIELD]=g[LEARNING_SOURCE_FIELD]
     return {**base,"domain_authority_verified":True,"native_evidence":{**material,"receipt_sha256":domain.digest(material)}}
 
 def verify_native(base,stored):
@@ -192,6 +217,13 @@ def verify_native(base,stored):
     e=stored["native_evidence"]
     expected={"schema","domain","input_sha256","grant_binding","source_revision_sha256","projection",
         "source_metadata_read","source_payload_read","grants_authority","receipt_sha256"}
+    # Historical pre-source-binding receipts remain structurally auditable.
+    # A current read requires the new exact grant and will not reproduce them.
+    if LEARNING_SOURCE_FIELD in e:
+        if (base["domain"]!="learning" or type(e[LEARNING_SOURCE_FIELD]) is not str
+            or not HEX.fullmatch(e[LEARNING_SOURCE_FIELD])):
+            raise ValueError("domain_learning_source_identity_invalid")
+        expected.add(LEARNING_SOURCE_FIELD)
     if (set(e)!=expected or e["schema"]!=SCHEMA or (e["domain"],e["input_sha256"])!=(base["domain"],base["input_sha256"])
         or any(type(e[k]) is not str or not HEX.fullmatch(e[k]) for k in ("grant_binding","source_revision_sha256","receipt_sha256"))
         or e["receipt_sha256"]!=domain.digest({k:v for k,v in e.items() if k!="receipt_sha256"})

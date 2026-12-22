@@ -430,6 +430,9 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     archive(con,schedule_id,receipt)
     if schedule_row(con,schedule_id)!=(new,receipt) or historical_nomination(con,schedule_id,count)!=receipt:
         raise ValueError("scheduler_nomination_readback")
+    admission.require_open(con)
+    if policy(environ)!=desired or mode_status(con,environ=environ,now=current)!=mode:
+        raise PermissionError("scheduler_policy_changed_during_nomination")
     return receipt
 
 

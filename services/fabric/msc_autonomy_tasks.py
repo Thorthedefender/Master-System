@@ -426,4 +426,11 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         cancellation.record_transition(con,task,new,current)
     if load(con,task_id)!=new:
         raise ValueError("autonomy_task_transition_readback")
+    if target in ("RESERVED","QUEUED"):
+        require_current(con,new,current,environ,new_work=reason!="reservation_released")
+        if target=="RESERVED" or reason=="review_revalidated":
+            admission.require_open(con)
+            dependencies.require_satisfied(con,new,current)
+        if target=="RESERVED":
+            conflicts.require_fenced(con,new)
     return new

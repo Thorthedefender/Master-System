@@ -856,6 +856,19 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
+    def withdraw_reasoning_sources(self,entries):
+        """Owner-granted multi-reference withdrawal; no public or provider route."""
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            result=source_withdrawal.withdraw_many(con,entries,datetime.now(timezone.utc))
+        # Commit the entire batch before discarding shared entries. Other
+        # processes and completed-candidate caches recheck the durable fence.
+        from services.fabric.msc_replay_cache import evict_shared
+        evict_shared()
+        return result
+
+    @contextual("cycle")
+    @arbitrate_cognitive_write
     def backfill_reasoning_source_index(self,*,after="",limit=32):
         from services.fabric.msc_context_manifest import current_cache_grant
         if not explicit_scope() or current_cache_grant() is None:

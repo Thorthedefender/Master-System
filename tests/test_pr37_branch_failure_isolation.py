@@ -54,9 +54,9 @@ class IsolationTests(unittest.TestCase):
         from services.fabric.msc_goal_normalization import digest
         g=graph();g["declared"]=True
         c={"cycle_id":"c","evidence":{"plan_graph":g}}
-        review={"receipt_sha256":"review"}
+        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","execution_approval":False,"grants_authority":False}
         def report(field,flag,pin):
-            r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+            r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
                 field:[{"step_id":k,flag:k!="b","blockers":["probe_failed"] if k=="b" else []} for k in g["order"]]}
             r[pin]=digest(r);return r
         with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}):
@@ -65,3 +65,22 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(result["isolation"]["optional_held_steps"],["b","d"])
         self.assertEqual(result["isolation"]["mandatory_held_steps"],[])
         self.assertFalse(result["execution_allowed"])
+
+    def test_live_probe_rejects_resealed_authority_and_invalid_row(self):
+        from unittest.mock import patch
+        from services.fabric.msc_branch_failure_isolation import live_review
+        from services.fabric.msc_goal_normalization import digest
+        g=graph();g["declared"]=True
+        c={"cycle_id":"c","evidence":{"plan_graph":g}}
+        review={"receipt_sha256":"review","cycle_id":"c","revision_sha256":"r","execution_approval":False,"grants_authority":False}
+        def report(field,flag,pin):
+            r={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
+                field:[{"step_id":k,flag:True,"blockers":[]} for k in g["order"]]}
+            r[pin]=digest(r);return r
+        a=report("step_checks","native_read_preflight_passed","live_feasibility_sha256")
+        b=report("steps","native_footprint_available","live_impact_sha256")
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r"}):
+            for changed in ({**a,"grants_authority":True},{**a,"step_checks":[{**a["step_checks"][0],"native_read_preflight_passed":1},*a["step_checks"][1:]]}):
+                changed["live_feasibility_sha256"]=digest({k:v for k,v in changed.items() if k!="live_feasibility_sha256"})
+                with self.assertRaises(ValueError):live_review(c,review,changed,b,[])
+            with self.assertRaises(PermissionError):live_review(c,{**review,"cycle_id":"other"},a,b,[])

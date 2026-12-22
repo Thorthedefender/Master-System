@@ -52,11 +52,13 @@ def validate_batch(rows):
             owner_priority.verify(r["owner_priority"])
     if len({"owner_priority" in r for r in rows})>1:
         raise ValueError("fair_review_priority_versions_mixed")
+    if len({r["owner_priority"]["policy_sha256"] for r in rows if "owner_priority" in r})>1:
+        raise ValueError("fair_review_priority_policy_snapshots_mixed")
     if len({r["cycle_id"] for r in rows})!=len(rows) or len({r["sequence"] for r in rows})!=len(rows):
         raise ValueError("fair_review_batch_invalid")
 
 def choose(rows,last_served):
-    """Tier zero is strict; aged ordinary work competes in tier one.
+    """Tier zero is strict; native aged discretionary work competes in tier two.
     Within a tier, prefer the least recently nominated admitted project, then
     oldest native causal sequence. No ineligible or blocked execution is made eligible.
     """

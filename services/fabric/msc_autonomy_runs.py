@@ -169,14 +169,14 @@ def recover(con,run_id,now,*,environ=None):
         "execution_allowed":False,"grants_authority":False}
 
 
-def close_mode_mismatches(con,mode,now,*,limit=32):
+def close_mode_mismatches(con,mode,now,*,after="",limit=32):
     """Close incompatible *local review runs*, not external workers.
     Mode OFF must remain effective even if a retained run is corrupt.
     """
     budget.require_tx(con)
-    if type(limit) is not int or not 1<=limit<=32:
+    if type(limit) is not int or not 1<=limit<=32 or type(after) is not str or len(after)>160:
         raise ValueError("autonomy_mode_reconciliation_limit")
-    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT ?",(limit+1,)).fetchall()
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL AND run_id>? ORDER BY run_id LIMIT ?",(after,limit+1)).fetchall()
     closed=held=0
     for (rid,) in rows[:limit]:
         con.execute("SAVEPOINT autonomy_mode_run_reconcile")
@@ -192,5 +192,5 @@ def close_mode_mismatches(con,mode,now,*,limit=32):
             held+=1
         finally:
             con.execute("RELEASE autonomy_mode_run_reconcile")
-    return {"local_review_runs_closed":closed,"local_review_runs_held":held,"more_active_runs":len(rows)>limit,
+    return {"local_review_runs_closed":closed,"local_review_runs_held":held,"more_active_runs":len(rows)>limit,"next_after":rows[limit-1][0] if len(rows)>limit else None,
         "external_workers_stopped_verified":False,"execution_allowed":False,"grants_authority":False}

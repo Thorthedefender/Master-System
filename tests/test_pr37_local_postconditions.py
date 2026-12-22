@@ -49,3 +49,9 @@ class PostconditionTests(unittest.TestCase):
     def test_scope_mismatch(self):
         self.b["scope_sha256"]="other"
         with self.assertRaises(PermissionError):self.check()
+
+    def test_failed_postcondition_readback_rolls_back_insert(self):
+        record(self.con,self.b,self.review,NOW)
+        self.con.execute("CREATE TRIGGER corrupt_post AFTER INSERT ON cognitive_local_postconditions BEGIN UPDATE cognitive_local_postconditions SET receipt_json='{}'; END")
+        with self.assertRaises(ValueError):self.check()
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_local_postconditions").fetchone()[0],0)

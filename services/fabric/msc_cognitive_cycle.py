@@ -822,6 +822,13 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             checkpoint()
+            # A committed owner denial must stop unchanged candidate publication,
+            # including fresh run IDs, before any completed-cycle row is inserted.
+            try:
+                rejections.require_candidate_admission(con,result)
+            except PermissionError as exc:
+                from services.fabric.msc_context_manifest import ContextHold
+                raise ContextHold([str(exc)]) from None
             result["cognitive_lifecycle"]=journal.advance("disposition",cycle_id,con=con)
             sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'cycle',NULL)", (cycle_id,)).lastrowid
             result["causal_order"] = {"sequence": sequence, "scope": "native_cycle_store", "wall_time_is_order": False}

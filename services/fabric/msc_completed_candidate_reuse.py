@@ -107,6 +107,8 @@ def validate_result(engine,result,lane):
             raise ValueError("candidate_reuse_core_changed")
         from services.fabric.msc_decision_rejections import require_candidate_admission
         require_candidate_admission(con,stored)
+        from services.fabric.msc_decision_corrections import require_not_corrected
+        require_not_corrected(con,cid)
         if lane=="executive" and stages.get("executive",{}).get("status")!="candidate_complete":
             raise ValueError("candidate_reuse_executive_incomplete")
         if lane=="core" and "executive" in stages:

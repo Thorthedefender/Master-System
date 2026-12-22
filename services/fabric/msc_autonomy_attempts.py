@@ -37,6 +37,9 @@ def verify(raw):
 def load(con,aid):
     row=con.execute("SELECT task_id,schedule_id,generation,receipt_json FROM cognitive_autonomy_attempts WHERE attempt_id=?",(aid,)).fetchone()
     if row is None:
+        for table in ("cognitive_autonomy_attempt_acks","cognitive_autonomy_retry_classifications","cognitive_autonomy_retry_debits"):
+            if con.execute("SELECT 1 FROM "+table+" WHERE attempt_id=?",(aid,)).fetchone():
+                raise ValueError("autonomy_attempt_orphan_evidence")
         return None
     tid,sid,generation,raw=row;r=verify(raw)
     if (r["attempt_id"],r["task_id"],r["schedule_id"],r["generation"])!=(aid,tid,sid,generation) or aid!=identity(tid,generation) or r["phase"]!="STARTED" or r["reason"]!="local_review_started":
@@ -84,6 +87,8 @@ def load(con,aid):
             from services.fabric import msc_autonomy_retry_classification as retry
             retry.load(con,r,ack)
         elif ack["reason"] in ("dispatch_uncertain","lease_expired"):
+            if ack["reason"]=="lease_expired" and generation==lease["generation"] and expiry(ack["recorded_at"])<expiry(lease["expires_at"]):
+                raise ValueError("autonomy_attempt_expiry_not_elapsed")
             hold=uncertainty.load(con,tid)
             if (hold is None or hold["receipt_sha256"]!=ack["hold_sha256"] or hold["lease_sha256"]!=r["lease_sha256"]
                 or hold["generation"]!=generation or expiry(hold["reported_at"])>expiry(ack["recorded_at"])):

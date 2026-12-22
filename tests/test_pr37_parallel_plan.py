@@ -91,3 +91,23 @@ class ParallelTests(unittest.TestCase):
         g,a,b,r,s=fixture()
         for order in (["a","a","c"],["c","a","b"]):
             with self.assertRaises(ValueError):waves({**g,"order":order},a,b,r,s)
+
+    def test_native_wave_capacity_serializes_peak_cpu(self):
+        from unittest.mock import patch
+        from services.fabric.msc_parallel_plan import native_review_waves
+        from services.fabric.msc_goal_normalization import digest
+        g,a,b,r,s=fixture()
+        c={"cycle_id":"c","observations":{},"evidence":{"plan_graph":g,"plan_branches":b}}
+        a[1]["a"]={"reads":{"key"},"writes":set()}
+        read={"effect":"read_only","selected_identity_inventory_exact":True,"tables":[{"table":"world_entities"}]}
+        impact={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,
+            "steps":[{"step_id":k,"native_footprint_available":True,"blockers":[],"native_footprint":read} for k in g["order"]]}
+        impact["live_impact_sha256"]=digest(impact)
+        f={"cycle_id":"c","revision_sha256":"r","review_receipt_sha256":"review","execution_allowed":False,"grants_authority":False,
+           "resource_check":{"blockers":[],"sampled_wave_capacity":{"cpu_milli":1500,"disk_bytes":100}}}
+        f["live_feasibility_sha256"]=digest(f)
+        with patch("services.fabric.msc_plan_revision.verify_cycle_plan_revision",return_value={"revision_sha256":"r","scope_admitted":True}),patch("services.fabric.msc_parallel_plan.parse",return_value=a),patch("services.fabric.msc_parallel_plan.resource_contract",return_value=r):
+            result=native_review_waves(c,{"receipt_sha256":"review"},impact,feasibility=f)
+            self.assertTrue(result["sampled_wave_capacity_checked"])
+            self.assertEqual([x["step_ids"] for x in result["review_waves"]],[["a"],["c"],["b"]])
+            self.assertFalse(result["parallel_dispatch_allowed"])

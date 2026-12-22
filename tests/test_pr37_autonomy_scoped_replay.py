@@ -65,3 +65,12 @@ class ScopedReplayTests(unittest.TestCase):
         task,p=self.stopped();e=self.grant(p);self.request(p,e)
         self.con.execute("UPDATE cognitive_autonomy_replay_reviews SET receipt_json='{}'")
         with self.assertRaises(PermissionError):self.request(p,e)
+
+    def test_corrupt_insert_rolls_back_review_without_consuming_grant(self):
+        task,p=self.stopped();e=self.grant(p)
+        self.con.execute("CREATE TRIGGER corrupt_replay AFTER INSERT ON cognitive_autonomy_replay_reviews BEGIN UPDATE cognitive_autonomy_replay_reviews SET receipt_json='{}'; END")
+        with self.assertRaises(ValueError):self.request(p,e)
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM cognitive_autonomy_replay_reviews").fetchone()[0],0)
+        self.assertEqual(t.load(self.con,task["task_id"]),task)
+        self.con.execute("DROP TRIGGER corrupt_replay")
+        self.assertEqual(self.request(p,e)["status"],"REVIEW_RECORDED")

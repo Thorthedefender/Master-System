@@ -189,6 +189,22 @@ def reconcile_revoked(con,now,limit=MAX_SWEEP):
     con.execute("RELEASE resource_revocation_reconcile")
     return released
 
+def require_active_approval(con,reservation,now):
+    from services.fabric.msc_plan_approval import store_or_check
+    rows=con.execute("SELECT receipt_json,created_at FROM cognitive_plan_review_approvals WHERE cycle_id=? AND revision_sha256=? LIMIT 65",
+        (reservation["cycle_id"],reservation["revision_sha256"])).fetchall()
+    if len(rows)>64:
+        raise ValueError("reservation_approval_inventory_budget")
+    matches=[(json.loads(raw),created) for raw,created in rows if json.loads(raw).get("receipt_sha256")==reservation["review_receipt_sha256"]]
+    if len(matches)!=1:
+        raise PermissionError("reservation_active_approval_missing")
+    approval,created=matches[0]
+    if (approval.get("scope_sha256")!=reservation["scope_sha256"] or instant(created)>now
+        or instant(approval["expires_at"])<instant(reservation["expires_at"])):
+        raise PermissionError("reservation_active_approval_changed")
+    store_or_check(con,approval,record=False,now=now)
+    return True
+
 def reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
     if not con.in_transaction:
         raise RuntimeError("reservation_transaction_required")
@@ -245,6 +261,8 @@ def _reserve(con,cycle,review,now,*,environ=None,require_host_headroom=False):
         prior=verify(row)
         if stamp(now)<row[6]:
             raise PermissionError("reservation_capacity_clock_regressed")
+        if require_host_headroom:
+            require_active_approval(con,prior,now)
         if prior["capacity_policy_sha256"]!=receipt["capacity_policy_sha256"]:
             raise PermissionError("reservation_capacity_policy_changed")
         if prior["cycle_id"]!=cycle["cycle_id"]:

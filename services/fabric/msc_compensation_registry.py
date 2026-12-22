@@ -60,6 +60,17 @@ def expected(cycle,step_id,review,checkpoint_state):
     return {**receipt,"registry_sha256":digest(receipt)},sorted(blockers)
 
 def register(con,cycle,step_id,review,now):
+    con.execute("SAVEPOINT compensation_registry_register")
+    try:
+        result=_register(con,cycle,step_id,review,now)
+    except BaseException:
+        con.execute("ROLLBACK TO compensation_registry_register")
+        con.execute("RELEASE compensation_registry_register")
+        raise
+    con.execute("RELEASE compensation_registry_register")
+    return result
+
+def _register(con,cycle,step_id,review,now):
     receipt,blockers=expected(cycle,step_id,review,recovery(con,cycle))
     row=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_compensation_reviews WHERE cycle_id=? AND step_id=?",
                     (cycle["cycle_id"],step_id)).fetchone()
@@ -97,10 +108,28 @@ def native_rehearsal_review(cycle,step_id,review,registration,impact):
             or rehearsal.get("live_mutation_performed") is not False
             or rehearsal.get("committed_effect_compensation_verified") is not False):
             raise ValueError("compensation_native_rehearsal_binding")
+    committed=row.get("isolated_committed_compensation")
+    if committed is not None:
+        flags=("isolated_forward_commit_verified","isolated_target_restored","isolated_original_event_preserved",
+               "stale_revision_rejected","unrelated_effect_rejected","replay_rejected")
+        if (row["native_footprint_available"] is not True or committed.get("schema")!="MSC-ISOLATED-COMMITTED-COMPENSATION-1.0"
+            or committed.get("rehearsal_sha256")!=digest({k:v for k,v in committed.items() if k!="rehearsal_sha256"})
+            or committed.get("footprint_sha256")!=digest(row["native_footprint"])
+            or committed.get("target_identity_sha256")!=row["native_footprint"]["target_identity_sha256"]
+            or type(committed.get("forward_revision")) is not int or type(committed.get("compensation_revision")) is not int
+            or committed["forward_revision"]!=impact["world_revision"]+row["native_footprint"]["expected_revision_increment"]
+            or committed["compensation_revision"]!=committed["forward_revision"]+2
+            or any(type(committed.get(k)) is not bool for k in flags)
+            or committed.get("isolated_committed_compensation_passed") is not all(committed[k] for k in flags)
+            or any(committed.get(k) is not False for k in ("live_committed_effect_compensation_verified","external_effects_reversed",
+                "live_mutation_performed","execution_allowed","grants_authority"))):
+            raise ValueError("compensation_committed_rehearsal_binding")
     material={"schema":"MSC-COMPENSATION-NATIVE-REHEARSAL-1.0",
         "registry_sha256":registration["receipt"]["registry_sha256"],"impact_sha256":impact["live_impact_sha256"],
         "step_id":step_id,"rehearsal_sha256":rehearsal["rehearsal_sha256"] if rehearsal else None,
         "isolated_native_rollback_passed":bool(rehearsal and rehearsal["isolated_transaction_rollback_passed"] is True),
+        "isolated_committed_rehearsal_sha256":committed["rehearsal_sha256"] if committed else None,
+        "isolated_committed_compensation_passed":bool(committed and committed["isolated_committed_compensation_passed"]),
         "committed_effect_compensation_verified":False,"execution_allowed":False,"grants_authority":False}
     return {**material,"review_sha256":digest(material)}
 

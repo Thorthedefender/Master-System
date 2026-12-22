@@ -136,8 +136,7 @@ def _cancel(con,cycle,review,reason,now):
         "external_effects_reversed":False,"external_worker_stopped_verified":False,
         "native_reconciliation_required":True,"automatic_retry_allowed":False,
         "execution_allowed":False,"grants_authority":False}
-    if terminal is not None:
-        receipt["local_review_run_terminal_sha256"]=terminal["terminal_sha256"]
+    receipt["local_review_run_terminal_sha256"]=terminal["terminal_sha256"] if terminal is not None else None
     receipt["cancellation_sha256"]=digest(receipt)
     con.execute("INSERT INTO cognitive_plan_cancellations VALUES(?,?,?,?)",
         (cycle["cycle_id"],rev["revision_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))

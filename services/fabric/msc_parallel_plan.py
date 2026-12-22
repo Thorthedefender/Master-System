@@ -172,6 +172,8 @@ def native_review_waves(cycle,review,impact,*,isolation=None,feasibility=None):
             or feasibility.get("review_receipt_sha256")!=review["receipt_sha256"] or feasibility.get("execution_allowed") is not False
             or feasibility.get("grants_authority") is not False):
             raise ValueError("native_parallel_feasibility_binding")
+        if isolation is not None and isolation.get("feasibility_sha256")!=feasibility["live_feasibility_sha256"]:
+            raise ValueError("native_parallel_feasibility_snapshot_changed")
         check=feasibility.get("resource_check") or {}
         sampled=check.get("sampled_wave_capacity") if not check.get("blockers") else None
         def wave_admitted(ids):

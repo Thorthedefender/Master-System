@@ -197,13 +197,15 @@ def history(con,cycle,grant,now):
             raise ValueError("owner_preference_history_receipt_changed")
         old_rev=verify_registered(con,old)
         old_pref=verify_cycle_preferences(old)
-        if old_rev["revision_sha256"]!=revision or old_pref["preference_sha256"]!=pref or r["current_rows_sha256"]!=digest(old["observations"][FIELD]["current"]):
+        if old_rev["revision_sha256"]!=revision or old_pref["preference_sha256"]!=pref or r["current_rows_sha256"]!=digest(old["observations"][FIELD]["current"]) or r["historical_rows_sha256"]!=digest(old["observations"][FIELD]["historical"]):
             raise ValueError("owner_preference_history_origin_changed")
         if expiry(created)>now:
             raise ValueError("owner_preference_history_clock_regressed")
         if any(old_rev[k]!=rev[k] for k in ("scope_sha256","objective_sha256","graph_sha256")) or old_pref["constraints_sha256"]!=current["constraints_sha256"]:
             continue
-        for item in old_pref["effective"]:
+        for item in old["observations"][FIELD]["current"]:
+            # The grant attests CURRENT preferences, not arbitrary historical
+            # reports that happen to be included in the same request.
             key=item["step_id"]
             if key in explicit:
                 overrides.add(key)

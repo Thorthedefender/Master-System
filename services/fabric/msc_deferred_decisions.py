@@ -57,6 +57,8 @@ def expire(con,now,limit=MAX_SWEEP):
     return len(rows)
 
 def enqueue(con,cycle,review,now):
+    if not con.in_transaction:
+        raise RuntimeError("deferred_enqueue_transaction_required")
     revision=verify_cycle_plan_revision(cycle)
     validity=verify_cycle_validity(cycle)
     if not current(validity,now)["within_window"] or cycle["evidence"]["decision_outcome"]["outcome"]!="deferred":
@@ -104,6 +106,8 @@ def wake(con,old_id,new_cycle,review,now):
     """Caller must verify new stored cycle, current review grant and live sources
     inside the cooperative writer fence. Request only a fresh review, not execution.
     """
+    if not con.in_transaction:
+        raise RuntimeError("deferred_wake_transaction_required")
     row=con.execute("SELECT revision_sha256,scope_sha256,objective_sha256,expires_at,status,receipt_json,wake_json FROM cognitive_deferred_decisions WHERE cycle_id=?",(old_id,)).fetchone()
     if row is None:
         raise ValueError("deferred_candidate_missing")
@@ -111,6 +115,9 @@ def wake(con,old_id,new_cycle,review,now):
     receipt=json.loads(raw)
     if (receipt.get("schema")!=SCHEMA or receipt.get("cycle_id")!=old_id
         or receipt.get("receipt_sha256")!=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
+        or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
+        or receipt.get("automatic_retry_allowed") is not False
+        or type(receipt.get("dependency_count")) is not int or not 1<=receipt["dependency_count"]<=32
         or (rev,scope,objective,expires)!=(receipt["revision_sha256"],receipt["scope_sha256"],receipt["objective_sha256"],receipt["expires_at"])):
         raise ValueError("deferred_receipt_mismatch")
     new=verify_cycle_plan_revision(new_cycle)
@@ -121,17 +128,23 @@ def wake(con,old_id,new_cycle,review,now):
         raise PermissionError("deferred_wake_binding_denied")
     if status=="review_requested":
         prior=json.loads(wake_raw)
-        verify_dependency_index(con,receipt)
+        old=verify_dependency_index(con,receipt)
+        fresh=dependencies(new_cycle)
+        changed=sorted(key for key in old.keys() & fresh.keys() if old[key]!=fresh[key])
         if (prior.get("schema")!=SCHEMA or prior.get("status")!="review_requested"
             or prior.get("wake_sha256")!=digest({k:v for k,v in prior.items() if k!="wake_sha256"})
             or prior.get("old_cycle_id")!=old_id or prior.get("old_revision_sha256")!=rev
             or prior.get("execution_allowed") is not False or prior.get("automatic_retry_allowed") is not False
-            or prior.get("grants_authority") is not False):
+            or prior.get("grants_authority") is not False or prior.get("fresh_review_required") is not True
+            or prior.get("prerequisites_resolved_verified") is not False or not changed
+            or prior.get("changed_dependency_digests")!=changed):
             raise ValueError("deferred_wake_receipt_mismatch")
         if (prior["new_cycle_id"]!=new["cycle_id"] or prior["new_revision_sha256"]!=new["revision_sha256"]
             or prior["review_receipt_sha256"]!=review["receipt_sha256"]):
             raise PermissionError("deferred_wake_already_consumed")
         return {**prior,"duplicate":True}
+    if status not in ("waiting","expired","superseded") or (status=="waiting" and wake_raw is not None):
+        raise ValueError("deferred_status_binding_invalid")
     if status!="waiting":
         return {"status":status,"execution_allowed":False}
     if now>=instant(expires):
@@ -207,6 +220,19 @@ def affected_by_new_cycle(con,new_cycle,*,now,after="",limit=MAX_EVENT_PAGE):
         "execution_allowed":False,"grants_authority":False}
 
 def native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
+    if not con.in_transaction:
+        raise RuntimeError("deferred_native_wake_transaction_required")
+    con.execute("SAVEPOINT deferred_native_wake")
+    try:
+        result=_native_wake_batch(con,new_cycle,review,now,after=after,limit=limit)
+    except BaseException:
+        con.execute("ROLLBACK TO deferred_native_wake")
+        con.execute("RELEASE deferred_native_wake")
+        raise
+    con.execute("RELEASE deferred_native_wake")
+    return result
+
+def _native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
     """Caller already rechecked the *new* core result, review and live sources.
 
     Idempotent page journal committed with individual wake-status updates.
@@ -229,8 +255,18 @@ def native_wake_batch(con,new_cycle,review,now,*,after="",limit=MAX_EVENT_PAGE):
         if (old[0]!=review["receipt_sha256"] or receipt.get("wake_event_sha256")!=digest({k:v for k,v in receipt.items() if k!="wake_event_sha256"})
             or receipt.get("new_cycle_id")!=new_cycle["cycle_id"] or receipt.get("after_cycle_id")!=after
             or receipt.get("review_receipt_sha256")!=review["receipt_sha256"]
-            or receipt.get("execution_allowed") is not False or receipt.get("automatic_retry_allowed") is not False):
+            or receipt.get("execution_allowed") is not False or receipt.get("automatic_retry_allowed") is not False
+            or receipt.get("grants_authority") is not False or receipt.get("prerequisites_resolved_verified") is not False
+            or receipt.get("fresh_operator_review_required") is not True):
             raise ValueError("deferred_native_wake_event_changed")
+        results=receipt.get("results")
+        if type(results) is not list or len(results)>MAX_EVENT_PAGE or receipt.get("candidate_count")!=len(results):
+            raise ValueError("deferred_native_wake_event_results_changed")
+        for item in results:
+            if item["status"]=="review_requested":
+                replay=wake(con,item["cycle_id"],new_cycle,review,now)
+                if replay.get("status")!="review_requested" or replay.get("wake_sha256")!=item["wake_sha256"] or replay.get("duplicate") is not True:
+                    raise PermissionError("deferred_native_wake_no_longer_current")
         return {**receipt,"duplicate":True}
     matched=affected_by_new_cycle(con,new_cycle,now=now,after=after,limit=limit)
     status=[]

@@ -77,6 +77,43 @@ def verify_cycle_horizon(cycle):
         raise ValueError("planning_horizon_receipt_mismatch")
     return expected
 
+class ReviewBudget:
+    """Cooperative monotonic budget for actual native preflight phases.
+
+    A phase already in progress cannot be interrupted here. No execution
+    budget or recursive worker authority is issued.
+    """
+    def __init__(self,cycle,started_ns,*,clock=None):
+        from time import monotonic_ns
+        if type(started_ns) is not int or started_ns<0:
+            raise ValueError("planning_review_start_invalid")
+        self.clock=monotonic_ns if clock is None else clock
+        self.started=started_ns
+        self.last=started_ns
+        self.horizon=verify_cycle_horizon(cycle)
+        self.stages=[]
+    def check(self,stage):
+        if type(stage) is not str or not stage or len(stage)>80 or len(self.stages)>=32:
+            raise ValueError("planning_review_stage_budget")
+        now=self.clock()
+        if type(now) is not int or now<self.last:
+            raise ValueError("planning_review_clock_regressed")
+        self.last=now
+        elapsed=(now-self.started+999999)//1000000
+        self.stages.append({"stage":stage,"elapsed_ms":elapsed})
+        if self.horizon["declared"] and elapsed>self.horizon["limits"]["max_elapsed_ms"]:
+            raise PermissionError("planning_review_horizon_exhausted")
+        return now-self.started
+    def finish(self,cycle):
+        elapsed=self.check("return")
+        result=live_budget(cycle,elapsed)
+        if result is None:
+            return None
+        material={k:v for k,v in result.items() if k!="live_budget_sha256"}
+        material.update({"cooperative_stage_checks":list(self.stages),
+            "in_progress_phase_preemptible":False})
+        return {**material,"live_budget_sha256":digest(material)}
+
 def live_budget(cycle,elapsed_ns):
     """Measure actual elapsed native review time separately from the
     declared plan execution horizon. Never reinterpret one as the other.

@@ -131,7 +131,7 @@ def drain(con,now,*,after="",limit=8,include_review_runs=False):
         hold=uncertainty.load(con,tid)
         lock=conflicts.load(con,tid)
         lease=leases.load(con,tid)
-        if lease and current<expiry(lease["issued_at"]):
+        if (lease and current<expiry(lease["issued_at"])) or (lock and current<expiry(lock["acquired_at"])):
             raise PermissionError("autonomy_drain_clock_regressed")
         cancellation_missing=False
         if task["state"]=="CANCELLED":

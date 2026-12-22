@@ -108,6 +108,34 @@ def from_evidence(ev,uncertainties=()):
     return aggregate(ev["plan_graph"],ev["goal_decomposition"],ev["normalized_goal"],
         ev.get("plan_branches",{}),uncertainties=uncertainties)
 
+def current_review(cycle,state,isolation=None):
+    """Recompute a live rollup from durable checkpoint uncertainty and
+    authenticated native probe holds. A probe is not a completed effect."""
+    ev=cycle["evidence"]
+    if not ev["plan_graph"]["declared"]:
+        return None
+    from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+    rev=verify_cycle_plan_revision(cycle)
+    held=set()
+    if state is not None:
+        if (state["cycle_id"]!=cycle["cycle_id"] or state["revision_sha256"]!=rev["revision_sha256"]
+            or state["execution_allowed"] is not False or state["grants_authority"] is not False
+            or state["verified_completed_steps"]!=[]):
+            raise ValueError("completion_checkpoint_binding_invalid")
+        held.update(state["reconciliation_held_steps"])
+    if isolation is not None:
+        if (isolation.get("native_isolation_sha256")!=digest({k:v for k,v in isolation.items() if k!="native_isolation_sha256"})
+            or isolation["cycle_id"]!=cycle["cycle_id"] or isolation["revision_sha256"]!=rev["revision_sha256"]
+            or isolation["execution_allowed"] is not False or isolation["grants_authority"] is not False):
+            raise ValueError("completion_isolation_binding_invalid")
+        held.update(isolation["native_probe_held_steps"])
+    result=from_evidence(ev,uncertainties=sorted(held))
+    material={"schema":"MSC-CURRENT-COMPLETION-REVIEW-1.0","cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
+        "checkpoint_sha256":digest(state) if state is not None else None,
+        "native_isolation_sha256":isolation["native_isolation_sha256"] if isolation else None,
+        "rollup":result,"execution_allowed":False,"grants_authority":False}
+    return {**material,"current_completion_sha256":digest(material)}
+
 def verify_cycle_completion(cycle):
     ev=cycle["evidence"]
     expected=from_evidence(ev)

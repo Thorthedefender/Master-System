@@ -63,3 +63,16 @@ class HorizonTests(unittest.TestCase):
             self.assertTrue(result["review_elapsed_limit_exceeded"])
             self.assertTrue(result["review_hold"])
             self.assertFalse(result["actual_execution_runtime_verified"])
+
+    def test_cooperative_budget_stops_next_phase_and_rejects_regression(self):
+        from services.fabric.msc_planning_horizon import ReviewBudget
+        receipt={"declared":True,"horizon_sha256":"h","limits":{"max_elapsed_ms":10},"review_hold":False}
+        with patch("services.fabric.msc_planning_horizon.verify_cycle_horizon",return_value=receipt):
+            clock=iter([10000000,10000001])
+            budget=ReviewBudget({"cycle_id":"c"},0,clock=lambda:next(clock))
+            budget.check("first")
+            with self.assertRaisesRegex(PermissionError,"horizon_exhausted"):budget.check("next")
+            clock=iter([100,99])
+            budget=ReviewBudget({"cycle_id":"c"},0,clock=lambda:next(clock))
+            budget.check("first")
+            with self.assertRaisesRegex(ValueError,"clock_regressed"):budget.check("next")

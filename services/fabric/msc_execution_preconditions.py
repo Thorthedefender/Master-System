@@ -1,6 +1,8 @@
 """PR37-122: fail-closed, non-dispatching native execution preflight."""
 from contextlib import closing
 import sqlite3
+import stat
+import time
 from pathlib import Path
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import require_pinned_revision
@@ -12,6 +14,12 @@ from services.system.msc_cross_store_snapshot import store_available
 
 SCHEMA="MSC-EXECUTION-PRECONDITIONS-1.0"
 CORE=(("brain",None),("memory_v2","memory"),("world_model","world"),("logic","logic"),("fabric","fabric"))
+CORE_TABLES={
+    "brain":(("cognitive_cycles","cycle_id,result_json"),("cognitive_feedback","feedback_id,cycle_id")),
+    "memory_v2":(("memories","memory_id,content,status"),("memory_links","source_id")),
+    "world_model":(("world_entities","entity_id,state_json"),("world_snapshot_revision","singleton,revision"),("world_events","event_id,event_type")),
+    "logic":(("logic_rules","rule_id,when_json,then_json"),("logic_evaluations","evaluation_id")),
+    "fabric":(("fabric_nodes","fabric_id"),("fabric_edges","source,target"),("fabric_memories","memory_id,content"))}
 HOLDS=("constraint_verification","plan_feasibility","plan_impact","plan_risk","plan_rollback",
        "decision_scope","evidence_sufficiency","plan_resources","plan_optimization","plan_timing","goal_arbitration","plan_branches","parallel_plan","deadline_feasibility","planning_horizon","completion_aggregation")
 
@@ -24,10 +32,24 @@ def core_health(engine):
         try:
             if not store_available(name) or path is None:
                 raise OSError("store unavailable")
-            uri=Path(path).resolve().as_uri()+"?mode=ro"
+            path=Path(path)
+            before=path.stat()
+            if path.is_symlink() or not stat.S_ISREG(before.st_mode) or before.st_nlink!=1:
+                raise OSError("store path aliased")
+            uri=path.resolve().as_uri()+"?mode=ro"
+            deadline=time.monotonic()+.5
             with closing(sqlite3.connect(uri,uri=True,timeout=.25)) as con:
                 con.execute("PRAGMA query_only=ON")
-                con.execute("SELECT name FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
+                con.set_progress_handler(lambda:int(time.monotonic()>=deadline),1000)
+                con.execute("BEGIN")
+                for table,columns in CORE_TABLES[name]:
+                    if con.execute("SELECT type FROM sqlite_master WHERE name=?",(table,)).fetchone()!=("table",):
+                        raise ValueError("native probe table unavailable")
+                    # Validate schema and bounded row access, without retaining contents.
+                    con.execute("SELECT "+",".join("typeof("+c+")" for c in columns.split(","))+" FROM "+table+" LIMIT 1").fetchone()
+                after=path.stat()
+                if (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino) or time.monotonic()>=deadline:
+                    raise ValueError("native probe path or budget changed")
             result[name]=True
         except (OSError,sqlite3.Error,ValueError):
             result[name]=False
@@ -54,7 +76,7 @@ def assess(engine,cycle,expected_revision,review,*,superseded):
     if ev.get("abstention",{}).get("candidate_review_permitted") is not True:
         blockers.add("abstention_held")
     health=core_health(engine)
-    if not all(health.values()):
+    if set(health)!={name for name,_ in CORE} or not all(v is True for v in health.values()):
         blockers.add("core_store_probe_failed")
     source_current=False
     try:
@@ -144,4 +166,4 @@ def check_same_store_fence(con,engine,cycle,review,now):
         "execution_grant_authenticated":False,
         "dispatch_callback_available":False,
         "decision":"held","execution_allowed":False,"grants_authority":False}
-    return {**receipt,"fence_sha256":digest(receipt),"preflight":report}
+    return {**receipt,"fence_sha256":digest(receipt),"preflight":report,"live_scope":scope}

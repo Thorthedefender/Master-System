@@ -176,7 +176,11 @@ def close_mode_mismatches(con,mode,now,*,after="",limit=32):
     budget.require_tx(con)
     if type(limit) is not int or not 1<=limit<=32 or type(after) is not str or len(after)>160:
         raise ValueError("autonomy_mode_reconciliation_limit")
-    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL AND run_id>? ORDER BY run_id LIMIT ?",(after,limit+1)).fetchall()
+    try:
+        rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL AND run_id>? ORDER BY run_id LIMIT ?",(after,limit+1)).fetchall()
+    except sqlite3.Error:
+        return {"local_review_runs_closed":0,"local_review_runs_held":None,"more_active_runs":None,"next_after":None,
+            "inventory_unavailable":True,"external_workers_stopped_verified":False,"execution_allowed":False,"grants_authority":False}
     closed=held=0
     for (rid,) in rows[:limit]:
         con.execute("SAVEPOINT autonomy_mode_run_reconcile")

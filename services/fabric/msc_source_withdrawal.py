@@ -13,7 +13,7 @@ from services.fabric.msc_context_manifest import ContextHold
 
 SCHEMA="MSC-SOURCE-WITHDRAWAL-1.0"
 ENV="MSC_MASTER_SOURCE_WITHDRAWAL_GRANTS"
-LANES=frozenset({"memory","association","world","world_revision","rule_revision","domain_input","domain_revision","domain_grant"})
+LANES=frozenset({"memory","association","world","world_revision","rule_revision","domain_input","domain_revision","domain_grant","learning_source"})
 MAX_GRANTS=64
 MAX_WITHDRAWALS=4096
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_source_dependency_manifests(
@@ -43,7 +43,13 @@ def domain_keys(domain):
     e=domain["native_evidence"]
     if (type(e) is not dict or any(type(e.get(k)) is not str or not HEX.fullmatch(e[k]) for k in ("input_sha256","source_revision_sha256","grant_binding"))):
         raise ValueError("source_domain_dependency_invalid")
-    return sorted([key("domain_input",e["input_sha256"]),key("domain_revision",e["source_revision_sha256"]),key("domain_grant",e["grant_binding"])])
+    keys=[key("domain_input",e["input_sha256"]),key("domain_revision",e["source_revision_sha256"]),key("domain_grant",e["grant_binding"])]
+    if "source_identity_sha256" in e:
+        ref=e["source_identity_sha256"]
+        if e.get("domain")!="learning" or type(ref) is not str or not HEX.fullmatch(ref):
+            raise ValueError("source_learning_dependency_invalid")
+        keys.append(key("learning_source",ref))
+    return sorted(keys)
 
 def manifest(dependencies,domain=None):
     keys={key(r["lane"],r["reference"]) for r in dependencies["dependencies"]}
@@ -51,7 +57,7 @@ def manifest(dependencies,domain=None):
         keys.add(key("world_revision",str(dependencies["world_revision"])))
     keys.add(key("rule_revision",dependencies["rule_revision"]))
     keys.update(domain_keys(domain))
-    if len(keys)>35:
+    if len(keys)>36:
         raise ValueError("source_reverse_index_capacity")
     material={"schema":SCHEMA,"source_keys":sorted(keys),"dependencies_sha256":digest(dependencies),
         "grants_authority":False}
@@ -75,7 +81,7 @@ def register(con,cycle_id,receipt,*,historical=False):
 
 def verify_registered(con,cycle_id,receipt):
     row=con.execute("SELECT manifest_sha256 FROM cognitive_source_dependency_manifests WHERE cycle_id=?",(cycle_id,)).fetchone()
-    keys=[r[0] for r in con.execute("SELECT source_key FROM cognitive_source_reverse_dependencies WHERE cycle_id=? ORDER BY source_key LIMIT 36",(cycle_id,))]
+    keys=[r[0] for r in con.execute("SELECT source_key FROM cognitive_source_reverse_dependencies WHERE cycle_id=? ORDER BY source_key LIMIT 37",(cycle_id,))]
     if row is None or row[0]!=receipt["manifest_sha256"] or keys!=receipt["source_keys"]:
         raise ContextHold(["native_source_reverse_index_changed"])
 

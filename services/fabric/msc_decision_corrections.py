@@ -22,12 +22,15 @@ def require_not_corrected(con,cycle_id):
 
 def read_receipt(row):
     receipt=json.loads(row[3])
-    if (receipt.get("schema")!=SCHEMA or receipt.get("previous_cycle_id")!=row[0]
+    if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA or receipt.get("previous_cycle_id")!=row[0]
         or receipt.get("current_cycle_id")!=row[1] or receipt.get("correction_sha256")!=row[2]
         or receipt.get("correction_sha256")!=digest({k:v for k,v in receipt.items() if k!="correction_sha256"})
         or receipt.get("execution_allowed") is not False or receipt.get("grants_authority") is not False
         or receipt.get("original_outcome_rewritten") is not False or receipt.get("original_rejection_erased") is not False
-        or receipt.get("reason") not in REASONS or receipt.get("reason") not in receipt.get("changed_material",[])
+        or type(receipt.get("changed_material")) is not list
+        or any(type(k) is not str or k not in REASONS for k in receipt["changed_material"])
+        or receipt["changed_material"]!=sorted(set(receipt["changed_material"]))
+        or receipt.get("reason") not in REASONS or receipt.get("reason") not in receipt["changed_material"]
         or receipt.get("fresh_review_required") is not True or receipt.get("previous_review_reusable") is not False
         or type(receipt.get("previous_sequence")) is not int or type(receipt.get("current_sequence")) is not int
         or not 0<receipt["previous_sequence"]<receipt["current_sequence"]):
@@ -49,6 +52,10 @@ def dependent_inventory(con,root,*,transitive=True):
         if len(rows)>MAX_DEPENDENTS+1:
             raise ValueError("decision_correction_dependency_budget")
         for cid,status,raw in rows:
+            if cid==target and raw is not None:
+                own=json.loads(raw)
+                if type(own) is not dict or own.get("new_cycle_id")==cid:
+                    raise ValueError("decision_correction_wake_cycle")
             if cid!=target:
                 wake=json.loads(raw)
                 if (type(wake) is not dict or wake.get("schema")!=WAKE_SCHEMA
@@ -89,6 +96,19 @@ def verify_invalidations(con,receipt):
         raise ValueError("decision_correction_new_stale_dependency")
 
 MAX_CHAIN=32
+
+def chain_root(con,cycle_id):
+    seen={cycle_id};cursor=cycle_id
+    while True:
+        row=con.execute("""SELECT previous_cycle_id,current_cycle_id,correction_sha256,receipt_json
+            FROM cognitive_decision_corrections WHERE current_cycle_id=?""",(cursor,)).fetchone()
+        if row is None:
+            return cursor
+        receipt=read_receipt(row)
+        cursor=receipt["previous_cycle_id"]
+        if cursor in seen or len(seen)>MAX_CHAIN:
+            raise ValueError("decision_correction_chain_budget_or_cycle")
+        seen.add(cursor)
 
 def verified_chain(con,cycle_id):
     """Verify each correction against immutable core rows and historical review.

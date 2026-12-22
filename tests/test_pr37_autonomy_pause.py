@@ -74,3 +74,13 @@ class PauseTests(unittest.TestCase):
         with self.assertRaises(ValueError):p.pause(self.con,0,30,self.now)
         self.assertEqual(p.load(self.con),p.genesis())
         self.assertTrue(self.con.in_transaction)
+
+    def test_orphan_event_prevents_false_drained_status(self):
+        self.con.commit()
+        self.con.execute("PRAGMA foreign_keys=OFF")
+        self.con.execute("BEGIN IMMEDIATE")
+        self.con.execute("INSERT INTO cognitive_autonomy_task_events VALUES(?,?,?)",("0"*64,1,"{}"))
+        p.pause(self.con,0,0,self.now)
+        result=p.drain(self.con,self.now)
+        self.assertEqual(result["drain_state"],"HELD_UNRESOLVED")
+        self.assertIn("cognitive_autonomy_task_events",result["orphan_evidence_tables"])

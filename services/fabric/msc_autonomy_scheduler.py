@@ -155,8 +155,22 @@ def validate_history_head(con,r,last):
         or n!=r["nomination_count"]-floor+1 or n>MAX_RETAINED_NOMINATIONS
         or (lo,hi)!=(floor,r["nomination_count"])):
         raise ValueError("scheduler_nomination_history_gap")
-    raw=con.execute("SELECT receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? AND sequence=?",(sid,hi)).fetchone()
-    if checked(raw[0],"nomination_sha256")!=last:
+    previous=None
+    for seq,raw in con.execute("SELECT sequence,receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? ORDER BY sequence",(sid,)):
+        receipt=checked(raw,"nomination_sha256")
+        if (type(receipt.get("sequence")) is not int or receipt["sequence"]!=seq
+            or receipt["schedule_id"]!=sid or receipt["owner"]!=r["definition"]["owner"]
+            or receipt["job_key"]!=job_key(r["definition"])
+            or receipt.get("worker_claimed") is not False or receipt.get("dispatch_performed") is not False
+            or expiry(receipt["due_at"])>expiry(receipt["nominated_at"])):
+            raise ValueError("scheduler_nomination_history_binding_invalid")
+        if previous is not None and (seq!=previous["sequence"]+1
+            or receipt.get("previous_nomination_sha256")!=previous["nomination_sha256"]
+            or expiry(receipt["due_at"])<=expiry(previous["nominated_at"])
+            or receipt["config_revision"]<previous["config_revision"]):
+            raise ValueError("scheduler_nomination_history_chain_invalid")
+        previous=receipt
+    if previous!=last:
         raise ValueError("scheduler_nomination_history_head_changed")
 
 def archive(con,sid,receipt):
@@ -189,7 +203,7 @@ def historical_nomination(con,sid,sequence):
             raise ValueError("scheduler_history_config_changed")
         if "maintenance_window" in n:
             window=n["maintenance_window"]
-            if type(window) is not dict or window.get("allowed") is not True or window.get("policy_sha256")!=(digest(defs[0]["maintenance_windows"]) if "maintenance_windows" in defs[0] else None):
+            if window!=windows.assess(defs[0],expiry(n["nominated_at"])) or window.get("allowed") is not True:
                 raise ValueError("scheduler_history_window_binding_invalid")
         if defs[0].get("idle_only") is True:
             idle=n.get("idle_catalog")

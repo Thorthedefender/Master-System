@@ -60,6 +60,9 @@ def load(con,aid):
         or (generation==lease["generation"] and ((r["task_revision"],r["task_sha256"],r["lease_sha256"])!=(lease["task_revision"],lease["task_sha256"],lease["lease_sha256"]) or at>=expiry(lease["expires_at"])))
         or (generation<lease["generation"] and r["task_revision"]>=lease["task_revision"])):
         raise ValueError("autonomy_attempt_reservation_binding_invalid")
+    successor=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["task_revision"]+1)).fetchone()
+    if successor and at>expiry(tasks.verify(successor[0],"event_sha256")["changed_at"]):
+        raise ValueError("autonomy_attempt_start_after_reservation_end")
     count=con.execute("""SELECT COUNT(*) FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=?
         AND json_extract(receipt_json,'$.to_state')='RESERVED'""",(tid,r["task_revision"])).fetchone()[0]
     if count!=generation:
@@ -141,6 +144,9 @@ def start(con,tid,generation,holder,token,now,*,environ=None,recheck_resources=F
                 (aid,tid,task["schedule_id"],generation,json.dumps(r,sort_keys=True)))
     if load(con,aid)!={"start":r,"ack":None}:
         raise ValueError("autonomy_attempt_start_readback")
+    admission.require_open(con)
+    if leases.current_lease(con,tid,generation,holder,token,current,environ=environ)!=task:
+        raise PermissionError("autonomy_attempt_lease_changed")
     return r
 
 @atomic

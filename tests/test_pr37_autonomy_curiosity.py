@@ -84,3 +84,7 @@ class CuriosityTests(unittest.TestCase):
         self.assertEqual(result["proposals"][0]["evidence_sha256"],queued["task_sha256"])
         self.assertEqual(q.discover(self.con,self.now,environ=self.e),result)
         self.assertEqual(t.load(self.con,task["task_id"]),queued)
+
+    def test_terminal_task_cannot_supply_new_curiosity_proposal(self):
+        self.task=t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"CANCELLED","operator_cancelled",self.now,environ=self.e)
+        with self.assertRaises(PermissionError):self.propose()

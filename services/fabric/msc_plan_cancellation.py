@@ -30,6 +30,27 @@ def get(con,cycle_id):
             raise ValueError("plan_cancellation_inventory_invalid")
     return r
 
+def verify_cleanup(con,receipt):
+    cid=receipt["cycle_id"]
+    for key in receipt["invalidated_deferred_cycle_ids"]:
+        row=con.execute("SELECT status FROM cognitive_deferred_decisions WHERE cycle_id=?",(key,)).fetchone()
+        if row is None or row[0]!="superseded":
+            raise ValueError("plan_cancellation_cleanup_missing")
+    if con.execute("""SELECT 1 FROM cognitive_deferred_decisions WHERE status IN ('waiting','review_requested')
+        AND (cycle_id=? OR (CASE WHEN json_valid(wake_json) THEN json_extract(wake_json,'$.new_cycle_id') END)=?) LIMIT 1""",(cid,cid)).fetchone():
+        raise ValueError("plan_cancellation_stale_dependency")
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
+        from services.fabric import msc_autonomy_runs as runs
+        row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE cycle_id=?",(cid,)).fetchone()
+        if row:
+            run,_,terminal,_=runs.load(con,row[0])
+            if terminal is None or run["binding"]["revision_sha256"]!=receipt["revision_sha256"]:
+                raise ValueError("plan_cancellation_review_run_not_closed")
+            if receipt.get("local_review_run_terminal_sha256") not in (None,terminal["terminal_sha256"]):
+                raise ValueError("plan_cancellation_review_run_binding")
+        elif receipt.get("local_review_run_terminal_sha256") is not None:
+            raise ValueError("plan_cancellation_review_run_missing")
+
 def require_active(con,cycle_id):
     if get(con,cycle_id) is not None:
         raise PermissionError("plan_cancelled")
@@ -40,6 +61,9 @@ def cancel(con,cycle,review,reason,now):
     con.execute("SAVEPOINT plan_cancel_local")
     try:
         receipt=_cancel(con,cycle,review,reason,now)
+        if get(con,cycle["cycle_id"])!=receipt:
+            raise ValueError("plan_cancellation_write_mismatch")
+        verify_cleanup(con,receipt)
     except BaseException:
         con.execute("ROLLBACK TO plan_cancel_local")
         con.execute("RELEASE plan_cancel_local")
@@ -74,6 +98,16 @@ def _cancel(con,cycle,review,reason,now):
         if con.execute("UPDATE cognitive_deferred_decisions SET status='superseded' WHERE cycle_id=? AND status IN ('waiting','review_requested')",(cid,)).rowcount!=1:
             raise ValueError("plan_cancellation_deferred_update_conflict")
     release=reservations.release(con,cycle["cycle_id"],"cancelled",now)
+    terminal=None
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_autonomy_runs'").fetchone():
+        from services.fabric import msc_autonomy_runs as runs
+        row=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+        if row:
+            run,_,terminal,_=runs.load(con,row[0])
+            if run["binding"]["revision_sha256"]!=rev["revision_sha256"]:
+                raise ValueError("plan_cancellation_review_run_binding")
+            if terminal is None:
+                terminal=runs.close(con,row[0],"cancelled",now)
     receipt={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "scope_sha256":rev["scope_sha256"],"review_receipt_sha256":review["receipt_sha256"],"reason":reason,
         "checkpoint_state_sha256":digest(state) if state is not None else None,
@@ -83,6 +117,8 @@ def _cancel(con,cycle,review,reason,now):
         "external_effects_reversed":False,"external_worker_stopped_verified":False,
         "native_reconciliation_required":True,"automatic_retry_allowed":False,
         "execution_allowed":False,"grants_authority":False}
+    if terminal is not None:
+        receipt["local_review_run_terminal_sha256"]=terminal["terminal_sha256"]
     receipt["cancellation_sha256"]=digest(receipt)
     con.execute("INSERT INTO cognitive_plan_cancellations VALUES(?,?,?,?)",
         (cycle["cycle_id"],rev["revision_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))

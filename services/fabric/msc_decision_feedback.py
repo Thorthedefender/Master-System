@@ -136,12 +136,14 @@ def review_inventory(con,cycle):
     from retained native observations rather than trusting feedback totals.
     """
     rev=verify_cycle_plan_revision(cycle)
-    rows=con.execute("""SELECT feedback_sha256,revision_sha256,source_kind,source_sha256,receipt_json
+    rows=con.execute("""SELECT feedback_sha256,revision_sha256,source_kind,source_sha256,receipt_json,created_at
         FROM cognitive_decision_feedback_receipts WHERE cycle_id=? ORDER BY feedback_sha256 LIMIT 129""",(cycle["cycle_id"],)).fetchall()
     if len(rows)>128:
         return {"status":"inventory_budget_exceeded","native_outcome_verified":False,"policy_changed":False}
     counts={"caller_reports":0,"native_projection_observations":0,"review_adjustment_proposals":0}
-    for pin,revision,kind,source,raw in rows:
+    from services.fabric.msc_plan_timing import instant
+    for pin,revision,kind,source,raw,created_at in rows:
+        instant(created_at)
         r=json.loads(raw)
         if (r.get("feedback_sha256")!=pin or pin!=digest({k:v for k,v in r.items() if k!="feedback_sha256"})
             or revision!=rev["revision_sha256"] or r.get("revision_sha256")!=revision or r.get("scope_sha256")!=rev["scope_sha256"]

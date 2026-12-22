@@ -6,7 +6,7 @@ def fixture(effect="declared_read"):
         "steps":[{"declared_effect":effect,"reported_estimate":None}],"actual_effect_verified":False},
         "claim_verification":{"unsupported_applied_keys":[]},"constraint_verification":{"review_hold":False},
         "plan_feasibility":{"review_hold":False}}
-    return ev,{"scope_admission_checked":True,"gaps":[]},{"count":0},{"initial_planning_score_ceiling":.35}
+    return ev,{"scope_admission_checked":True,"gaps":[],"items":[]},{"count":0},{"initial_planning_score_ceiling":.35}
 class EvidenceSufficiencyTests(unittest.TestCase):
     def test_high_impact_held_even_maximum_support(self):
         r=assess(*fixture("potential_mutation"))
@@ -78,3 +78,9 @@ class EvidenceSufficiencyTests(unittest.TestCase):
         self.assertEqual(r["impact_tier"],"high_impact")
         self.assertEqual(r["threshold"]["minimum_authenticated_sources"],2)
         self.assertTrue(r["review_hold"])
+
+    def test_malformed_reference_is_unattributed_not_provenance(self):
+        from services.fabric.msc_evidence_sufficiency import source_diversity
+        r=source_diversity({"items":[{"lane":"memory","origin":"native","source_reference_sha256":"z"*64}]})
+        self.assertEqual(r["unattributed_rows"],1)
+        self.assertEqual(r["distinct_observed_origin_count"],0)

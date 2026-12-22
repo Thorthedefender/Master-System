@@ -70,3 +70,24 @@ class DivergenceTests(unittest.TestCase):
             self.assertIn("freshness",result["entities"][0])
             self.assertIn("temporal",result["entities"][0])
             with sqlite3.connect(world.db_path) as con:self.assertEqual(before,list(con.iterdump()))
+
+    def test_invalidated_source_records_unknown_without_native_read(self):
+        from services.fabric.msc_effect_divergence import verify_observation
+        from services.fabric.msc_goal_normalization import digest
+        g,o=fixture();c={"cycle_id":"c","observations":o,"evidence":{"plan_graph":g}}
+        rev={"scope_admitted":True,"revision_sha256":"r"}
+        base={"step_id":"a","revision_sha256":"r","checkpoint_sha256":"base"}
+        review={"cycle_id":"c","revision_sha256":"r","operator_review_attested":True,"execution_approval":False,"receipt_sha256":"review"}
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_plan_checkpoints(cycle_id TEXT,step_id TEXT,PRIMARY KEY(cycle_id,step_id))")
+            con.execute(DDL);con.execute("BEGIN IMMEDIATE")
+            with patch("services.fabric.msc_effect_divergence.verify_cycle_plan_revision",return_value=rev),patch("services.fabric.msc_effect_divergence.load",return_value=[base]),patch("services.fabric.msc_effect_divergence.native_observations") as read,patch("services.fabric.msc_effect_divergence.initialize"),patch("services.fabric.msc_effect_divergence.report_uncertain") as hold:
+                r=inspect(con,None,c,"a",review,NOW,source_current=False)
+                read.assert_not_called();hold.assert_called_once()
+                self.assertEqual(r["status"],"unknown")
+                self.assertFalse(r["source_revalidation_passed"])
+                self.assertIsNone(r["world_revision"])
+                self.assertEqual(verify_observation(c,base,r),r)
+                changed={**r,"status":"matched_projection_only"}
+                changed["observation_sha256"]=digest({k:v for k,v in changed.items() if k!="observation_sha256"})
+                with self.assertRaises(ValueError):verify_observation(c,base,changed)

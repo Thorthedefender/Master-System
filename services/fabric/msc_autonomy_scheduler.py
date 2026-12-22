@@ -393,3 +393,33 @@ def nominate(con,schedule_id,expected_config_revision,expected_schedule_sha256,n
     if schedule_row(con,schedule_id)!=(new,receipt) or historical_nomination(con,schedule_id,count)!=receipt:
         raise ValueError("scheduler_nomination_readback")
     return receipt
+
+
+@atomic
+def settle_missed(con,now,*,after="",limit=8,environ=None):
+    """Consume only explicitly skip_missed backlog slots, never create tasks."""
+    tx(con);current=clock(now)
+    from services.fabric import msc_autonomy_pause as admission
+    admission.require_open(con)
+    if type(after) is not str or (after and not ID.fullmatch(after)) or type(limit) is not int or not 1<=limit<=32:
+        raise ValueError("scheduler_missed_page_invalid")
+    cfg=config(con);desired=policy(environ)
+    if cfg.get("policy_sha256")!=digest(desired):
+        raise PermissionError("scheduler_config_stale")
+    rows=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules WHERE schedule_id>? AND next_due<=? ORDER BY schedule_id LIMIT ?",(after,stamp(current),limit+1)).fetchall()
+    skipped=[];held=[]
+    for (sid,) in rows[:limit]:
+        r,_=schedule_row(con,sid);d=r["definition"]
+        if not d["enabled"] or d.get("missed_run_policy")!="skip_missed":
+            continue
+        if missed_runs.assess(d,r["next_due"],current)["nomination_disposition"]!="SKIPPED_MISSED":
+            continue
+        try:
+            receipt=nominate(con,sid,cfg["revision"],r["schedule_sha256"],current,environ=environ)
+        except PermissionError as exc:
+            held.append({"schedule_id":sid,"reason":str(exc)});continue
+        if receipt["nomination_disposition"]!="SKIPPED_MISSED":
+            raise ValueError("scheduler_missed_settlement_mismatch")
+        skipped.append(receipt)
+    return {"skipped":skipped,"held":held,"next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "task_created":False,"execution_allowed":False,"grants_authority":False}

@@ -110,6 +110,10 @@ def _project(con,cycle,now,environ):
     state=recovery(con,cycle) if load(con,cycle) is not None else None
     uncertain=set(state["reconciliation_held_steps"]) if state else set()
     source_status=local_source_status(con,cycle)
+    from services.fabric import msc_decision_feedback as feedback
+    inventory={"status":"unavailable","native_outcome_verified":False,"policy_changed":False}
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_decision_feedback_receipts'").fetchone():
+        inventory=feedback.review_inventory(con,cycle)
     status=("cancelled" if cancelled else "corrected" if corrected else "superseded" if superseded else
             "denied" if denied else "paused" if paused and not resumed else
             "source_withdrawn" if source_status=="withdrawn" else "expired" if validity=="expired" else "reconciliation_held" if uncertain else
@@ -124,4 +128,4 @@ def _project(con,cycle,now,environ):
             "prerequisites":[aliases[d] for d in steps[k]["depends_on"]],
             "status":"reconciliation_held" if k in uncertain else "not_verified"} for k in order],
         "native_verified_completed_count":0,"actual_outcome_verified":False,
-        "local_source_withdrawal_status":source_status,"current_source_revalidated":False,"execution_allowed":False,"grants_authority":False}
+        "feedback_inventory":inventory,"local_source_withdrawal_status":source_status,"current_source_revalidated":False,"execution_allowed":False,"grants_authority":False}

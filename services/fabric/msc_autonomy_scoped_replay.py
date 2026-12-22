@@ -3,6 +3,7 @@
 This does not reopen a task, reset its budget, renew its original authority,
 or dispatch work. A review receipt records an operator's request only.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import hashlib
 import hmac
 import json
@@ -74,6 +75,7 @@ def authorize(tid,pin,key,token,now,environ):
         raise PermissionError("autonomy_replay_grant_denied")
     return matches[0]
 
+@atomic
 def request(con,tid,pin,key,token,now,*,environ=None):
     scheduler.tx(con);current=clock(now)
     from services.fabric import msc_autonomy_pause as admission
@@ -108,4 +110,7 @@ def request(con,tid,pin,key,token,now,*,environ=None):
         "reopen_allowed":False,"budget_reset_allowed":False}
     r={**material,"receipt_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_replay_reviews VALUES(?,?,?,?)",(key,grant["grant_id"],tid,json.dumps(r,sort_keys=True)))
+    saved=con.execute("SELECT grant_id,task_id,receipt_json FROM cognitive_autonomy_replay_reviews WHERE idempotency_key=?",(key,)).fetchone()
+    if saved is None or saved[:2]!=(grant["grant_id"],tid) or json.loads(saved[2])!=r:
+        raise ValueError("autonomy_replay_persistence_invalid")
     return r

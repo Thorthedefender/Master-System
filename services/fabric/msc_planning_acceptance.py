@@ -83,9 +83,8 @@ def fixture(cid,changed=False):
     return c
 
 def connect(path):
-    con=sqlite3.connect(path)
-    con.execute("PRAGMA foreign_keys=ON")
-    return con
+    from services.storage.msc_sqlite import durable_connect
+    return durable_connect(path)
 
 def init(path,cycles):
     with connect(path) as con:
@@ -248,7 +247,7 @@ def run():
             transaction(work)
         stage(CASES[10],revoked_case)
         def integrity_case():
-            require(con.execute('PRAGMA integrity_check').fetchall()==[('ok',)])
+            require([tuple(row) for row in con.execute('PRAGMA integrity_check')]==[('ok',)])
             require(con.execute('PRAGMA foreign_key_check').fetchall()==[])
             require(not con.in_transaction)
         stage(CASES[11],integrity_case)

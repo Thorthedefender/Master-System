@@ -17,6 +17,19 @@ CREATE INDEX IF NOT EXISTS idx_decision_feedback_cycle
 def persist(con,receipt,now):
     if not con.in_transaction:
         raise RuntimeError("decision_feedback_transaction_required")
+    con.execute("SAVEPOINT decision_feedback_write")
+    try:
+        result=_persist(con,receipt,now)
+    except BaseException:
+        con.execute("ROLLBACK TO decision_feedback_write")
+        con.execute("RELEASE decision_feedback_write")
+        raise
+    con.execute("RELEASE decision_feedback_write")
+    return result
+
+def _persist(con,receipt,now):
+    if not con.in_transaction:
+        raise RuntimeError("decision_feedback_transaction_required")
     if any(receipt.get(k) is not False for k in ("native_effect_verified","policy_changed","learning_dispatched","automatic_adjustment_allowed","execution_allowed","grants_authority")) or receipt.get("verified_outcome") is not None or receipt.get("prediction_error") is not None:
         raise ValueError("decision_feedback_authority_invalid")
     receipt={**receipt,"feedback_sha256":digest(receipt)}

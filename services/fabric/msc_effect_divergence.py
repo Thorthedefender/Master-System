@@ -10,7 +10,7 @@ from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
 from services.fabric.msc_decision_scope import parse as target_contract
 from services.fabric.msc_context_relevance import scope_allowed,overlap
-from services.fabric.msc_plan_checkpoints import load,report_uncertain
+from services.fabric.msc_plan_checkpoints import load,report_uncertain,initialize
 
 SCHEMA="MSC-EFFECT-DIVERGENCE-1.0"
 FIELD="plan_expected_effects"
@@ -139,6 +139,9 @@ def _inspect(con,engine,cycle,step_id,review,now):
         "native_snapshot_available":world_revision is not None,
         **comparison,"independent_effect_adapter_available":False,"automatic_progression_allowed":False}
     receipt["observation_sha256"]=digest(receipt)
+    # Adopt any historical checkpoint baseline before inserting a new divergence.
+    # Otherwise adoption would see a new divergence without its uncertainty fence.
+    initialize(con,cycle,now)
     prior=con.execute("SELECT revision_sha256,receipt_json FROM cognitive_effect_divergences WHERE cycle_id=? AND step_id=? AND observation_sha256=?",
         (cycle["cycle_id"],step_id,receipt["observation_sha256"])).fetchone()
     if prior:

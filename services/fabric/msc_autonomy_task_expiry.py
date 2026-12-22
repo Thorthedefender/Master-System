@@ -62,7 +62,9 @@ def settle(con,tid,revision,task_sha,now):
         raise ValueError("autonomy_expiry_pending_generation_unresolved")
     if hold and current<expiry(hold["reported_at"]):
         raise PermissionError("autonomy_expiry_clock_regressed")
-    return {"schema":SCHEMA,"task":tasks.load(con,tid),"unresolved_attempt_ids":pending,
+    if tasks.load(con,tid)!=task or (lock and current<expiry(lock["acquired_at"])):
+        raise ValueError("autonomy_expiry_terminal_readback")
+    return {"schema":SCHEMA,"task":task,"unresolved_attempt_ids":pending,
         "hold_sha256":hold["receipt_sha256"] if hold else None,
         "retained_uncertainty_event_sha256":retained,"retained_lock_sha256":lock["lock_sha256"] if lock else None,
         "reconciliation_required":bool(pending or hold or lock or retained),"deadline_elapsed":True,

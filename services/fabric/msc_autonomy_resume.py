@@ -74,7 +74,7 @@ def preview(con,now,*,environ=None,include_review_runs=False):
         rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+",receipt_json LIMIT 32769").fetchall()
         if len(rows)>32768 or sum(len(raw) for _,raw in rows)>32*1024*1024:
             raise ValueError("autonomy_resume_evidence_limit")
-        evidence.append([table,digest(rows)])
+        evidence.append([table,digest([tuple(row) for row in rows])])
     # Validate retry journal wherever no permanent/uncertain blocker exists.
     schedules=con.execute("SELECT schedule_id FROM cognitive_autonomy_schedules ORDER BY schedule_id LIMIT 33").fetchall()
     if len(schedules)>scheduler.MAX_SCHEDULES:
@@ -150,6 +150,8 @@ def resume(con,revision,pin,token,now,*,environ=None,include_review_runs=False):
         # Keep the last emergency latch as independent historical evidence.
         if admission.load(con)!=r:
             raise ValueError("autonomy_resume_persistence_invalid")
+        if g not in policy(os.environ if environ is None else environ):
+            raise PermissionError("autonomy_resume_grant_changed_during_write")
     except BaseException:
         con.execute("ROLLBACK TO autonomy_resume_unit")
         con.execute("RELEASE autonomy_resume_unit")

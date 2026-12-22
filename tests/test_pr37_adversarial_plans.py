@@ -52,6 +52,8 @@ class AdversarialPlanTests(unittest.TestCase):
     def test_aged_candidate_cannot_overtake_safety(self):
         rows=[{"cycle_id":"old","base_tier":3,"aged":True,"project_sha256":"p","sequence":1},
               {"cycle_id":"safety","base_tier":0,"aged":False,"project_sha256":"q","sequence":2}]
+        for row in rows:
+            row.update(revision_sha256="r",scope_sha256="s",review_receipt_sha256="g")
         self.assertEqual(choose(rows,{})["cycle_id"],"safety")
     def test_malformed_error_mapping_is_fixed_and_private(self):
         status,body=failure(ValueError("invalid_expected_effects"),"verification")

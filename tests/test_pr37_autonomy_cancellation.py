@@ -102,3 +102,8 @@ class CancellationTests(unittest.TestCase):
         receipt["receipt_sha256"]=digest({k:v for k,v in receipt.items() if k!="receipt_sha256"})
         self.con.execute("UPDATE cognitive_autonomy_cancellations SET receipt_json=?",(json.dumps(receipt),))
         with self.assertRaisesRegex(ValueError,"pending_evidence_omitted"):c.status(self.con,task["task_id"])
+
+    def test_legacy_cancellation_missing_receipt_holds_reconciliation(self):
+        task=self.transition("CANCELLED","operator_cancelled")
+        self.con.execute("DELETE FROM cognitive_autonomy_cancellations")
+        self.assertTrue(c.status(self.con,task["task_id"])["reconciliation_required"])

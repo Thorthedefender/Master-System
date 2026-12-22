@@ -1,4 +1,5 @@
 """PR37-160: fenced local review leases, not native worker authority."""
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 import secrets
 import hmac
@@ -44,6 +45,7 @@ def load(con,tid):
         raise ValueError("autonomy_lease_reservation_binding_invalid")
     return r
 
+@atomic
 def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_sample=None):
     scheduler.tx(con);current=clock(now)
     if type(holder) is not str or not ID.fullmatch(holder) or type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
@@ -56,6 +58,11 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     until=min(current+timedelta(seconds=seconds),expiry(task["expires_at"]))
     if until<=current:
         raise PermissionError("autonomy_lease_window_invalid")
+    # A deleted latest lease must not reset a generation or allow a stale
+    # attempt identity to be reused. Unfenced historical reservations hold.
+    if prior is None and con.execute("""SELECT 1 FROM cognitive_autonomy_task_events
+        WHERE task_id=? AND json_extract(receipt_json,'$.to_state')='RESERVED' LIMIT 1""",(tid,)).fetchone():
+        raise PermissionError("autonomy_lease_history_missing")
     generation=1 if prior is None else prior["generation"]+1
     if generation>tasks.MAX_EVENTS or (prior and current<expiry(prior["issued_at"])):
         raise PermissionError("autonomy_lease_generation_or_clock")
@@ -71,6 +78,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     receipt={**material,"lease_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?) ON CONFLICT(task_id) DO UPDATE SET generation=excluded.generation,receipt_json=excluded.receipt_json",
                 (tid,generation,json.dumps(receipt,sort_keys=True)))
+    if load(con,tid)!=receipt or tasks.load(con,tid)!=reserved:
+        raise ValueError("autonomy_lease_claim_readback")
     return {"lease":receipt,"token":token,"task":reserved,"execution_allowed":False}
 
 def current_lease(con,tid,generation,holder,token,now,*,environ=None,new_work=True):

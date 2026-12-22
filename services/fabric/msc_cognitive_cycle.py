@@ -1878,12 +1878,12 @@ class CognitiveCycleEngine:
 
     @contextual("cycle")
     @arbitrate_cognitive_write
-    def reconcile_autonomy_mode_runs(self):
+    def reconcile_autonomy_mode_runs(self,*,after=""):
         """Trusted internal local cleanup; no dispatch or authority expansion."""
         with self._lock,self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             now=datetime.now(timezone.utc)
-            return autonomy_runs.close_mode_mismatches(con,autonomy_modes.status(con,now=now),now)
+            return autonomy_runs.close_mode_mismatches(con,autonomy_modes.status(con,now=now),now,after=after)
 
     def _autonomy_admission(self,con,headers,body,request,review):
         row=con.execute("SELECT result_json FROM cognitive_cycles WHERE cycle_id=?",(review["cycle_id"],)).fetchone()

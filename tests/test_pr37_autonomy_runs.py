@@ -134,3 +134,18 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result["closed"][0]["reason"],"expired")
         self.assertEqual(b.load(self.con,"run")[1],COST)
         self.assertEqual(r.expire_active(self.con,NOW+timedelta(seconds=5))["closed"],[])
+
+    def test_direct_run_charge_cannot_bypass_supersession(self):
+        self.open();self.charge("a")
+        self.con.execute("CREATE TABLE cognitive_plan_supersessions(previous_cycle_id TEXT)")
+        self.con.execute("INSERT INTO cognitive_plan_supersessions VALUES('c')")
+        with self.assertRaisesRegex(PermissionError,"revision_superseded"):self.charge("b")
+        self.assertEqual(b.load(self.con,"run")[1],COST)
+
+    def test_direct_budget_debit_cannot_desynchronize_run(self):
+        opened=self.open()
+        with self.assertRaises(PermissionError):
+            b.charge(self.con,"run",opened["run"]["binding_sha256"],"a",None,COST,digest("action"),NOW,environ=ENV)
+        self.assertEqual(r.load(self.con,"run")[1],opened["checkpoint"])
+        self.charge("a")
+        self.assertEqual(b.load(self.con,"run")[1],COST)

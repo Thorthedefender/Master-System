@@ -93,3 +93,8 @@ class CancellationTests(unittest.TestCase):
         from datetime import timedelta
         self.cancel()
         with self.assertRaises(PermissionError):cancel(self.con,self.c,self.review,"operator_cancelled",NOW-timedelta(seconds=1))
+
+    def test_historical_uncertainty_cannot_disappear_on_cancel_replay(self):
+        self.cancel()
+        with patch("services.fabric.msc_plan_cancellation.recovery",return_value={"uncertainties":[]}):
+            with self.assertRaises(ValueError):self.cancel()

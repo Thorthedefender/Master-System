@@ -81,7 +81,7 @@ class CompensationTests(unittest.TestCase):
         footprint={"target_identity_sha256":digest("target"),"expected_revision_increment":2}
         committed={"schema":"MSC-ISOLATED-COMMITTED-COMPENSATION-1.0","footprint_sha256":digest(footprint),
             "target_identity_sha256":footprint["target_identity_sha256"],"forward_revision":4,"compensation_revision":6,
-            "isolated_forward_commit_verified":True,"isolated_target_restored":True,"isolated_original_event_preserved":True,
+            "isolated_forward_commit_verified":True,"isolated_target_restored":True,"isolated_original_event_preserved":True,"isolated_subscription_history_preserved":True,
             "stale_revision_rejected":True,"unrelated_effect_rejected":True,"replay_rejected":True,
             "isolated_committed_compensation_passed":True,"live_committed_effect_compensation_verified":False,
             "external_effects_reversed":False,"live_mutation_performed":False,"execution_allowed":False,"grants_authority":False}
@@ -104,6 +104,10 @@ class CompensationTests(unittest.TestCase):
         self.con.execute("UPDATE cognitive_compensation_rehearsals SET receipt_json='{}'")
         with self.assertRaisesRegex(ValueError,"history_changed"):
             retain_committed_rehearsal(self.con,self.c,"a",self.review,registration,impact,NOW)
+        committed["isolated_subscription_history_preserved"]=False;seal()
+        with self.assertRaisesRegex(ValueError,"committed_rehearsal_binding"):
+            native_rehearsal_review(self.c,"a",self.review,registration,impact)
+        committed["isolated_subscription_history_preserved"]=True
         committed["live_committed_effect_compensation_verified"]=True;seal()
         with self.assertRaisesRegex(ValueError,"committed_rehearsal_binding"):
             native_rehearsal_review(self.c,"a",self.review,registration,impact)

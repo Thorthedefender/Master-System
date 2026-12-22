@@ -155,18 +155,20 @@ def attest(con,cycle,grant,now):
         "current_precedence_preserved":True,"historical_not_automatically_applied":True,
         "review_hold":preference["review_hold"],"execution_allowed":False,"grants_authority":False}
     receipt={**material,"attestation_sha256":digest(material)}
-    old=con.execute("SELECT revision_sha256,pref_sha256,receipt_json FROM cognitive_owner_preference_attestations WHERE cycle_id=?",
+    old=con.execute("SELECT revision_sha256,pref_sha256,receipt_json,created_at FROM cognitive_owner_preference_attestations WHERE cycle_id=?",
         (cycle["cycle_id"],)).fetchone()
     if old is not None:
         if (old[0]!=rev["revision_sha256"] or old[1]!=preference["preference_sha256"]
             or json.loads(old[2])!=receipt):
             raise PermissionError("owner_preference_attestation_conflict")
+        if expiry(old[3])>now:
+            raise PermissionError("owner_preference_attestation_clock_regressed")
         return receipt
     con.execute("INSERT INTO cognitive_owner_preference_attestations VALUES(?,?,?,?,?)",
         (cycle["cycle_id"],rev["revision_sha256"],preference["preference_sha256"],
             json.dumps(receipt,sort_keys=True),now.astimezone(timezone.utc).isoformat()))
-    saved=con.execute("SELECT revision_sha256,pref_sha256,receipt_json FROM cognitive_owner_preference_attestations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
-    if saved is None or saved[0]!=rev["revision_sha256"] or saved[1]!=preference["preference_sha256"] or json.loads(saved[2])!=receipt:
+    saved=con.execute("SELECT revision_sha256,pref_sha256,receipt_json,created_at FROM cognitive_owner_preference_attestations WHERE cycle_id=?",(cycle["cycle_id"],)).fetchone()
+    if saved is None or saved[0]!=rev["revision_sha256"] or saved[1]!=preference["preference_sha256"] or json.loads(saved[2])!=receipt or expiry(saved[3])!=now:
         raise ValueError("owner_preference_attestation_postcondition")
     return receipt
 

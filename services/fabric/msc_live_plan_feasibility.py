@@ -30,7 +30,7 @@ SCHEMA="MSC-LIVE-PLAN-FEASIBILITY-1.0"
 ENV="MSC_MASTER_STEP_PREFLIGHT_GRANTS"
 KEYS={"review_grant_id","review_grant_fingerprint","cycle_id","revision_sha256","scope_sha256",
       "step_id","capability_id","capability_revision","inputs","expires_at"}
-SUPPORTED="world.state"
+SUPPORTED={"world.state":"/api/world/state","world.subscription":"/api/world/subscription"}
 MAX_PREFLIGHT_SECONDS=5
 
 def policy(environ=None):
@@ -49,10 +49,10 @@ def policy(environ=None):
                 raise ValueError()
             if any(type(row[k]) is not str or not HEX.fullmatch(row[k]) for k in ("review_grant_fingerprint","revision_sha256","scope_sha256")):
                 raise ValueError()
-            if row["capability_id"]!=SUPPORTED or type(row["capability_revision"]) is not int or row["capability_revision"]!=1:
+            if row["capability_id"] not in SUPPORTED or type(row["capability_revision"]) is not int or row["capability_revision"]!=1:
                 raise ValueError()
             inputs=row["inputs"]
-            if type(inputs) is not dict or set(inputs)!={"limit"} or type(inputs["limit"]) is not int or not 1<=inputs["limit"]<=200:
+            if not valid_inputs(row["capability_id"],inputs):
                 raise ValueError()
             expiry(row["expires_at"])
             key=(row["cycle_id"],row["revision_sha256"],row["step_id"])
@@ -71,9 +71,13 @@ def match(rows,cycle,revision,review,step,now):
     matches=[r for r in rows if all(r[k]==v for k,v in binding.items()) and now<expiry(r["expires_at"])<=expiry(review["expires_at"])]
     return matches[0] if len(matches)==1 else None
 
-def probe_world(engine,inputs):
-    """Check the actual native store and read schema; never return entity data."""
-    if type(inputs) is not dict or set(inputs)!={"limit"} or type(inputs["limit"]) is not int or not 1<=inputs["limit"]<=200:
+def valid_inputs(capability,inputs):
+    return type(inputs) is dict and (capability=="world.subscription" and not inputs
+        or capability=="world.state" and set(inputs)=={"limit"} and type(inputs["limit"]) is int and 1<=inputs["limit"]<=200)
+
+def probe_world(engine,inputs,*,capability="world.state"):
+    """Check a supported native read contract; never return entity/event data."""
+    if not valid_inputs(capability,inputs):
         raise ValueError("world_probe_input_invalid")
     from services.fabric.msc_world_model import WorldModelStore
     world=getattr(engine,"world",None)
@@ -89,17 +93,36 @@ def probe_world(engine,inputs):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.25)) as con:
         con.execute("PRAGMA query_only=ON")
         con.set_progress_handler(lambda: int(time.monotonic()>=deadline),1000)
+        before_version=con.execute("PRAGMA data_version").fetchone()[0]
         con.execute("BEGIN")
+        schema=con.execute("PRAGMA schema_version").fetchone()[0]
         row=con.execute("SELECT revision FROM world_snapshot_revision WHERE singleton=1").fetchone()
         if row is None or type(row[0]) is not int or row[0]<0:
             raise ValueError("world_revision_unavailable")
-        for table in ("world_entities","world_relations","world_predictions","world_events"):
-            con.execute("SELECT 1 FROM "+table+" LIMIT ?",(inputs["limit"],)).fetchall()
+        extra={}
+        if capability=="world.state":
+            for table in ("world_entities","world_relations","world_predictions","world_events"):
+                con.execute("SELECT 1 FROM "+table+" LIMIT ?",(inputs["limit"],)).fetchall()
+        else:
+            from services.fabric import msc_world_subscription as subscription
+            cursor,head=subscription.position(con)
+            if cursor<head:
+                next_row=con.execute("""SELECT f.sequence FROM world_subscription_feed f
+                    JOIN world_events e ON e.event_id=f.event_id AND e.event_type=f.event_type
+                    WHERE f.sequence=?""",(cursor+1,)).fetchone()
+                if next_row is None:
+                    raise ValueError("world_subscription_next_event_missing")
+            extra={"subscription_cursor":cursor,"subscription_head":head,"subscription_next_event_checked":cursor<head}
+        con.rollback()
+        if (con.execute("SELECT revision FROM world_snapshot_revision WHERE singleton=1").fetchone()!=row
+            or con.execute("PRAGMA schema_version").fetchone()[0]!=schema
+            or con.execute("PRAGMA data_version").fetchone()[0]!=before_version):
+            raise ValueError("world_probe_snapshot_changed")
         after=path.stat()
         if (before.st_dev,before.st_ino)!=(after.st_dev,after.st_ino) or time.monotonic()>=deadline:
             raise ValueError("world_probe_changed_or_timed_out")
     return {"native_store_readable":True,"world_revision":row[0],
-            "input_sha256":digest(inputs),"full_operation_executed":False}
+            "input_sha256":digest(inputs),"full_operation_executed":False,**extra}
 
 def cumulative_headroom(sample,active_reviews,demands):
     """Conservative simultaneous demand across logical review reservations."""
@@ -110,10 +133,16 @@ def cumulative_headroom(sample,active_reviews,demands):
     vectors=[vector(d) for d in demands]
     if len(vectors)>reservations.MAX_ACTIVE+1:
         raise ValueError("resource_demand_count_invalid")
-    needed=active_reviews+1
+    needed=active_reviews+max(1,len(vectors))
     spare=max(0,sample["cpu_capacity_milli"]-sample["cpu_load_milli"]-needed*host.CPU_PER_REVIEW)
     disk=max(0,sample["disk_free_bytes"]-host.MIN_DISK-needed*host.DISK_PER_REVIEW)
     blockers=[]
+    if sample["cpu_capacity_milli"]-sample["cpu_load_milli"]<needed*host.CPU_PER_REVIEW:
+        blockers.append("cumulative_review_cpu_overhead_exceeds_sampled_headroom")
+    if sample["memory_available_bytes"]<host.MIN_MEMORY+needed*host.MEMORY_PER_REVIEW:
+        blockers.append("cumulative_review_memory_overhead_exceeds_sampled_headroom")
+    if sample["disk_free_bytes"]<host.MIN_DISK+needed*host.DISK_PER_REVIEW:
+        blockers.append("cumulative_review_disk_overhead_exceeds_sampled_headroom")
     if any(d["cpu_ms"] and not d["elapsed_ms"] for d in vectors):
         blockers.append("positive_cpu_with_zero_elapsed_budget")
     rate=sum((Fraction(d["cpu_ms"]*1000,d["elapsed_ms"]) for d in vectors if d["elapsed_ms"]),Fraction(0))
@@ -229,7 +258,7 @@ def inspect(con,engine,cycle,review,now):
         probe=None
         if not matched:
             blockers.append("capability_descriptor_unavailable")
-        if not matched or cap.capability_id!=SUPPORTED or cap.method!="GET" or cap.route!="/api/world/state":
+        if not matched or cap.capability_id not in SUPPORTED or cap.method!="GET" or cap.route!=SUPPORTED[cap.capability_id]:
             blockers.append("native_read_probe_unsupported")
         if grant is None:
             blockers.append("exact_step_preflight_grant_missing")
@@ -245,8 +274,8 @@ def inspect(con,engine,cycle,review,now):
             blockers.append("prerequisite_preflight_held")
         if not blockers:
             try:
-                probe=probe_world(engine,grant["inputs"])
-            except (ValueError,TypeError,KeyError,OSError,sqlite3.Error):
+                probe=probe_world(engine,grant["inputs"],capability=cap.capability_id)
+            except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,RuntimeError):
                 blockers.append("native_read_probe_failed")
         results[key]={"step_id":key,"capability_id":step["capability_id"],"capability_revision":step["capability_revision"],
             "descriptor_matched":matched,"step_preflight_grant_verified":grant is not None,

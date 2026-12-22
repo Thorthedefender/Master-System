@@ -3,6 +3,7 @@ import json
 from services.fabric.msc_goal_normalization import digest
 from services.fabric.msc_plan_timing import instant
 from services.fabric.msc_plan_revision import verify_cycle_plan_revision
+from services.fabric import msc_owner_objective_priority as owner_priority
 
 SCHEMA="MSC-PLANNING-FAIRNESS-1.0"
 MAX_BATCH=32
@@ -15,7 +16,7 @@ DDL="""CREATE TABLE IF NOT EXISTS cognitive_fair_review_nominations(
     receipt_json TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_fair_review_project ON cognitive_fair_review_nominations(project_sha256,sequence);"""
 
-def candidate(cycle,review,created_at,sequence,now):
+def candidate(cycle,review,created_at,sequence,now,*,environ=None):
     rev=verify_cycle_plan_revision(cycle)
     if (not rev["declared"] or rev["scope_admitted"] is not True
         or review["cycle_id"]!=cycle["cycle_id"] or review["revision_sha256"]!=rev["revision_sha256"]
@@ -33,17 +34,24 @@ def candidate(cycle,review,created_at,sequence,now):
         "project_sha256":digest(cycle["runtime_context"]["project"]),
         "scope_sha256":rev["scope_sha256"],"review_receipt_sha256":review["receipt_sha256"],
         "sequence":sequence,"base_tier":tier,
-        "aged":(now-start).total_seconds()>=AGE_SECONDS}
+        "aged":(now-start).total_seconds()>=AGE_SECONDS,
+        "owner_priority":owner_priority.classify(cycle,rev,review,now,environ=environ)}
+
+CANDIDATE_FIELDS={"cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256","sequence","base_tier","aged"}
 
 def validate_batch(rows):
     if type(rows) is not list or len(rows)>MAX_BATCH:
         raise ValueError("fair_review_batch_invalid")
     for r in rows:
-        if (type(r) is not dict or set(r)!={"cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256","sequence","base_tier","aged"}
+        if (type(r) is not dict or set(r) not in (CANDIDATE_FIELDS,CANDIDATE_FIELDS|{"owner_priority"})
             or any(type(r[k]) is not str or not r[k] or len(r[k])>160 for k in ("cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256"))
             or type(r["sequence"]) is not int or r["sequence"]<1 or type(r["base_tier"]) is not int
             or r["base_tier"] not in (0,1,2,3) or type(r["aged"]) is not bool):
             raise ValueError("fair_review_candidate_invalid")
+        if "owner_priority" in r:
+            owner_priority.verify(r["owner_priority"])
+    if len({"owner_priority" in r for r in rows})>1:
+        raise ValueError("fair_review_priority_versions_mixed")
     if len({r["cycle_id"] for r in rows})!=len(rows) or len({r["sequence"] for r in rows})!=len(rows):
         raise ValueError("fair_review_batch_invalid")
 
@@ -59,7 +67,13 @@ def choose(rows,last_served):
         tier=r["base_tier"]
         if type(tier) is not int or tier not in (0,1,2,3) or type(r["aged"]) is not bool:
             raise ValueError("fair_review_tier_invalid")
-        effective=1 if tier>1 and r["aged"] else tier
+        if "owner_priority" in r:
+            tier=r["owner_priority"]["tier"]
+            # Aging never displaces an authenticated owner objective or safety.
+            effective=2 if tier==3 and r["aged"] else tier
+        else:
+            # Retain the historical comparator for old internal callers/tests.
+            effective=1 if tier>1 and r["aged"] else tier
         return (effective,last_served.get(r["project_sha256"],0),r["sequence"],r["cycle_id"])
     return min(rows,key=rank)
 
@@ -73,7 +87,8 @@ def verify_saved(row):
         or r.get("safety_priority_preserved") is not True or r.get("age_threshold_seconds")!=AGE_SECONDS
         or type(r.get("eligible_batch_count")) is not int or not 1<=r["eligible_batch_count"]<=MAX_BATCH):
         raise ValueError("fair_review_receipt_mismatch")
-    validate_batch([{k:r[k] for k in ("cycle_id","revision_sha256","project_sha256","scope_sha256","review_receipt_sha256","sequence","base_tier","aged")}])
+    fields=CANDIDATE_FIELDS|({"owner_priority"} if "owner_priority" in r else set())
+    validate_batch([{k:r[k] for k in fields}])
     return seq,r
 
 def nominate(con,rows,now):
@@ -102,6 +117,16 @@ def nominate(con,rows,now):
         "safety_priority_preserved":True,"actual_service_verified":False,
         "execution_allowed":False,"grants_authority":False}
     receipt["nomination_sha256"]=digest(receipt)
-    con.execute("INSERT INTO cognitive_fair_review_nominations(cycle_id,revision_sha256,project_sha256,receipt_json,created_at) VALUES(?,?,?,?,?)",
-        (receipt["cycle_id"],receipt["revision_sha256"],receipt["project_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+    con.execute("SAVEPOINT fair_review_nomination")
+    try:
+        con.execute("INSERT INTO cognitive_fair_review_nominations(cycle_id,revision_sha256,project_sha256,receipt_json,created_at) VALUES(?,?,?,?,?)",
+            (receipt["cycle_id"],receipt["revision_sha256"],receipt["project_sha256"],json.dumps(receipt,sort_keys=True),now.isoformat()))
+        saved=con.execute("SELECT sequence,cycle_id,revision_sha256,project_sha256,receipt_json FROM cognitive_fair_review_nominations WHERE cycle_id=?",(receipt["cycle_id"],)).fetchone()
+        if saved is None or verify_saved(saved)[1]!=receipt:
+            raise ValueError("fair_review_nomination_postcondition")
+    except BaseException:
+        con.execute("ROLLBACK TO fair_review_nomination")
+        con.execute("RELEASE fair_review_nomination")
+        raise
+    con.execute("RELEASE fair_review_nomination")
     return receipt

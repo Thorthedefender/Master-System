@@ -1520,3 +1520,33 @@ Next scoped repairs:
 - PR37-164: Backoff and jitter
 - PR37-165: Retry budget preservation
 - PR37-166: Dead-letter inventory
+
+
+## Continued functional repair batch — PR37-155, 158–166
+
+- 155 (`3a37053`): configuration history now rejects reassigned owners/job identities and excess retained identities; each retained nomination validates its historical config revision, definition digest and expiry. PARTIAL: no native scheduler worker or dispatch; legacy nominations without full config pins remain limited.
+- 158 (`baea30f`): strict task integer pins, skipped nomination rejection, replay clock against latest task change, current config and explicit environment policy at materialization; retained permanent failure events fence later nominations even if classification rows disappear. PARTIAL: legacy internal materialization without explicit environment remains bookkeeping-only; no native worker lifecycle/outcome.
+- 159 (`ec81ee9`, `85d7e52`): shared bounded occupied-task inventory and global/per-owner capacity fence on direct internal reservation transitions, including retained locks and unresolved attempts. PARTIAL: direct internal transitions enforce capacity, not fair rank; no authenticated multi-project service guarantee.
+- 160 (`3b009de`): lease generation bound to retained reservation ordinal, pinned resource receipt verified when present, live lease checks require cancellation and conflict-lock fences, direct recovery refuses pending attempt and requires attempt-aware recovery. PARTIAL: no native worker authentication or historical lease journal; old unfenced reservations may require manual review.
+- 161 (`14a6c33`): exact observed and held task revision/hash verification using retained events; bounded historical reconstruction for legacy holds. PARTIAL: terminal late reports still depend on retained hold/attempt evidence, no independent external reconciliation.
+- 162 (`6e50957`): attempt generation bound to historical reservation ordinal; ordinary acknowledgment cannot postdate reservation end; exact classification-pin presence. PARTIAL: older exact lease expiry unavailable, no external dispatch.
+- 163 (`c37733f`): transient classification must fall within retained task/lease/reservation window; uncertainty classification must match exact quarantine reason. PARTIAL: caller-reported classification only, no independent exception/effect adapter.
+- 164 (`4bfdec4`): next nomination timing separates due/backoff boundaries, disabled/exhausted schedule returns no next boundary; pre-config clock denied. PARTIAL: no automatic wake or dispatch, timing does not override current authority.
+- 165 (`0fb1917`, `88b96a2`): independently enumerate retained classified attempts and validate exact transient inventory before debit validation; private intermediate exclusion only for the debit being inserted. PARTIAL: no reset/migration reconciliation or physical execution budget; simultaneous deletion of all evidence remains undetectable.
+- 166 (`b8ad151`, `6ea25c1`): interrupted/expired pending attempts and cancelled reconciliation fences propagate schedule blockers to affected peers; detect orphan event/lease/cancellation/dependency rows. PARTIAL: no distributed broker or independent reconciliation; corrupt evidence can fail closed instead of returning partial inventory.
+- Regression coverage: 12 new methods, commits `4256c06`, `2bac54e`, `254ae32`, `0294a6a`, `60624e7`, `79b7456`, `6720d4c`, `15b7faa`, `a12be08`, `1f563d1`. All repository regression methods remain unexecuted because local git ls-remote failed DNS (exit 128).
+- Executed six isolated unit checks against the exact fetched PR37-164 module (verified git blob `ec130bbadf39c180ef5a92c1342e0a0ac30885f8`) with mocked scheduler/task/budget dependencies and canonical digest implementation: due boundary, backoff admission boundary, clock regression, exhaustion, disabled schedule, jitter bounds. 6/6 passed. Not a repository integration test or live acceptance.
+- All ten remain PARTIAL_VALIDATION_PENDING. No schema changes, manual Actions, merge or deployment. Direct HTTPS/LTE without VPN and Master/Lab separation unchanged. Forward implementation after 184 remains paused.
+
+Counts (unique authoritative transaction IDs): {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"OPEN":316}.
+Next scoped repairs:
+- PR37-167: Scoped replay
+- PR37-168: Cancellation fence
+- PR37-169: Pause and drain
+- PR37-170: Emergency stop
+- PR37-171: Emergency resume
+- PR37-172: Task dependencies
+- PR37-173: Cross-run conflict locks
+- PR37-174: Resource admission
+- PR37-175: Active run deduplication
+- PR37-176: Task expiry

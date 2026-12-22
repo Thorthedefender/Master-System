@@ -154,9 +154,6 @@ def charge(con,run_id,cycle,admission,attempt_id,parent_attempt_id,cost,now,*,en
     debit=budget.charge(con,run_id,run["binding_sha256"],attempt_id,parent_attempt_id,cost,
         admission["admission_sha256"],now,environ=environ,linked_checkpoint_sha256=cp["checkpoint_sha256"])
     next_cp=checkpoint(run,*budget.load(con,run_id))
-    if con.execute("UPDATE cognitive_autonomy_runs SET checkpoint_json=? WHERE run_id=? AND terminal_json IS NULL AND checkpoint_json=?",
-        (json.dumps(next_cp,sort_keys=True),run_id,json.dumps(cp,sort_keys=True))).rowcount!=1:
-        raise ValueError("autonomy_run_checkpoint_conflict")
     if load(con,run_id)[1]!=next_cp:
         raise ValueError("autonomy_run_charge_readback")
     return {"debit":debit,"checkpoint":next_cp,"execution_allowed":False}

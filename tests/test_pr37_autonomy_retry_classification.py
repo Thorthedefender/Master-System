@@ -74,3 +74,14 @@ class RetryClassificationTests(unittest.TestCase):
         with sqlite3.connect(self.path) as peer:
             saved=a.load(peer,p["attempt_id"])
             self.assertEqual(r.load(peer,saved["start"],saved["ack"]),x)
+
+    def test_retained_classification_blocks_resealed_ordinary_ack(self):
+        l=self.claim();p=self.start(l)
+        self.report(l,p,"local_store_busy")
+        ack=a.load(self.con,p["attempt_id"])["ack"]
+        material={k:v for k,v in ack.items() if k not in ("receipt_sha256","classification_sha256")}
+        material["reason"]="review_recorded"
+        self.con.execute("UPDATE cognitive_autonomy_attempt_acks SET receipt_json=? WHERE attempt_id=?",
+            (json.dumps(a.seal(material),sort_keys=True),p["attempt_id"]))
+        with self.assertRaises(ValueError):a.load(self.con,p["attempt_id"])
+        with self.assertRaises(ValueError):t.require_no_pending_attempt(self.con,p["schedule_id"])

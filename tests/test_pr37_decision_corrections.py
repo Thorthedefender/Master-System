@@ -120,3 +120,33 @@ class CorrectionsTests(unittest.TestCase):
         self.correct()
         self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",("grandparent","review_requested",wake("grandparent","parent")))
         with self.assertRaisesRegex(ValueError,"new_stale_dependency"):self.correct()
+
+    def test_legacy_direct_receipt_with_transitive_stale_dependency_holds(self):
+        from services.fabric.msc_decision_corrections import verify_invalidations
+        r=self.correct()
+        r.pop("invalidation_scope")
+        self.con.execute("INSERT INTO cognitive_deferred_decisions VALUES(?,?,?)",("grandparent","review_requested",wake("grandparent","parent")))
+        with self.assertRaisesRegex(ValueError,"new_stale_dependency"):
+            verify_invalidations(self.con,r)
+
+    def test_verified_chain_checks_native_and_review_bindings_for_terminal(self):
+        from services.fabric.msc_decision_corrections import current_chain_status,require_current_chain
+        from services.fabric.msc_plan_approval import SCHEMA
+        self.con.execute("ALTER TABLE cognitive_cycles ADD COLUMN result_json TEXT")
+        self.con.execute("CREATE TABLE cognitive_causal_sequence(sequence INTEGER,operation_id TEXT,operation TEXT)")
+        self.con.execute("CREATE TABLE cognitive_plan_review_approvals(cycle_id TEXT,revision_sha256 TEXT,receipt_json TEXT)")
+        for i,c in enumerate((self.a,self.b),1):
+            cid=c["revision"]["cycle_id"];c["cycle_id"]=cid
+            self.con.execute("INSERT INTO cognitive_cycles VALUES(?,?)",(cid,json.dumps(c)))
+            self.con.execute("INSERT INTO cognitive_causal_sequence VALUES(?,?,'cycle')",(i,cid))
+        self.review.update(schema=SCHEMA,scope_sha256="scope",execution_allowed=False,grants_authority=False)
+        self.review["receipt_sha256"]=digest({k:v for k,v in self.review.items() if k!="receipt_sha256"})
+        self.con.execute("INSERT INTO cognitive_plan_review_approvals VALUES('b','b',?)",(json.dumps(self.review),))
+        self.correct()
+        with patch("services.fabric.msc_plan_revision.verify_registered",side_effect=lambda con,c:c["revision"]),patch("services.fabric.msc_decision_outcome_journal.read",return_value={"events":[{}]}):
+            self.assertEqual(current_chain_status(self.con,"a"),"corrected")
+            self.assertEqual(current_chain_status(self.con,"b"),"not_corrected")
+            require_current_chain(self.con,"b")
+            self.con.execute("DELETE FROM cognitive_plan_review_approvals")
+            with self.assertRaisesRegex(ValueError,"review_missing"):
+                require_current_chain(self.con,"b")

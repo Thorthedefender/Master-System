@@ -33,6 +33,7 @@ from tests import (
     test_pr37_deferred_decisions as df,
     test_pr37_resource_reservations as resf,
     test_pr37_plan_checkpoints as cf,
+    test_pr37_plan_cancellation as cancel_fixtures,
 )
 
 
@@ -186,3 +187,20 @@ class PureBoundaryTests(unittest.TestCase):
         operation={"expected":0,"replacement":1}
         for value in (True,rollback.MAX_VALUE+1):
             with self.assertRaises(ValueError):rollback.cas(value,operation)
+
+
+class CancellationFaultTests(unittest.TestCase):
+    setUp=cancel_fixtures.CancellationTests.setUp
+    wake=staticmethod(cancel_fixtures.CancellationTests.wake)
+    cancel=cancel_fixtures.CancellationTests.cancel
+
+    def test_explicit_no_linked_run_cannot_adopt_a_late_terminal(self):
+        from services.fabric import msc_autonomy_runs as runs
+        receipt=self.cancel()
+        self.assertIsNone(receipt["local_review_run_terminal_sha256"])
+        self.con.execute("CREATE TABLE cognitive_autonomy_runs(run_id TEXT,cycle_id TEXT)")
+        self.con.execute("INSERT INTO cognitive_autonomy_runs VALUES('late','c')")
+        run={"binding":{"revision_sha256":"r"}}
+        with patch.object(runs,"load",return_value=(run,{},{"terminal_sha256":"late"},{})):
+            with self.assertRaisesRegex(ValueError,"review_run_binding"):
+                self.cancel()

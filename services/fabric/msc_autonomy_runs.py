@@ -71,6 +71,8 @@ def matches_binding(cycle,admission,run):
     return current==run["binding"]
 
 def require_unique_active(con,material):
+    if con.execute("SELECT 1 FROM cognitive_autonomy_budgets b LEFT JOIN cognitive_autonomy_runs r ON b.run_id=r.run_id WHERE r.run_id IS NULL LIMIT 1").fetchone():
+        raise ValueError("autonomy_active_run_orphan_budget")
     rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL ORDER BY run_id LIMIT 1025").fetchall()
     if len(rows)>1024:
         raise PermissionError("autonomy_active_run_registry_capacity")
@@ -178,6 +180,22 @@ def recover(con,run_id,now,*,environ=None):
         "automatic_resume_allowed":False,"external_execution_recovered":False,
         "execution_allowed":False,"grants_authority":False}
 
+
+def expire_active(con,now,*,after="",limit=32):
+    """Explicit bounded cleanup of expired logical runs, retaining their debits."""
+    budget.require_tx(con);current=modes.clock(now)
+    if type(limit) is not int or not 1<=limit<=32 or type(after) is not str or len(after)>160:
+        raise ValueError("autonomy_run_expiry_page_invalid")
+    rows=con.execute("SELECT run_id FROM cognitive_autonomy_runs WHERE terminal_json IS NULL AND run_id>? ORDER BY run_id LIMIT ?",(after,limit+1)).fetchall()
+    closed=[]
+    for (rid,) in rows[:limit]:
+        run,cp,terminal,base=load(con,rid)
+        if current<expiry(cp["last_charged_at"]):
+            raise PermissionError("autonomy_run_clock_unverified")
+        if current>=expiry(base["expires_at"]):
+            closed.append(close(con,rid,"expired",current))
+    return {"closed":closed,"next_after":rows[limit-1][0] if len(rows)>limit else None,
+            "automatic_resume_allowed":False,"execution_allowed":False,"grants_authority":False}
 
 def stop_inventory(con,now):
     """Pin every retained logical run; no physical-worker quiescence claim."""

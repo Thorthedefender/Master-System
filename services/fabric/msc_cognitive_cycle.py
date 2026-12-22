@@ -386,7 +386,11 @@ class CognitiveCycleEngine:
             from contextlib import closing
             with closing(self._connect()) as con:
                 con.execute("BEGIN")
-                source_withdrawal.require_keys(con,[source_withdrawal.key("domain_input",domain_receipt["input_sha256"]),source_withdrawal.key("domain_grant",grant)])
+                keys=[source_withdrawal.key("domain_input",domain_receipt["input_sha256"]),source_withdrawal.key("domain_grant",grant)]
+                if domain_receipt["domain"]=="learning":
+                    source_grant=native_domain.resolve(domain_receipt,grant)
+                    keys.append(source_withdrawal.key("learning_source",source_grant["source_identity_sha256"]))
+                source_withdrawal.require_keys(con,keys)
             domain_receipt=native_domain.read(observations,explicit_scope(),self.db_path.parent,entrypoint,grant)
             with closing(self._connect()) as con:
                 con.execute("BEGIN")

@@ -122,7 +122,12 @@ def read_footprint(con,inputs):
     for table,ids,order in READS:
         order_keys=tuple(x.split()[0] for x in order)
         fields=tuple(dict.fromkeys(ids+order_keys))
-        rows=con.execute("SELECT "+",".join(fields)+" FROM "+table+" ORDER BY "+",".join(order)+" LIMIT ?",(limit+1,)).fetchall()
+        # Avoid loading oversized legacy identities or ordering values. Keep
+        # native ordering on the underlying columns, not the bounded aliases.
+        columns=",".join(f"CASE WHEN length(CAST({k} AS BLOB))<=4096 THEN {k} END AS {k}" for k in fields)
+        rows=con.execute("SELECT "+columns+" FROM "+table+" ORDER BY "+",".join(table+"."+x for x in order)+" LIMIT ?",(limit+1,)).fetchall()
+        if any(r[k] is None for r in rows for k in fields):
+            raise ValueError("impact_read_identity_or_order_budget")
         ambiguous=len(rows)>limit and all(rows[limit-1][k]==rows[limit][k] for k in order_keys)
         total=con.execute("SELECT COUNT(*) FROM "+table).fetchone()[0]
         tables.append({"table":table,"returned_record_count":min(limit,len(rows)),"total_records":total,
@@ -189,7 +194,7 @@ def observe_footprint(con,revision,world,inputs,goal,target_ids):
         "expected_world_writes":[{"table":"world_entities","operation":"update" if existing else "insert","count":1},
             {"table":"world_events","operation":"insert","count":1},
             {"table":"world_subscription_feed","operation":"insert","count":1},
-            {"table":"world_snapshot_revision","operation":"update","count":1},
+            {"table":"world_snapshot_revision","operation":"update","count":1,"write_operations":2},
             {"table":"sqlite_sequence","operation":"advance_allocator","count":1}],
         "expected_revision_increment":2,"expected_metadata_update":True,
         "expected_external_effects":["in_memory_freshness_update"]+(["fabric_sensor_fusion_pulse"] if world.fabric is not None else []),
@@ -249,6 +254,8 @@ def inspect(con,engine,cycle,review,now):
                         inputs=matched_grants[key]["inputs"]
                         result["native_footprint"]=read_footprint(world_con,inputs) if step["capability_id"]=="world.state" else observe_footprint(world_con,revision,world,inputs,cycle["goal"],target_map.get(key,[]))
                         result["native_footprint_available"]=True
+                        if result["native_footprint"].get("selected_identity_inventory_exact") is False:
+                            result["blockers"].append("native_read_selection_boundary_ambiguous")
                     except (ValueError,TypeError,KeyError,PermissionError,sqlite3.Error,OverflowError,RecursionError,RuntimeError):
                         result["blockers"].append("native_impact_target_or_read_held")
         except (ValueError,TypeError,KeyError,OSError,sqlite3.Error,RuntimeError):
@@ -271,11 +278,13 @@ def inspect(con,engine,cycle,review,now):
         # Never add per-step snapshots as though they were a sequential dry run.
         # Even a read after a hypothetical write could return different rows.
         composition_required=bool(writes and len(selected)>1)
+        blockers={reason for r in selected for reason in r["blockers"]}
+        if composition_required: blockers.add("sequential_effect_composition_unverified")
         variants.append({"kind":variant["kind"],"step_ids":variant["step_ids"],"all_step_footprints_available":available,
             "sequential_effect_composition_required":composition_required,
             "expected_distinct_entity_write_count":len(writes) if available and not composition_required else None,
             "reported_estimate":variant["reported_estimate"],"reported_resource_envelope":variant["reported_resource_envelope"],
-            "candidate_blockers":variant["blockers"],"actual_impact_verified":False,"review_hold":True})
+            "candidate_blockers":variant["blockers"],"blockers":sorted(blockers),"actual_impact_verified":False,"review_hold":True})
     material={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"revision_sha256":rev["revision_sha256"],
         "review_receipt_sha256":review["receipt_sha256"],"candidate_preview_sha256":static["preview_sha256"],"impact_policy_sha256":digest(grants),
         "world_revision":revision,"checked_at":now.isoformat(),"finished_at":finished.isoformat(),

@@ -66,8 +66,14 @@ def manifest(dependencies,domain=None):
 def register(con,cycle_id,receipt,*,historical=False):
     if not con.in_transaction:
         raise ValueError("source_registry_transaction_required")
+    from services.fabric.msc_plan_approval import HEX
+    keys=receipt.get("source_keys")
+    if (type(keys) is not list or len(keys)>36 or any(type(k) is not str or not HEX.fullmatch(k) for k in keys)
+        or keys!=sorted(set(keys)) or receipt.get("schema")!=SCHEMA or receipt.get("grants_authority") is not False
+        or receipt.get("manifest_sha256")!=digest({k:v for k,v in receipt.items() if k!="manifest_sha256"})):
+        raise ValueError("source_registry_manifest_invalid")
     if not historical:
-        require_keys(con,receipt["source_keys"])
+        require_keys(con,keys)
     con.execute("SAVEPOINT source_registration_unit")
     try:
         con.execute("INSERT INTO cognitive_source_dependency_manifests VALUES(?,?)",(cycle_id,receipt["manifest_sha256"]))
@@ -168,6 +174,8 @@ def withdraw(con,lane,reference,token,now,*,environ=None):
         con.execute("INSERT INTO cognitive_source_withdrawal_tombstones VALUES(?,?)",(source_key,r["receipt_sha256"]))
         if load(con,source_key)!=r:
             raise ValueError("source_withdrawal_postcondition_failed")
+        if grant not in policy(os.environ if environ is None else environ):
+            raise PermissionError("source_withdrawal_policy_changed")
     except BaseException:
         con.execute("ROLLBACK TO source_withdrawal_unit")
         con.execute("RELEASE source_withdrawal_unit")

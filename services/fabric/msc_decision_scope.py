@@ -120,6 +120,34 @@ def recheck_snapshot(receipt,current_world,goal,*,retained_view=None):
         raise ValueError("decision_scope_snapshot_changed")
     return {"snapshot_matched":True,"actual_effect_verified":False,"execution_allowed":False}
 
+def native_target_recheck(engine,cycle,receipt,current_world):
+    """Re-read only already admitted declared target IDs; never scan private IDs."""
+    from services.fabric.msc_world_model import WorldModelStore
+    if not isinstance(getattr(engine,"world",None),WorldModelStore):
+        return {"native_target_rows_rechecked":False,"matched_native_target_count":None,"native_target_inventory_sha256":None}
+    from services.fabric.msc_live_plan_impact import snapshot,MAX_ROW_BYTES
+    import time
+    graph=validate(cycle["goal"],cycle["observations"],cycle["constraints"],cycle["context_manifest"]["scope_admission_checked"])
+    contract=parse(cycle["observations"],graph)
+    admitted=inventory(cycle["goal"],current_world)
+    requested={i for ids in contract["steps"].values() for i in ids} if contract else set()
+    if not contract or len(requested)>contract["maximum_records"] or cycle["context_manifest"]["scope_admission_checked"] is not True:
+        return {"native_target_rows_rechecked":False,"matched_native_target_count":None,"native_target_inventory_sha256":None}
+    verified={}
+    with snapshot(engine,time.monotonic()+.5) as (con,revision,world):
+        if revision!=receipt["world_revision"]:
+            raise ValueError("decision_scope_native_revision_changed")
+        for key in sorted(requested & admitted.keys()):
+            size=con.execute("SELECT length(CAST(state_json AS BLOB)) FROM world_entities WHERE entity_id=?",(key,)).fetchone()
+            if size is None or type(size[0]) is not int or size[0]>MAX_ROW_BYTES:
+                raise ValueError("decision_scope_native_target_unavailable")
+            row=world._entity(con.execute("SELECT * FROM world_entities WHERE entity_id=?",(key,)).fetchone())
+            if not scope_allowed(row) or not overlap(cycle["goal"],row) or digest(row)!=admitted[key]:
+                raise ValueError("decision_scope_native_target_changed")
+            verified[key]=digest(row)
+    return {"native_target_rows_rechecked":True,"matched_native_target_count":len(verified),
+            "native_target_inventory_sha256":digest(verified),"all_declared_targets_matched":len(verified)==len(requested)}
+
 def recheck_live(engine,cycle):
     """Read a fresh bounded native view; reject sample drift, never certify full scope."""
     receipt=verify_cycle_scope(cycle)
@@ -127,6 +155,6 @@ def recheck_live(engine,cycle):
         raise ValueError("decision_scope_live_world_unavailable")
     new=engine._world_context(cycle["goal"],cycle["observations"])
     checked=recheck_snapshot(receipt,new,cycle["goal"],retained_view=cycle["world_context"]["relevant_entities"])
-    return {**checked,"live_sample_rechecked":True,
+    return {**checked,**native_target_recheck(engine,cycle,receipt,new),"live_sample_rechecked":True,
         "complete_world_inventory_verified":False,"external_target_scan_performed":False,
         "execution_allowed":False,"grants_authority":False}

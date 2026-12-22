@@ -2,6 +2,7 @@
 
 No worker, remediation, external probe or dispatch is authorized.
 """
+from services.fabric.msc_autonomy_atomic import atomic
 import json
 from datetime import timedelta
 from services.fabric import msc_autonomy_resource_admission as resources
@@ -60,7 +61,7 @@ def load(con):
     for seq,raw in rows:
         r=json.loads(raw)
         if (type(r) is not dict or r.get("schema")!=SCHEMA or seq!=(previous["sequence"]+1 if previous else 1)
-            or r.get("sequence")!=seq or r.get("previous_sha256")!=(previous["sample_sha256"] if previous else None)
+            or type(r.get("sequence")) is not int or r.get("sequence")!=seq or r.get("previous_sha256")!=(previous["sample_sha256"] if previous else None)
             or r.get("sample_sha256")!=digest({k:v for k,v in r.items() if k!="sample_sha256"})
             or any(r.get(k) is not False for k in ("execution_allowed","grants_authority","remediation_performed","worker_claimed"))):
             raise ValueError("autonomy_health_receipt_invalid")
@@ -74,6 +75,7 @@ def load(con):
         previous=r
     return previous
 
+@atomic
 def record(con,now,*,environ=None,sample=None):
     scheduler.tx(con);current=clock(now);pause.require_open(con)
     mode=status(con,environ=environ,now=current)
@@ -96,11 +98,23 @@ def record(con,now,*,environ=None,sample=None):
         "remediation_performed":False,"worker_claimed":False}
     r={**material,"sample_sha256":digest(material)}
     con.execute("INSERT INTO cognitive_autonomy_health_samples VALUES(?,?)",(seq,json.dumps(r,sort_keys=True)))
+    if load(con)!=r:
+        raise ValueError("autonomy_health_persistence_invalid")
     return r
 
-def inventory(con):
+def inventory(con,now=None,*,environ=None):
     scheduler.tx(con);r=load(con);state=r["state"] if r else initial()
-    return {"schema":SCHEMA,"latest_sample_sha256":r["sample_sha256"] if r else None,
+    freshness={}
+    if now is not None:
+        current=clock(now);mode=status(con,environ=environ,now=current);control=pause.load(con)
+        if r and current<expiry(r["observed_at"]):
+            raise PermissionError("autonomy_health_clock_regressed")
+        fresh=bool(r and current-expiry(r["observed_at"])<=timedelta(seconds=MAX_SAMPLE_GAP)
+            and mode["effective_mode"]!="OFF" and control["state"]=="OPEN"
+            and (r["mode_sha256"],r["control_sha256"])==(mode.get("mode_sha256"),control["control_sha256"]))
+        freshness={"current_sample_verified":fresh,"latest_observed_at":r["observed_at"] if r else None,
+            "diagnosis_actionable":False,"sample_status":"current" if fresh else "stale_or_unavailable"}
+    return {**freshness,"schema":SCHEMA,"latest_sample_sha256":r["sample_sha256"] if r else None,
         "active":[{"metric":k,"diagnosis_id":v["active_diagnosis_id"],"opened_at":v["opened_at"],
                    "suggested_action":"inspect_runtime_contract"} for k,v in state.items() if v["active_diagnosis_id"]],
         "execution_allowed":False,"grants_authority":False,"remediation_performed":False}

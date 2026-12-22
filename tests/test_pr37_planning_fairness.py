@@ -49,3 +49,12 @@ class FairnessTests(unittest.TestCase):
             nominate(con,[row("a",1)],NOW)
             con.execute("UPDATE cognitive_fair_review_nominations SET receipt_json='{}'")
             with self.assertRaises(ValueError):nominate(con,[row("a",1)],NOW)
+
+    def test_nomination_clock_regression_blocks_new_work(self):
+        from datetime import timedelta
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY)")
+            con.executescript(DDL);con.execute("BEGIN IMMEDIATE")
+            nominate(con,[row("a",1)],NOW)
+            with self.assertRaises(PermissionError):nominate(con,[row("b",2)],NOW-timedelta(seconds=1))
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM cognitive_fair_review_nominations").fetchone()[0],1)

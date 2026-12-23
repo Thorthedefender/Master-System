@@ -72,3 +72,31 @@ python -m services.fabric.msc_planning_profile --repeats 3
 
 Do not retest using real persistent data. Use independently isolated
 synthetic test stores and the repository's declared dependencies.
+
+## Additional executable local evidence — no Actions
+
+- Original exact existing-root suite: **6,368/6,368 passed**.
+- Clean separate ancestor 7bcca1a reasoning comparison: actual synthetic
+  and native full-cycle gates passed on both original input head and the
+  isolated repaired local commit. No regressed cases or end-to-end/live
+  acceptance certification.
+- The original exact Docker upgrade witness remains unchanged. A new
+  direct-process local semantic counterpart uses clean exact legacy
+  checkout 1d5db6a and independently specified candidate commit,
+  disposable synthetic temp SQLite state, redacted environment and
+  literal loopback. Real old schema row → legacy HTTP health →
+  candidate migration and HTTP health → legacy rollback-start HTTP health
+  → candidate restart HTTP health and exact retained row/index/integrity.
+  All seven stages passed for the isolated repair source on Python 3.12.
+  This does not certify Docker/Python 3.13 image startup, network
+  isolation, rollback writes or real data/host acceptance.
+
+```sh
+python ops/maintenance/msc_legacy_upgrade_local.py \
+  --baseline /path/to/clean-1d5db6a-checkout \
+  --candidate /path/to/clean-reviewed-candidate \
+  --expected-candidate-revision REVIEWED_40_HEX_GIT_REVISION
+```
+
+The local runner never accepts an existing data location, never touches
+live state, and declines dirty, wrong, or non-ancestral source checkouts.

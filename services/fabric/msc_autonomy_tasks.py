@@ -408,7 +408,7 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
             dependencies.require_satisfied(con,task,current)
         if target=="RESERVED":
             from services.fabric import msc_autonomy_task_fairness as fairness
-            fairness.require_capacity(con,task)
+            fairness.require_capacity(con,task,now=current)
             require_retry_admission(con,task["schedule_id"],current)
             from services.fabric import msc_autonomy_conflict_locks as conflicts
             conflicts.require_available(con,task)

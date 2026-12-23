@@ -11,12 +11,18 @@ from services.fabric import msc_autonomy_review_leases as leases
 from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
 from services.fabric import msc_autonomy_scheduler as scheduler
 from services.fabric.msc_autonomy_modes import clock
-from services.fabric.msc_plan_approval import expiry,HEX
+from services.fabric.msc_plan_approval import expiry,HEX,unique
 from services.fabric.msc_goal_normalization import digest
 
 SCHEMA="MSC-AUTONOMY-REVIEW-ATTEMPT-1.0"
 ACKS=frozenset({"review_recorded","abandoned_before_dispatch","dispatch_uncertain","lease_expired","local_failure_classified"})
 MAX_ATTEMPTS=32
+MAX_RECEIPT=65536
+COMMON_FIELDS={"schema","attempt_id","phase","reason","recorded_at","execution_allowed",
+    "grants_authority","external_effect_verified","receipt_sha256"}
+START_FIELDS=COMMON_FIELDS|{"task_id","schedule_id","nomination_sha256","generation",
+    "lease_sha256","task_revision","task_sha256"}
+ACK_FIELDS=COMMON_FIELDS|{"start_sha256","hold_sha256"}
 
 def identity(tid,generation):
     return digest([SCHEMA,tid,generation])
@@ -25,17 +31,32 @@ def seal(material):
     return {**material,"receipt_sha256":digest(material)}
 
 def verify(raw):
-    r=json.loads(raw)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA
-        or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
-        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
-        or r.get("external_effect_verified") is not False):
-        raise ValueError("autonomy_attempt_receipt_invalid")
-    expiry(r["recorded_at"])
-    return r
+    if type(raw) is not str or len(raw)>MAX_RECEIPT:
+        raise ValueError("autonomy_attempt_receipt_limit")
+    try:
+        r=json.loads(raw,object_pairs_hook=unique)
+        if type(r) is not dict:
+            raise ValueError()
+        if r.get("phase")=="STARTED":
+            fields=START_FIELDS|({"resource_recheck"} if "resource_recheck" in r else set())
+        elif r.get("phase")=="ACKNOWLEDGED":
+            fields=ACK_FIELDS|({"classification_sha256"} if r.get("reason")=="local_failure_classified" else set())
+        else:
+            raise ValueError()
+        if (set(r)!=fields or r.get("schema")!=SCHEMA
+            or r.get("receipt_sha256")!=digest({k:v for k,v in r.items() if k!="receipt_sha256"})
+            or r.get("execution_allowed") is not False or r.get("grants_authority") is not False
+            or r.get("external_effect_verified") is not False):
+            raise ValueError()
+        expiry(r["recorded_at"])
+        return r
+    except (ValueError,TypeError,KeyError,RecursionError,OverflowError):
+        raise ValueError("autonomy_attempt_receipt_invalid") from None
 
 def load(con,aid):
-    row=con.execute("SELECT task_id,schedule_id,generation,receipt_json FROM cognitive_autonomy_attempts WHERE attempt_id=?",(aid,)).fetchone()
+    row=con.execute("""SELECT task_id,schedule_id,generation,
+        CASE WHEN typeof(receipt_json)='text' AND length(CAST(receipt_json AS BLOB))<=? THEN receipt_json END
+        FROM cognitive_autonomy_attempts WHERE attempt_id=?""",(MAX_RECEIPT,aid)).fetchone()
     if row is None:
         for table in ("cognitive_autonomy_attempt_acks","cognitive_autonomy_retry_classifications","cognitive_autonomy_retry_debits"):
             if con.execute("SELECT 1 FROM "+table+" WHERE attempt_id=?",(aid,)).fetchone():
@@ -72,7 +93,8 @@ def load(con,aid):
     if "resource_recheck" in r:
         from services.fabric import msc_autonomy_resource_admission as resources
         resources.verify_start_capacity(r["resource_recheck"],r)
-    row=con.execute("SELECT receipt_json FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?",(aid,)).fetchone()
+    row=con.execute("""SELECT CASE WHEN typeof(receipt_json)='text' AND length(CAST(receipt_json AS BLOB))<=?
+        THEN receipt_json END FROM cognitive_autonomy_attempt_acks WHERE attempt_id=?""",(MAX_RECEIPT,aid)).fetchone()
     ack=verify(row[0]) if row else None
     if ack is not None:
         if ("classification_sha256" in ack)!=(ack["reason"]=="local_failure_classified"):

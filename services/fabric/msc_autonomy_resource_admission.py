@@ -88,18 +88,14 @@ def occupied(con,*,now=None):
     ids={tid for (tid,) in rows}
     from services.fabric import msc_autonomy_conflict_locks as conflicts
     from services.fabric import msc_autonomy_dispatch_uncertainty as uncertainty
-    from services.fabric import msc_autonomy_attempts as attempts
+    from services.fabric import msc_autonomy_capacity_evidence as evidence
+    pending=evidence.pending_tasks(con,now=now)
+    if not pending<=ids:
+        raise ValueError("autonomy_resource_pending_inventory_changed")
     for tid in ids:
         task=tasks.load(con,tid)
         lock=conflicts.load(con,tid)
         hold=uncertainty.load(con,tid)
-        pending=con.execute("""SELECT a.attempt_id FROM cognitive_autonomy_attempts a LEFT JOIN cognitive_autonomy_attempt_acks k ON a.attempt_id=k.attempt_id WHERE a.task_id=? AND k.attempt_id IS NULL LIMIT ?""",(tid,attempts.MAX_ATTEMPTS+1)).fetchall()
-        if len(pending)>attempts.MAX_ATTEMPTS:
-            raise ValueError("autonomy_resource_attempt_limit")
-        for (aid,) in pending:
-            pair=attempts.load(con,aid)
-            if pair is None or pair["ack"] is not None or (now is not None and expiry(pair["start"]["recorded_at"])>now):
-                raise ValueError("autonomy_resource_pending_attempt_invalid")
         if now is not None and any(expiry(at)>now for at in (task["changed_at"],lock["acquired_at"] if lock else task["changed_at"],hold["reported_at"] if hold else task["changed_at"])):
             raise PermissionError("autonomy_resource_clock_regressed")
     return ids

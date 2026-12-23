@@ -141,6 +141,8 @@ Next scoped transaction: PR37-155 (Scheduler registry).
 
 PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
+PR37-155 local repair candidate: [independent scheduler cadence reconstruction](LOCAL_SCHEDULER_CADENCE_REPAIR_2026-12-23.md). Existing partial status and paused forward frontier remain unchanged.
+
 Next scoped transaction: PR37-157 (Due-task inventory).
 
 

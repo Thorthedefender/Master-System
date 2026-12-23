@@ -8,13 +8,14 @@ import json
 import os
 from datetime import timedelta
 from services.fabric.msc_goal_normalization import digest
-from services.fabric.msc_plan_approval import unique,ID,expiry
+from services.fabric.msc_plan_approval import unique,ID,HEX,expiry
 from services.fabric.msc_autonomy_modes import clock,status as mode_status
 from services.fabric.msc_autonomy_allowlist import ACTIONS,ALLOW
 from services.fabric import msc_autonomy_cadence as cadence
 from services.fabric import msc_autonomy_pause as admission
 from services.fabric import msc_autonomy_missed_runs as missed_runs
 from services.fabric import msc_autonomy_maintenance_windows as windows
+from services.fabric.msc_autonomy_schedule_evidence import CadenceTimeline
 
 SCHEMA="MSC-AUTONOMY-SCHEDULER-1.0"
 ENV="MSC_MASTER_AUTONOMY_SCHEDULES"
@@ -96,15 +97,27 @@ def tx(con):
     if not con.in_transaction:
         raise RuntimeError("scheduler_transaction_required")
 
-def config(con):
-    previous={"revision":0,"config_sha256":digest([SCHEMA,"genesis"]),"definitions":[]}
-    rows=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_schedule_config ORDER BY revision LIMIT 257").fetchall()
+def genesis_config():
+    return {"revision":0,"config_sha256":digest([SCHEMA,"genesis"]),"definitions":[]}
+
+CONFIG_FIELDS={"schema","revision","previous_sha256","definitions","policy_sha256","changed_at",
+    "execution_allowed","grants_authority","config_sha256"}
+SCHEDULE_FIELDS={"schema","definition","config_revision","config_sha256","next_due","changed_at",
+    "nomination_count","last_nomination_sha256","execution_allowed","grants_authority","schedule_sha256"}
+
+def config_chain(con):
+    previous=genesis_config()
+    rows=con.execute("""SELECT revision,CASE WHEN typeof(receipt_json)='text'
+        AND length(CAST(receipt_json AS BLOB))<=131072 THEN receipt_json END
+        FROM cognitive_autonomy_schedule_config ORDER BY revision LIMIT 257""").fetchall()
     if len(rows)>MAX_REVISIONS:
         raise ValueError("scheduler_config_history_limit")
-    identities={};jobs={}
+    identities={};jobs={};chain=[]
     for seq,raw in rows:
         r=checked(raw,"config_sha256")
-        if (seq!=previous["revision"]+1 or type(r["revision"]) is not int or r["revision"]!=seq or r["previous_sha256"]!=previous["config_sha256"]
+        if (set(r) not in (CONFIG_FIELDS,CONFIG_FIELDS|{"impact_preview_sha256"})
+            or ("impact_preview_sha256" in r and (type(r["impact_preview_sha256"]) is not str or not HEX.fullmatch(r["impact_preview_sha256"])))
+            or seq!=previous["revision"]+1 or type(r["revision"]) is not int or r["revision"]!=seq or r["previous_sha256"]!=previous["config_sha256"]
             or r["definitions"]!=validate_rows(r["definitions"]) or r["policy_sha256"]!=digest(r["definitions"])):
             raise ValueError("scheduler_config_chain_invalid")
         if previous["revision"] and expiry(r["changed_at"])<expiry(previous["changed_at"]):
@@ -117,65 +130,79 @@ def config(con):
             identities[sid]=identity;jobs[job]=sid
         if len(identities)>MAX_SCHEDULES:
             raise ValueError("scheduler_historical_registry_capacity")
-        previous=r
-    return previous
+        previous=r;chain.append(r)
+    return chain
+
+def config(con):
+    chain=config_chain(con)
+    return chain[-1] if chain else genesis_config()
 
 def schedule_row(con,sid):
-    row=con.execute("SELECT owner,job_key,config_revision,next_due,last_nomination_json,receipt_json FROM cognitive_autonomy_schedules WHERE schedule_id=?",(sid,)).fetchone()
+    row=con.execute("""SELECT owner,job_key,config_revision,next_due,
+        CASE WHEN typeof(last_nomination_json)='text' AND length(CAST(last_nomination_json AS BLOB))<=131072 THEN last_nomination_json END,
+        CASE WHEN typeof(receipt_json)='text' AND length(CAST(receipt_json AS BLOB))<=131072 THEN receipt_json END,
+        last_nomination_json IS NOT NULL FROM cognitive_autonomy_schedules WHERE schedule_id=?""",(sid,)).fetchone()
     if row is None:
         return None
-    owner,job,revision,due,last_raw,raw=row
+    owner,job,revision,due,last_raw,raw,has_last=row
     r=checked(raw,"schedule_sha256")
-    if (r["definition"]["schedule_id"]!=sid or r["definition"]["owner"]!=owner or job_key(r["definition"])!=job
-        or r["config_revision"]!=revision or validate_rows([r["definition"]])!=[r["definition"]]
+    if (set(r) not in (SCHEDULE_FIELDS,SCHEDULE_FIELDS|{"history_start_sequence"})
+        or r["definition"]["schedule_id"]!=sid or r["definition"]["owner"]!=owner or job_key(r["definition"])!=job
+        or type(r["config_revision"]) is not int or r["config_revision"]!=revision or validate_rows([r["definition"]])!=[r["definition"]]
         or r["next_due"]!=due):
         raise ValueError("scheduler_row_binding_invalid")
     expiry(due)
     if type(r.get("nomination_count")) is not int or not 0<=r["nomination_count"]<=1000000:
         raise ValueError("scheduler_row_count_invalid")
-    cfg=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(revision,)).fetchone()
-    if cfg is None:
-        raise ValueError("scheduler_row_config_missing")
-    config_receipt=checked(cfg[0],"config_sha256")
+    chain=config_chain(con)
+    if not chain or revision!=chain[-1]["revision"]:
+        raise ValueError("scheduler_registry_config_stale")
+    config_receipt=chain[-1]
     defs=[d for d in config_receipt["definitions"] if d["schedule_id"]==sid]
     if (config_receipt["revision"]!=revision or config_receipt["config_sha256"]!=r["config_sha256"]
         or (defs!=[r["definition"]] if defs else r["definition"]["enabled"] is not False)):
         raise ValueError("scheduler_row_config_binding_invalid")
     if not defs:
         historical=None
-        for (historical_raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision<? ORDER BY revision DESC LIMIT ?",(revision,MAX_REVISIONS)):
-            historical=next((d for d in checked(historical_raw,"config_sha256")["definitions"] if d["schedule_id"]==sid),None)
+        for historical_config in reversed(chain[:-1]):
+            historical=next((d for d in historical_config["definitions"] if d["schedule_id"]==sid),None)
             if historical is not None:
                 break
         if historical is None or r["definition"]!={**historical,"enabled":False}:
             raise ValueError("scheduler_row_tombstone_binding_invalid")
-    last=checked(last_raw,"nomination_sha256") if last_raw is not None else None
+    last=checked(last_raw,"nomination_sha256") if has_last else None
     if last is not None:
         if (last["schedule_id"]!=sid or last["owner"]!=owner or last["job_key"]!=job
             or last["sequence"]!=r["nomination_count"] or r["last_nomination_sha256"]!=last["nomination_sha256"]
             or last["worker_claimed"] is not False or last["dispatch_performed"] is not False
-            or type(last["sequence"]) is not int or expiry(last["due_at"])>expiry(last["nominated_at"])
+            or type(last["sequence"]) is not int or last["sequence"]<1 or expiry(last["due_at"])>expiry(last["nominated_at"])
             or expiry(last["nominated_at"])>=expiry(due)
             or ("expires_at" in last and expiry(last["expires_at"])>expiry(due))):
             raise ValueError("scheduler_nomination_binding_invalid")
     elif r["nomination_count"]!=0 or r["last_nomination_sha256"] is not None:
         raise ValueError("scheduler_nomination_missing")
-    validate_history_head(con,r,last)
+    timeline=CadenceTimeline(chain,sid)
+    validate_history_head(con,r,last,timeline)
+    timeline.finish(r)
     return r,last
 
-def validate_history_head(con,r,last):
+def validate_history_head(con,r,last,timeline):
     sid=r["definition"]["schedule_id"];floor=r.get("history_start_sequence")
     n,lo,hi=con.execute("SELECT COUNT(*),MIN(sequence),MAX(sequence) FROM cognitive_autonomy_nomination_history WHERE schedule_id=?",(sid,)).fetchone()
     if floor is None:
         if n:
             raise ValueError("scheduler_unbound_nomination_history")
+        if last is not None:
+            timeline.consume(last,truncated_start=last["sequence"]>1)
         return
     if (type(floor) is not int or not 1<=floor<=r["nomination_count"] or last is None
         or n!=r["nomination_count"]-floor+1 or n>MAX_RETAINED_NOMINATIONS
         or (lo,hi)!=(floor,r["nomination_count"])):
         raise ValueError("scheduler_nomination_history_gap")
     previous=None;configs={}
-    for seq,raw in con.execute("SELECT sequence,receipt_json FROM cognitive_autonomy_nomination_history WHERE schedule_id=? ORDER BY sequence",(sid,)):
+    for seq,raw in con.execute("""SELECT sequence,CASE WHEN typeof(receipt_json)='text'
+            AND length(CAST(receipt_json AS BLOB))<=131072 THEN receipt_json END
+            FROM cognitive_autonomy_nomination_history WHERE schedule_id=? ORDER BY sequence""",(sid,)):
         receipt=checked(raw,"nomination_sha256")
         if (type(receipt.get("sequence")) is not int or receipt["sequence"]!=seq
             or receipt["schedule_id"]!=sid or receipt["owner"]!=r["definition"]["owner"]
@@ -187,10 +214,7 @@ def validate_history_head(con,r,last):
         if type(revision) is not int or not 1<=revision<=r["config_revision"]:
             raise ValueError("scheduler_nomination_history_config_invalid")
         if revision not in configs:
-            row=con.execute("SELECT receipt_json FROM cognitive_autonomy_schedule_config WHERE revision=?",(revision,)).fetchone()
-            if row is None:
-                raise ValueError("scheduler_history_config_missing")
-            cfg=checked(row[0],"config_sha256")
+            cfg=timeline.configs[revision-1]
             definitions=[d for d in cfg["definitions"] if d["schedule_id"]==sid]
             if cfg["revision"]!=revision or len(definitions)!=1 or not definitions[0]["enabled"]:
                 raise ValueError("scheduler_history_config_changed")
@@ -207,6 +231,7 @@ def validate_history_head(con,r,last):
             or expiry(receipt["due_at"])<=expiry(previous["nominated_at"])
             or receipt["config_revision"]<previous["config_revision"]):
             raise ValueError("scheduler_nomination_history_chain_invalid")
+        timeline.consume(receipt,truncated_start=previous is None and floor>1)
         previous=receipt
     if previous!=last:
         raise ValueError("scheduler_nomination_history_head_changed")

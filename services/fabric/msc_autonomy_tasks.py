@@ -14,7 +14,7 @@ from services.fabric.msc_autonomy_modes import clock,status
 from services.fabric.msc_autonomy_allowlist import ALLOW
 from services.fabric import msc_autonomy_scheduler as scheduler
 
-SCHEMA="MSC-AUTONOMY-TASK-1.0"
+from services.fabric.msc_autonomy_task_receipts import SCHEMA,MAX_RECEIPT,verify as verify_receipt
 MAX_TASKS=1024
 MAX_EVENTS=64
 TERMINAL=frozenset({"SUCCEEDED","FAILED","CANCELLED","EXPIRED"})
@@ -84,18 +84,15 @@ def seal(value,key):
     return {**value,key:digest(value)}
 
 def verify(raw,key):
-    r=json.loads(raw)
-    if (type(r) is not dict or r.get("schema")!=SCHEMA
-        or r.get(key)!=digest({k:v for k,v in r.items() if k!=key})
-        or r.get("execution_allowed") is not False or r.get("grants_authority") is not False):
-        raise ValueError("autonomy_task_receipt_invalid")
-    return r
+    return verify_receipt(raw,key,max_events=MAX_EVENTS)
 
 def identity(nomination):
     return digest([SCHEMA,nomination["schedule_id"],nomination["sequence"]])
 
 def load(con,task_id):
-    row=con.execute("SELECT schedule_id,nomination_sequence,revision,state,receipt_json FROM cognitive_autonomy_tasks WHERE task_id=?",(task_id,)).fetchone()
+    row=con.execute("""SELECT schedule_id,nomination_sequence,revision,state,
+        CASE WHEN typeof(receipt_json)='text' AND length(CAST(receipt_json AS BLOB))<=? THEN receipt_json END
+        FROM cognitive_autonomy_tasks WHERE task_id=?""",(MAX_RECEIPT,task_id)).fetchone()
     if row is None:
         raise PermissionError("autonomy_task_unknown")
     sid,seq,revision,state,raw=row
@@ -120,7 +117,9 @@ def load(con,task_id):
         or deadline!=expiry(nomination["nominated_at"])+timedelta(seconds=definitions[0]["interval_seconds"])
         or not expiry(nomination["nominated_at"])<=created<deadline):
         raise ValueError("autonomy_task_nomination_binding_invalid")
-    events=con.execute("SELECT revision,receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision LIMIT 65",(task_id,)).fetchall()
+    events=con.execute("""SELECT revision,CASE WHEN typeof(receipt_json)='text'
+        AND length(CAST(receipt_json AS BLOB))<=? THEN receipt_json END
+        FROM cognitive_autonomy_task_events WHERE task_id=? ORDER BY revision LIMIT 65""",(MAX_RECEIPT,task_id)).fetchall()
     if len(events)!=revision:
         raise ValueError("autonomy_task_event_count_invalid")
     prior=None;prev_state=None;at=None;dependency_pin=None
@@ -166,7 +165,9 @@ def at_revision(con,tid,revision):
     if type(revision) is not int or not 1<=revision<=task["revision"]:
         raise ValueError("autonomy_task_historical_revision_invalid")
     material={k:v for k,v in task.items() if k not in ("task_sha256","revision","state","reason","changed_at","last_event_sha256","dependency_sha256")}
-    for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=? ORDER BY revision",(tid,revision)):
+    for (raw,) in con.execute("""SELECT CASE WHEN typeof(receipt_json)='text'
+            AND length(CAST(receipt_json AS BLOB))<=? THEN receipt_json END
+            FROM cognitive_autonomy_task_events WHERE task_id=? AND revision<=? ORDER BY revision""",(MAX_RECEIPT,tid,revision)):
         e=verify(raw,"event_sha256")
         if "dependency_sha256" in e:
             material["dependency_sha256"]=e["dependency_sha256"]
@@ -396,7 +397,9 @@ def transition(con,task_id,expected_revision,expected_task_sha256,target,reason,
         raise PermissionError("autonomy_task_not_expired")
     if target in ("RESERVED","QUEUED"):
         # The retained event chain independently fences this task even if its hold row disappears.
-        for (raw,) in con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=?",(task_id,)):
+        for (raw,) in con.execute("""SELECT CASE WHEN typeof(receipt_json)='text'
+                AND length(CAST(receipt_json AS BLOB))<=? THEN receipt_json END
+                FROM cognitive_autonomy_task_events WHERE task_id=?""",(MAX_RECEIPT,task_id)):
             if verify(raw,"event_sha256")["reason"] in ("dispatch_uncertain","retry_classification_hold"):
                 raise PermissionError("autonomy_dispatch_reconciliation_required")
         require_no_pending_attempt(con,task["schedule_id"])

@@ -52,6 +52,10 @@ def load(con,aid):
         or type(r.get("task_revision")) is not int or not 2<=r["task_revision"]<=task["revision"]
         or any(type(r.get(k)) is not str or not HEX.fullmatch(r[k]) for k in ("task_sha256","lease_sha256"))):
         raise ValueError("autonomy_attempt_reservation_binding_invalid")
+    original_lease=leases.historical(con,tid,generation)
+    if ((r["task_revision"],r["task_sha256"],r["lease_sha256"])!=(original_lease["task_revision"],original_lease["task_sha256"],original_lease["lease_sha256"])
+        or not expiry(original_lease["issued_at"])<=expiry(r["recorded_at"])<expiry(original_lease["expires_at"])):
+        raise ValueError("autonomy_attempt_original_lease_binding_invalid")
     event=con.execute("SELECT receipt_json FROM cognitive_autonomy_task_events WHERE task_id=? AND revision=?",(tid,r["task_revision"])).fetchone()
     if event is None:
         raise ValueError("autonomy_attempt_reservation_missing")
@@ -90,13 +94,13 @@ def load(con,aid):
             from services.fabric import msc_autonomy_retry_classification as retry
             retry.load(con,r,ack)
         elif ack["reason"] in ("dispatch_uncertain","lease_expired"):
-            if ack["reason"]=="lease_expired" and generation==lease["generation"] and expiry(ack["recorded_at"])<expiry(lease["expires_at"]):
+            if ack["reason"]=="lease_expired" and expiry(ack["recorded_at"])<expiry(original_lease["expires_at"]):
                 raise ValueError("autonomy_attempt_expiry_not_elapsed")
             hold=uncertainty.load(con,tid)
             if (hold is None or hold["receipt_sha256"]!=ack["hold_sha256"] or hold["lease_sha256"]!=r["lease_sha256"]
                 or hold["generation"]!=generation or expiry(hold["reported_at"])>expiry(ack["recorded_at"])):
                 raise ValueError("autonomy_attempt_hold_missing")
-        elif ack["hold_sha256"] is not None or (generation==lease["generation"] and expiry(ack["recorded_at"])>=expiry(lease["expires_at"])):
+        elif ack["hold_sha256"] is not None or expiry(ack["recorded_at"])>=expiry(original_lease["expires_at"]):
             raise ValueError("autonomy_attempt_unexpected_hold")
     return {"start":r,"ack":ack}
 

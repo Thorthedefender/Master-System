@@ -109,6 +109,7 @@ def orphan_evidence(con):
         ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_lease_history","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id"))
     return [table for table,key,parent,parent_key in pairs if con.execute(
         f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone()]

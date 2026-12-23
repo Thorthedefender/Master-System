@@ -1,4 +1,5 @@
 import unittest
+from itertools import combinations
 from unittest.mock import patch
 from services.fabric.msc_planning_profile import workload,profile_case,SIZES,SHAPES
 from services.fabric import msc_plan_alternatives as alternatives
@@ -14,30 +15,50 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(len(graph["steps"]),n)
                 self.assertEqual(sum(len(row["depends_on"]) for row in graph["steps"]),edges)
                 self.assertLessEqual(edges,MAX_EDGES)
-    def test_pruned_candidates_equal_previous_order(self):
+    def test_optimized_candidates_equal_bounded_enumeration_reference(self):
+        # PR37-104 superseded the old first-N-singleton policy: exhaustive
+        # combinations for at most ten optional steps, otherwise a bounded
+        # singleton scan. The independent set-based reference uses the
+        # original dependency walk and the reviewed deterministic ranking.
+        from services.fabric.msc_goal_normalization import digest
         for n in SIZES:
             for shape in SHAPES:
                 g,o,c,s,f,_=workload(n,shape)
                 graph=validate(g,o,c,s);order=graph["order"];steps={r["id"]:r for r in graph["steps"]}
                 mandatory=tuple(graph["required_closure"])
-                old=[mandatory]
-                for key in order:
-                    if key not in mandatory:
-                        branch=alternatives.closure([*mandatory,key],steps,order)
-                        if branch not in old and len(old)<alternatives.MAX_VARIANTS-1:old.append(branch)
-                if tuple(order) not in old:old.append(tuple(order))
+                optional=[key for key in order if key not in mandatory]
+                candidates={mandatory}
+                if len(optional)<=alternatives.MAX_OPTIONAL_ENUM:
+                    subsets=(group for count in range(1,len(optional)+1) for group in combinations(optional,count))
+                    expected_explored=2**len(optional)
+                else:
+                    subsets=((key,) for key in optional)
+                    expected_explored=1+len(optional)
+                for subset in subsets:
+                    candidates.add(alternatives.closure([*mandatory,*subset],steps,order))
+                full=tuple(order);candidates.add(full)
+                ordered=sorted(candidates,key=lambda ids:(len(ids),ids))
+                if len(ordered)>alternatives.MAX_VARIANTS:
+                    kept=ordered[:alternatives.MAX_VARIANTS-1]
+                    ordered=([*kept,full] if full not in kept else ordered[:alternatives.MAX_VARIANTS])
                 result=alternatives.generate(g,o,c,s,f)
-                from services.fabric.msc_goal_normalization import digest
-                expected={digest([graph["graph_sha256"],list(ids)]) for ids in old}
+                expected={digest([graph["graph_sha256"],list(ids)]) for ids in ordered}
                 actual={row["alternative_id"] for row in result["alternatives"]+result["excluded"]}
                 self.assertEqual(actual,expected)
-                self.assertEqual(result["candidate_count"],len(old))
-    def test_fanout_prunes_closure_after_cap(self):
+                self.assertEqual(result["candidate_count"],len(ordered))
+                self.assertEqual(result["enumerated_selections"],expected_explored)
+                self.assertEqual(result["variants_truncated"],len(candidates)>alternatives.MAX_VARIANTS)
+                self.assertEqual(result["enumeration_complete"],len(optional)<=alternatives.MAX_OPTIONAL_ENUM)
+                self.assertFalse(result["execution_allowed"])
+    def test_fanout_precomputes_closure_and_retains_candidate_budget(self):
         g,o,c,s,f,_=workload(32,"fanout")
         with patch.object(alternatives,"closure",wraps=alternatives.closure) as fn:
             r=alternatives.generate(g,o,c,s,f)
-            self.assertLessEqual(fn.call_count,alternatives.MAX_VARIANTS-2)
+            self.assertLessEqual(fn.call_count,2)
+            self.assertEqual(r["enumerated_selections"],32)
             self.assertEqual(r["candidate_count"],alternatives.MAX_VARIANTS)
+            self.assertFalse(r["enumeration_complete"])
+            self.assertTrue(r["variants_truncated"])
     def test_capability_lookup_once_per_step(self):
         g,o,c,s,f,_=workload(32,"fanout")
         with patch.object(alternatives,"capability_reason",wraps=alternatives.capability_reason) as fn:

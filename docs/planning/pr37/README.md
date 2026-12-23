@@ -1485,11 +1485,11 @@ Counts: {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"O
 
 Counts: {"IMPLEMENTED_VALIDATION_PENDING":120,"PARTIAL_VALIDATION_PENDING":64,"OPEN":316}.
 Next scoped repairs:
-| PR37-141 | PARTIAL_VALIDATION_PENDING | Plan cancellation |
-| PR37-142 | PARTIAL_VALIDATION_PENDING | Pause/resume verification |
-| PR37-144 | PARTIAL_VALIDATION_PENDING | Planning fairness |
-| PR37-145 | PARTIAL_VALIDATION_PENDING | Decision feedback |
-| PR37-149 | PARTIAL_VALIDATION_PENDING | Decision timeline UI |
+- PR37-141 — PARTIAL_VALIDATION_PENDING — Plan cancellation.
+- PR37-142 — PARTIAL_VALIDATION_PENDING — Pause/resume verification.
+- PR37-144 — PARTIAL_VALIDATION_PENDING — Planning fairness.
+- PR37-145 — PARTIAL_VALIDATION_PENDING — Decision feedback.
+- PR37-149 — PARTIAL_VALIDATION_PENDING — Decision timeline UI.
 
 
 ## Continued functional repair batch — PR37-141, 142, 144, 145, 149–154
@@ -1962,3 +1962,13 @@ Second-cycle hardening of the outstanding partial transactions, proceeding from 
 **Validation:** 1,272/1,272 locally retrieved PR37 regression methods passed (17.522 seconds); compileall succeeded. Fifteen new targeted methods in `tests/test_pr37_repair_batch_145_127.py` exercise exact budget/lease receipt fields, duplicate mode/control/debit keys, changed stop grant, occupancy and control drift during sampling, source-observation rollback, wake-event rollback, unrelated withdrawal tombstone gaps, per-case maximum-latency regression, nested authority claims, empty resource aggregate and malformed provenance. All 46 modified service files matched the prior commit blob. One new test module. The existing 5 ms per-case noise floor and relative threshold are also applied to maximum latency; this remains an uncalibrated synthetic policy, not physical runtime acceptance. Additional bounded history and readback scans trade some local review cost for stronger evidence integrity; no native benchmark is claimed. One PR36-native-integration-dependent test module remains excluded locally because the retrieved snapshot lacks its identity/integration dependency closure. No repository test removed. Local results are not clean-checkout official CI, native/external integration, physical resource verification, or live Tower acceptance. No schema migration, external dispatch, expanded authority, manual Actions dispatch, merge, deployment, or live system mutation. Master/Lab separation and direct HTTPS/LTE constraints remain unchanged.
 
 **Ledger counts remain: 120 implemented (validation pending), 64 partial (validation pending), 316 open.** All 50 remain PARTIAL_VALIDATION_PENDING, and transaction 185 remains paused. Next remaining partial in this pass: **PR37-129 — Compensation registry**.
+
+## Independent local validation follow-up (exact PR37 input head 8dc94e1)
+
+[Local validation and repair evidence](LOCAL_VALIDATION_2026-12-23.md).
+Preserved exact bounded alternative receipts while precomputing dependency
+closure; reconciled legacy profile tests with current PR37-104 enumeration.
+Canonical ledger remains 500 unique IDs with 120 implemented-validation-pending,
+64 partial-validation-pending and 316 OPEN. Local frontier 184 checker provided;
+hosted workflow still scoped to 150, unchanged because its modification would
+trigger Actions. No status promotion, merge/deployment or live acceptance.

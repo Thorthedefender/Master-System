@@ -17,10 +17,11 @@ class RunTests(unittest.TestCase):
         self.con.executescript("CREATE TABLE cognitive_cycles(cycle_id TEXT PRIMARY KEY);INSERT INTO cognitive_cycles VALUES('c');"+b.DDL+r.DDL)
         self.con.execute("BEGIN IMMEDIATE")
         self.c={"cycle_id":"c","goal":"review local contracts","runtime_context":{"project":"legacy-shared","policy_revision":"p"},
-            "evidence":{"plan_graph":{"graph_sha256":"g"},"source_dependencies":{}}}
-        self.pin={"declared":True,"scope_admitted":True,"revision_sha256":"r","scope_sha256":"s"}
-        self.a={"cycle_id":"c","project":"legacy-shared","revision_sha256":"r","scope_sha256":"s",
-            "mode_revision":1,"mode_sha256":"m","mode":"OBSERVE","review_receipt_sha256":"v",
+            "evidence":{"plan_graph":{"graph_sha256":digest("g")},"source_dependencies":{}}}
+        self.pin={"declared":True,"scope_admitted":True,"revision_sha256":digest("r"),"scope_sha256":digest("s"),
+            "objective_sha256":digest(self.c["goal"]),"graph_sha256":self.c["evidence"]["plan_graph"]["graph_sha256"]}
+        self.a={"cycle_id":"c","project":"legacy-shared","revision_sha256":digest("r"),"scope_sha256":digest("s"),
+            "mode_revision":1,"mode_sha256":digest("m"),"mode":"OBSERVE","review_receipt_sha256":digest("v"),
             "claim_allowed":False,"invocation_allowed":False,"execution_allowed":False}
         self.a["admission_sha256"]=digest(self.a)
         p=patch("services.fabric.msc_autonomy_runs.verify_cycle_plan_revision",return_value=self.pin)

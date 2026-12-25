@@ -49,7 +49,20 @@
   function setMessage(text,tone=''){const el=$('message');el.textContent=text;el.className=`notice ${tone}`.trim();}
   function setStatus(text,tone='good'){const el=$('status');el.textContent=text;el.className=`pill ${tone}`;}
 
-  function renderMetrics(){setMetric('m-cycles',brain?.summary?.cycles??0);setMetric('m-feedback',brain?.summary?.feedback??0);setMetric('m-rules',logic?.summary?.rules??0);setMetric('m-enabled',logic?.summary?.enabled??0,'ok');setMetric('m-memories',memory?.summary?.active??0,(memory?.summary?.active||0)?'ok':'');setMetric('m-active',fabric?.totals?.active_fabrics??0,(fabric?.totals?.active_fabrics||0)?'ok':'');}
+  function renderMetrics(){
+    // A missing count is not a measured zero. Only known nonnegative
+    // integer counts receive normal display values or activity styling.
+    function count(id,value,activeTone=false){
+      const known=Number.isSafeInteger(value)&&value>=0;
+      setMetric(id,known?value:'Unavailable',known&&activeTone&&value>0?'ok':'');
+    }
+    count('m-cycles',brain?.summary?.cycles);
+    count('m-feedback',brain?.summary?.feedback);
+    count('m-rules',logic?.summary?.rules);
+    count('m-enabled',logic?.summary?.enabled,true);
+    count('m-memories',memory?.summary?.active,true);
+    count('m-active',fabric?.totals?.active_fabrics,true);
+  }
   function renderRules(){const rules=logic?.rules||[];$('rules').innerHTML=rules.length?rules.map(rule=>{const cond=(rule.when||[]).map(x=>`${x.fact} ${x.op} ${JSON.stringify(x.value)}`).join(' AND '),derived=Object.entries(rule.then||{}).map(([k,v])=>`${k}=${JSON.stringify(v)}`).join(' · ');return `<div class="rule ${rule.enabled?'':'disabled'}"><div class="rule-head"><div><strong>${esc(rule.name)}</strong><span>${esc(cond)}</span><small>THEN ${esc(derived)} · priority ${esc(rule.priority)}${rule.builtin?' · BUILTIN':''}</small></div><button data-toggle-rule="${esc(rule.rule_id)}" data-enabled="${rule.enabled?'1':'0'}">${rule.enabled?'Disable':'Enable'}</button></div></div>`;}).join(''):'<div class="notice">No logic rules are registered.</div>';document.querySelectorAll('[data-toggle-rule]').forEach(btn=>btn.onclick=()=>toggleRule(btn.dataset.toggleRule,btn.dataset.enabled!=='1'));}
   function renderMemories(){const q=$('memory-search').value.trim().toLowerCase();const memories=(memory?.recent||[]).filter(m=>!q||`${m.kind} ${m.subject} ${m.content} ${(m.tags||[]).join(' ')}`.toLowerCase().includes(q));$('memories').innerHTML=memories.length?memories.map(m=>`<div class="memory"><strong>${esc(m.subject)}</strong><span>[${esc(m.kind)}] ${esc(String(m.content||'').slice(0,300))}</span><small>${esc((m.tags||[]).join(' · ')||'no tags')} · importance ${Number(m.importance||0).toFixed(2)} · confidence ${Number(m.confidence||0).toFixed(2)} · accessed ${esc(m.access_count||0)}x · ${esc(stamp(m.updated_at))}</small></div>`).join(''):'<div class="notice">No Memory Fabric v2 records match this filter.</div>';}
 

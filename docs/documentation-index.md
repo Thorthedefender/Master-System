@@ -1,6 +1,6 @@
 # Master System Documentation Index
 
-Status: v010-p0-s3 documentation-folder baseline
+Originally established in v010-p0-s3. This is a navigation index, not release acceptance.
 
 This file indexes the required Master System documentation folders.
 
@@ -28,7 +28,7 @@ docs/
 | docs/acceptance-tests | Slice/version acceptance checklists and smoke check expectations |
 | docs/dev-prompts | Approved prompts, build instructions, dev cycle prompts, and owner-gated implementation instructions |
 | docs/ai | Master AI, Lab AI, local AI loop, safety gates, resource toggle, and AI governance |
-| docs/planning | Deferred items, future versions, missing features, roadmap notes, and not-approved-yet work |
+| [docs/planning](planning/README.md) | Deferred items, future versions, missing features, roadmap notes, and not-approved-yet work |
 | docs/progress | Slice evidence, smoke logs, owner approvals, implementation notes, and current progress state |
 
 ## Documentation Rules

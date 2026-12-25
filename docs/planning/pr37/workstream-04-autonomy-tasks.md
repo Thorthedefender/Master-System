@@ -1,6 +1,6 @@
 # Workstream 4 — Autonomous operation and task management
 
-**PR37-151–PR37-200 · 50 major targets · OPEN**
+**PR37-151–PR37-200 · 50 major targets · IMPLEMENTATION STARTED** (2 implemented awaiting validation, 32 partial awaiting validation, 16 open).
 
 Original scope trace: Autonomy; reliability; workload hardening.
 

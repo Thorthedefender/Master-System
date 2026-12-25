@@ -27,13 +27,25 @@ PR37 planning branch synchronized with deployed PR36 main `59ccc9bd2dc95b047fd99
 
 - Inspect deployed entrypoints and actual ownership. Active cognitive modules exist in services/fabric; services/system contains commands/recovery registry; native services own their data and effects. At the inspected baseline services/ai-master-future and services/ai-lab-future contain only placeholders. Other service directories are candidate surfaces, not proof of implementation.
 - Every entry requires baseline finding, implementation or verified no-change rationale, affected paths, commit, targeted checks, result, dependencies and limitations. Acceptance criteria are proposed minimums; define concrete measurable thresholds and fixtures when implementing. Evidence must distinguish synthetic, native integration and actual host proof.
-- Statuses: OPEN, IN_PROGRESS, IMPLEMENTED_VALIDATION_PENDING, VERIFIED, PARTIAL, BLOCKED, DEFERRED_OWNER_APPROVED. A plan row, code commit, matching hash or static check alone does not establish functional acceptance.
+- Statuses: OPEN, IN_PROGRESS, IMPLEMENTED_VALIDATION_PENDING, PARTIAL_VALIDATION_PENDING, VERIFIED, PARTIAL, BLOCKED, DEFERRED_OWNER_APPROVED. A plan row, code commit, matching hash or static check alone does not establish functional acceptance.
 - Sequence architecture before major reasoning/decision and execution contracts; then integrate subsystem and memory/learning paths. Reliability, permission, consent, source integrity, idempotency and audit requirements apply from the first transaction, not deferred until later workstreams. Performance/acceptance verifies all workstreams. Cross-reference prerequisites when implementation order differs.
 - Preserve PR36 migration, rollback, recovery, source/identity and review safeguards. Use isolated synthetic fixtures; no live private source material or unapproved external effects. GitHub Actions only on explicit owner direction. No merge or deployment without explicit owner direction. No acceptance promotion for outstanding PR36 host or native integration gaps.
 
+## Local evidence navigation
+
+These are historical local validation records, not live acceptance or release authorization. The underlying evidence and dated records remain unchanged.
+
+- [LOCAL_FAIR_CAPACITY_REPAIR_2026-12-23.md](LOCAL_FAIR_CAPACITY_REPAIR_2026-12-23.md)
+- [LOCAL_LEASE_MIGRATION_PREFLIGHT_2026-12-25.md](LOCAL_LEASE_MIGRATION_PREFLIGHT_2026-12-25.md)
+- [LOCAL_REGISTRY_READINESS_REPAIR_2026-12-25.md](LOCAL_REGISTRY_READINESS_REPAIR_2026-12-25.md)
+- [LOCAL_RUN_INTEGRITY_REPAIR_2026-12-23.md](LOCAL_RUN_INTEGRITY_REPAIR_2026-12-23.md)
+- [LOCAL_SCHEDULER_CADENCE_REPAIR_2026-12-23.md](LOCAL_SCHEDULER_CADENCE_REPAIR_2026-12-23.md)
+- [LOCAL_TASK_RECEIPT_REPAIR_2026-12-23.md](LOCAL_TASK_RECEIPT_REPAIR_2026-12-23.md)
+- [LOCAL_VALIDATION_2026-12-23.md](LOCAL_VALIDATION_2026-12-23.md)
+
 ## Master transaction ledger
 
-Transactions 001–087, 089–090, 092–093, 095, 097–099, 101–103, 110, 112, 115, 118–119, 123, 128, 137, 143, 146–148 and 156–157 implementation submitted, validation pending; 088, 091, 094, 096, 100, 104–109, 111, 113–114, 116–117, 120–122, 124–127, 129–136, 138–142, 144–145 and 149–155 and 158–184 partially implemented, validation pending; 185–500 remain OPEN. No transaction formally accepted.
+184 of 500 numbered transactions have implementation submissions: 120 IMPLEMENTED_VALIDATION_PENDING, 64 PARTIAL_VALIDATION_PENDING, and 316 OPEN. The table below is the canonical transaction status record; no transaction has been formally accepted.
 
 | Transaction | Status | Major fix / upgrade |
 |---|---|---|

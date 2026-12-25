@@ -1,5 +1,7 @@
 # Planning
 
+Start here for draft PR37: [scope and workstreams](PR37-master-ai-hardening.md) and [canonical status ledger](pr37/README.md). Implementation and validation remain separate; no formal acceptance is implied.
+
 Purpose: Deferred items, future versions, missing features, roadmap notes, and not-approved-yet work.
 
 ## Required Content

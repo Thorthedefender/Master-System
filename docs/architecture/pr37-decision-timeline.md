@@ -20,3 +20,9 @@ A failed current refresh also marks the six summary tiles unavailable instead of
 Live and historical cycle cards now distinguish a missing/invalid confidence or prediction-error value from a real zero. Missing world-model count and mutation declarations display as unavailable/unknown, rather than silently asserting zero or no mutation. No risk observation is not equivalent to a known empty list. Approval flags are rendered as reported boolean claims or UNKNOWN, never inferred from truthiness; the existing executable-NO label, decision holds and authority logic are unchanged.
 
 Four focused presentation scenarios reproduced the earlier misleading labels. Six isolated cycle rendering cases and the previous thirteen display cases passed (19/19); syntax check passed. The tests use only synthetic data and stubbed DOM/view callbacks. No operational decision, permission, execution, network, database, or transaction status change.
+
+## Exact local review revision and dependency display — 2026-12-25
+
+The timeline retains its compact revision prefix but adds a native expandable full SHA-256 for a validated local snapshot so two displayed prefixes cannot be mistaken for the same revision. No digest is shown for an invalid or historical snapshot. The bounded ordinal dependency list now shows a summary of recorded mandatory/optional steps and reconciliation holds; it does not infer execution or actual outcomes. Step status labels are readable words. All existing HOLD and authority checks remain unchanged.
+
+New tests reproduce the missing exact revision and dependency summary (two failures before the change); three new focused cases and nineteen existing presentation cases passed, 22/22 total. Node syntax check passed. Synthetic view-only tests do not establish live source or postcondition verification, browser integration, or transaction acceptance.

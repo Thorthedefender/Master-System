@@ -90,3 +90,32 @@ test('stale local snapshot stays on the existing unavailable hold card', () => {
   assert.match(render(snapshot({current_local_snapshot: false})), /HOLD · current decision status unavailable/);
   assert.match(render(null), /Historical candidate is not proof of current approval or completion/);
 });
+
+test('same revision prefix can be distinguished by exact reviewed digest', () => {
+  const prefix='a'.repeat(16),first=prefix+'b'.repeat(48),second=prefix+'c'.repeat(48);
+  const a=render(snapshot({revision_sha256:first})),b=render(snapshot({revision_sha256:second}));
+  assert.match(a, /<summary>Full reported revision SHA-256<\/summary>/);
+  assert.ok(a.includes(first));
+  assert.ok(b.includes(second));
+  assert.ok(!a.includes(second)&&!b.includes(first));
+  assert.match(a,/Execution not authorized/);
+});
+
+test('invalid or historical revision is not exposed as a current exact digest', () => {
+  const value='<invalid untrusted revision>';
+  const invalid=render(snapshot({revision_sha256:value}));
+  assert.doesNotMatch(invalid,/Full reported revision SHA-256|invalid untrusted revision/);
+  const historical=render(snapshot({current_local_snapshot:false,revision_sha256:'b'.repeat(64)}));
+  assert.doesNotMatch(historical,/Full reported revision SHA-256|b{64}/);
+});
+
+test('local dependency summary describes held steps without implying completion', () => {
+  const output=render(snapshot({steps:[
+    {number:1,mandatory:true,status:'reconciliation_held',prerequisites:[]},
+    {number:2,mandatory:true,status:'not_verified',prerequisites:[1]},
+    {number:3,mandatory:false,status:'reconciliation_held',prerequisites:[1,2]}
+  ]}));
+  assert.match(output,/Recorded steps: 3 · mandatory: 2 · optional: 1 · reconciliation holds: 2/);
+  assert.match(output,/Prerequisites: 1, 2 · reconciliation held/);
+  assert.match(output,/Verified native completion: 0/);
+});

@@ -1,0 +1,135 @@
+"""Isolated tests of the documentation-only PR37 report."""
+import contextlib
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import pr37_ledger_report as ledger
+
+
+class LedgerReportTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.master = self.root / "README.md"
+        self.detail = self.root / "workstream-01-example.md"
+        rows = [
+            (i, f"Title {i:03d}", "VERIFIED" if i == 1 else
+             "PARTIAL_VALIDATION_PENDING" if i == 2 else "OPEN")
+            for i in range(1, 501)
+        ]
+        self.master.write_text(
+            "# Example\n\n" + ledger.MASTER_HEADER + "\n|---|---|---|\n" +
+            "\n".join(f"| PR37-{i:03d} | {status} | {title} |"
+                      for i, title, status in rows) +
+            "\n\n## Historical record\n\n| PR37-001 | OPEN | Historical |\n",
+            encoding="utf-8",
+        )
+        for n in range(1, 11):
+            subset = rows[(n - 1) * 50:n * 50]
+            (self.root / f"workstream-{n:02d}-example.md").write_text(
+                "# Example\n\n" + ledger.DETAIL_HEADER + "\n|---|---|---|---|\n" +
+                "\n".join(f"| PR37-{i:03d} | {title} | Criterion {i:03d} | {status} |"
+                          for i, title, status in subset) + "\n",
+                encoding="utf-8",
+            )
+
+    def replace(self, path, old, new):
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_counts_workstreams_and_next_open(self):
+        result = ledger.report(self.root)
+        self.assertEqual(result["counts"]["OPEN"], 498)
+        self.assertEqual(result["counts"]["VERIFIED"], 1)
+        self.assertEqual(result["first_open"], 3)
+        self.assertEqual(result["partial_pending"], [2])
+        self.assertEqual(len(result["workstreams"]), 10)
+        self.assertEqual(result["workstreams"][0]["counts"]["OPEN"], 48)
+
+    def test_read_only(self):
+        def snapshot():
+            return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in self.root.iterdir()}
+        before = snapshot()
+        ledger.report(self.root)
+        self.assertEqual(snapshot(), before)
+
+    def test_duplicate_master_id_is_rejected(self):
+        self.replace(self.master, "PR37-003", "PR37-002")
+        with self.assertRaisesRegex(ledger.LedgerError, "consecutive unique"):
+            ledger.report(self.root)
+
+    def test_missing_master_row_is_rejected(self):
+        self.replace(self.master, "| PR37-003 | OPEN | Title 003 |\n", "")
+        with self.assertRaisesRegex(ledger.LedgerError, "consecutive unique"):
+            ledger.report(self.root)
+
+    def test_unknown_status_is_rejected(self):
+        self.replace(self.master, "PARTIAL_VALIDATION_PENDING", "ALMOST_READY")
+        with self.assertRaisesRegex(ledger.LedgerError, "unknown status"):
+            ledger.report(self.root)
+
+    def test_stale_workstream_status_is_rejected(self):
+        self.replace(self.detail, "| VERIFIED |", "| OPEN |")
+        with self.assertRaisesRegex(ledger.LedgerError, "PR37-001 differs"):
+            ledger.report(self.root)
+
+    def test_workstream_title_disagreement_is_rejected(self):
+        self.replace(self.detail, "Title 002", "Changed title")
+        with self.assertRaisesRegex(ledger.LedgerError, "PR37-002 differs"):
+            ledger.report(self.root)
+
+    def test_missing_workstream_is_rejected(self):
+        self.detail.unlink()
+        with self.assertRaisesRegex(ledger.LedgerError, "expected exactly one planning document"):
+            ledger.report(self.root)
+
+    def test_extra_workstream_is_rejected(self):
+        (self.root / "workstream-11-extra.md").write_text("Extra", encoding="utf-8")
+        with self.assertRaisesRegex(ledger.LedgerError, "unexpected additional"):
+            ledger.report(self.root)
+
+    def test_repeated_canonical_title_is_rejected(self):
+        self.replace(self.master, "Title 003", "Title 002")
+        with self.assertRaisesRegex(ledger.LedgerError, "titles must be distinct"):
+            ledger.report(self.root)
+
+    def test_missing_criterion_is_rejected(self):
+        self.replace(self.detail, "Criterion 001", "")
+        with self.assertRaisesRegex(ledger.LedgerError, "missing acceptance criterion"):
+            ledger.report(self.root)
+
+    def test_ambiguous_table_is_rejected(self):
+        self.replace(self.master, "# Example", ledger.MASTER_HEADER)
+        with self.assertRaisesRegex(ledger.LedgerError, "exactly one transaction table"):
+            ledger.report(self.root)
+
+    def test_malformed_separator_is_rejected(self):
+        self.replace(self.master, "|---|---|---|", "|--|---|---|")
+        with self.assertRaisesRegex(ledger.LedgerError, "invalid table separator"):
+            ledger.report(self.root)
+
+    def test_json_and_error_exit_codes(self):
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            status = ledger.main(["--plans-dir", str(self.root), "--format", "json"])
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(buffer.getvalue())["transaction_count"], 500)
+        self.replace(self.detail, "Title 001", "Disagrees")
+        error = io.StringIO()
+        with contextlib.redirect_stderr(error):
+            status = ledger.main(["--plans-dir", str(self.root)])
+        self.assertEqual(status, 1)
+        self.assertIn("LEDGER INVALID", error.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

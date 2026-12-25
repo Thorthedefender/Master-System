@@ -78,8 +78,16 @@
 
   function renderRecent(){
     const rows=brain?.recent, panel=$('recent-cycles');
+    const focused=document.activeElement;
+    const previousId=focused?.dataset?.cycle&&panel.contains(focused)?focused.dataset.cycle:null;
+    const restoreFocus=items=>{
+      if(!previousId)return;
+      const prior=Array.from(items).find(el=>el.dataset.cycle===previousId);
+      (prior||panel).focus({preventScroll:true});
+    };
     if(!Array.isArray(rows)){
       panel.innerHTML='<div class="notice">Stored cycle history unavailable.</div>';
+      restoreFocus([]);
       return;
     }
     const counts=new Map();
@@ -89,9 +97,11 @@
     }
     const valid=rows.filter(c=>typeof c?.cycle_id==='string'&&c.cycle_id.trim()&&counts.get(c.cycle_id)===1);
     const incomplete=valid.length!==rows.length?'<div class="notice">Some stored cycle entries unavailable.</div>':'';
-    const list=valid.map(c=>`<div class="recent-cycle" data-cycle="${esc(c.cycle_id)}"><div><strong>${esc(typeof c.goal==='string'?c.goal:'Stored cycle')}</strong><span>${esc(c.created_at?stamp(c.created_at):'timestamp unavailable')} · confidence ${reportedPercent(c.confidence)} · ${reportedCount(c.memory_recall?.count)} memories · ${reportedCount(Array.isArray(c.world_context?.relevant_entities)?c.world_context.relevant_entities.length:undefined)} world entities · ${reportedCount(Array.isArray(c.risks)?c.risks.length:undefined)} risk note(s)</span></div><b>TRACE →</b></div>`).join('');
+    const list=valid.map(c=>`<button type="button" class="recent-cycle" data-cycle="${esc(c.cycle_id)}"><span class="recent-cycle-text"><strong>${esc(typeof c.goal==='string'?c.goal:'Stored cycle')}</strong><span>${esc(c.created_at?stamp(c.created_at):'timestamp unavailable')} · confidence ${reportedPercent(c.confidence)} · ${reportedCount(c.memory_recall?.count)} memories · ${reportedCount(Array.isArray(c.world_context?.relevant_entities)?c.world_context.relevant_entities.length:undefined)} world entities · ${reportedCount(Array.isArray(c.risks)?c.risks.length:undefined)} risk note(s)</span></span><b>TRACE →</b></button>`).join('');
     panel.innerHTML=rows.length?incomplete+list:'<div class="notice">No stored cycles yet.</div>';
-    document.querySelectorAll('[data-cycle]').forEach(el=>el.onclick=()=>renderStoredCycle(el.dataset.cycle));
+    const controls=panel.querySelectorAll('[data-cycle]');
+    controls.forEach(el=>el.onclick=()=>renderStoredCycle(el.dataset.cycle));
+    restoreFocus(controls);
   }
   function renderTrace(trace=[]){$('trace').innerHTML=trace.length?trace.map((x,i)=>`<div class="trace-row"><div class="trace-num">${i+1}</div><div><strong>${esc(x.detail)}</strong><span>${esc(x.source)} → ${esc(x.target)} · strength ${Number(x.strength||0).toFixed(2)}</span></div><em>${esc(x.phase)}</em></div>`).join(''):'<div class="notice">No trace available.</div>';lightPipeline(trace);}
 

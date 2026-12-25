@@ -32,3 +32,9 @@ New tests reproduce the missing exact revision and dependency summary (two failu
 The recent-cycle list distinguishes unavailable history from a known empty list and missing/invalid counters from known zero values. It retains valid rows while visibly withholding malformed or duplicate IDs, and read-only stored-cycle lookup requires a unique matching record before showing that timeline. Existing navigation and HOLD behavior remain intact; no new endpoints, grants or effects are introduced.
 
 Three initial focused cases reproduced the old incorrect display or null-row failure, while the true-zero case was already correct. Six isolated history display/lookup cases plus twenty-two existing presentation checks passed (28/28), and JavaScript syntax passed. All inputs are synthetic; no browser bootstrap, live service or network handlers ran. PR37-149 remains partial, not a live verification or acceptance claim.
+
+## Keyboard access to stored review history — 2026-12-25
+
+The stored-cycle history tiles are native non-submit buttons rather than pointer-only divs, with visible focus styling and a named programmatic focus fallback. The read-only history refresh preserves an existing keyboard position by exact visible cycle identity; if that identity is no longer available, focus returns to the history group, not another cycle. Focus outside the group is not moved. The same local history-display callback is retained without new authority or requests.
+
+The native-button regression failed against previous markup. Two new isolated markup/focus cases and twenty-eight existing presentation cases passed (30/30), syntax check passed. The tests use stubbed DOM callbacks and static markup; actual keyboard/browser acceptance still requires separate verification. PR37-149 remains partial.

@@ -13,7 +13,7 @@ const helpersEnd=source.indexOf('  function renderCycle(cycle){',helpers);
 const escapeLine=source.split('\n').find(line=>line.startsWith('  const esc ='));
 assert.ok(begin>=0&&end>begin&&helpers>=0&&helpersEnd>helpers&&escapeLine);
 function view(brain){
-  const root={innerHTML:''};
+  const root={innerHTML:'',querySelectorAll(){return [];}};
   const ctx={brain,$(){return root;},stamp(){return 'reported timestamp';},
     document:{querySelectorAll(){return [];}}};
   vm.runInNewContext(escapeLine+'\n'+source.slice(helpers,helpersEnd)+source.slice(begin,end)+'\nrenderRecent();',ctx,{timeout:1000});
@@ -53,4 +53,35 @@ test('ambiguous or absent history lookup returns no current stored cycle',()=>{
   assert.equal(lookup({recent:[cycle,cycle]}),null);
   assert.equal(lookup({recent:null}),null);
   assert.equal(lookup({recent:[null,cycle]}),cycle);
+});
+
+test('read-only history entries are native non-submit buttons with a focus style',()=>{
+  const html=view({recent:[cycle]});
+  assert.match(html,/<button type="button" class="recent-cycle" data-cycle="synthetic-cycle">/);
+  assert.match(html,/<\/button>/);
+  const route=readFileSync(path.join(__dirname,'../apps/master-system/web/routes/master/brain/index.html'),'utf8');
+  assert.match(route,/\.recent-cycle:focus-visible\{[^}]*outline:/);
+  assert.match(route,/id="recent-cycles"[^>]*tabindex="-1"/);
+});
+
+test('a refreshed history view retains focus by exact visible identity or its list fallback',()=>{
+  const previous={dataset:{cycle:'synthetic-cycle'}};
+  const chosen={dataset:{cycle:'synthetic-cycle'},focus(){focused='same';}};
+  const unrelated={dataset:{cycle:'different-cycle'},focus(){focused='unrelated';}};
+  let focused=null;
+  const panel={innerHTML:'',contains(el){return el===previous;},querySelectorAll(){return [chosen,unrelated];},
+    focus(){focused='panel';}};
+  const ctx={brain:{recent:[cycle]},$(){return panel;},stamp(){return 'timestamp';},
+    document:{activeElement:previous}};
+  const snippet='(()=>{'+escapeLine+'\n'+source.slice(helpers,helpersEnd)+source.slice(begin,end)+'\nrenderRecent();})()';
+  vm.runInNewContext(snippet,ctx,{timeout:1000});
+  assert.equal(focused,'same');
+  focused=null;
+  ctx.brain={recent:null};
+  vm.runInNewContext(snippet,ctx,{timeout:1000});
+  assert.equal(focused,'panel');
+  focused=null;
+  ctx.document.activeElement={dataset:{cycle:'other'}};
+  vm.runInNewContext(snippet,ctx,{timeout:1000});
+  assert.equal(focused,null);
 });

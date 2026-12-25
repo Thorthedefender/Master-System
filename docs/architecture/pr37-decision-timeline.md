@@ -26,3 +26,9 @@ Four focused presentation scenarios reproduced the earlier misleading labels. Si
 The timeline retains its compact revision prefix but adds a native expandable full SHA-256 for a validated local snapshot so two displayed prefixes cannot be mistaken for the same revision. No digest is shown for an invalid or historical snapshot. The bounded ordinal dependency list now shows a summary of recorded mandatory/optional steps and reconciliation holds; it does not infer execution or actual outcomes. Step status labels are readable words. All existing HOLD and authority checks remain unchanged.
 
 New tests reproduce the missing exact revision and dependency summary (two failures before the change); three new focused cases and nineteen existing presentation cases passed, 22/22 total. Node syntax check passed. Synthetic view-only tests do not establish live source or postcondition verification, browser integration, or transaction acceptance.
+
+## Stored history list repair — 2026-12-25
+
+The recent-cycle list distinguishes unavailable history from a known empty list and missing/invalid counters from known zero values. It retains valid rows while visibly withholding malformed or duplicate IDs, and read-only stored-cycle lookup requires a unique matching record before showing that timeline. Existing navigation and HOLD behavior remain intact; no new endpoints, grants or effects are introduced.
+
+Three initial focused cases reproduced the old incorrect display or null-row failure, while the true-zero case was already correct. Six isolated history display/lookup cases plus twenty-two existing presentation checks passed (28/28), and JavaScript syntax passed. All inputs are synthetic; no browser bootstrap, live service or network handlers ran. PR37-149 remains partial, not a live verification or acceptance claim.

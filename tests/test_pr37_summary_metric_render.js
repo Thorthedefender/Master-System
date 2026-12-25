@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = readFileSync(path.join(__dirname, '../apps/master-system/web/assets/brain.js'), 'utf8');
-const first = source.indexOf('  function renderMetrics(){');
+const first = source.indexOf('  function renderMetrics(');
 const last = source.indexOf('  function renderRules()', first);
 assert.ok(first >= 0 && last > first);
 
@@ -50,4 +50,38 @@ test('invalid counts display unavailable without success styling', () => {
       fabric:{totals:{active_fabrics:value}}});
     for(const id of ids) assert.deepEqual(output.get(id),{value:'Unavailable',tone:''});
   }
+});
+
+test('failed current refresh clears stale metric tiles and timeline, not the stored data', async () => {
+  const begin=source.indexOf('  async function refresh(');
+  const end=source.indexOf('\n',begin);
+  assert.ok(begin>=0&&end>begin);
+  const output=new Map(), panel={innerHTML:'stale timeline'};
+  const oldBrain={summary:{cycles:12,feedback:4}};
+  const context={brain:oldBrain,logic:{summary:{rules:8,enabled:4}},memory:{summary:{active:3}},
+    fabric:{totals:{active_fabrics:2}},refreshGeneration:0,
+    req:async()=>{throw new Error('synthetic unavailable');},
+    setMetric(id,value,tone=''){output.set(id,{value,tone});},
+    $(id){return id==='decision-timeline-live'?panel:null;},
+    renderDecisionTimeline(value){assert.equal(value,null);return 'hold';},
+    setMessage(){},setStatus(value){context.status=value;}};
+  await vm.runInNewContext(source.slice(first,last)+source.slice(begin,end)+'\nrefresh({quiet:true});',context,{timeout:1000});
+  assert.equal(context.status,'OFFLINE');
+  assert.equal(panel.innerHTML,'hold');
+  assert.equal(context.brain,oldBrain);
+  for(const id of ids)assert.deepEqual(output.get(id),{value:'Unavailable',tone:''});
+});
+
+test('an obsolete failed refresh does not overwrite a newer display', async () => {
+  const begin=source.indexOf('  async function refresh(');
+  const end=source.indexOf('\n',begin);
+  const pending=[];
+  const context={refreshGeneration:0,req:()=>new Promise((resolve,reject)=>pending.push(reject)),
+    setMetric(){assert.fail('obsolete refresh touched a metric');},
+    $(){assert.fail('obsolete refresh touched the timeline');},
+    setStatus(){assert.fail('obsolete refresh changed status');},setMessage(){}};
+  const run=vm.runInNewContext(source.slice(first,last)+source.slice(begin,end)+'\nrefresh({quiet:true});',context,{timeout:1000});
+  context.refreshGeneration++;
+  for(const reject of pending)reject(new Error('obsolete'));
+  await run;
 });

@@ -85,8 +85,8 @@ def _counts(rows: list[Row]) -> dict[str, int]:
     return {status: counts[status] for status in STATUSES}
 
 
-def report(plans_dir: Path) -> dict:
-    """Compare the canonical table to all ten detailed tables, without writing."""
+def _read_validated(plans_dir: Path) -> tuple[list[Row], list[dict]]:
+    """Read matching canonical and detailed tables, without writing."""
     master = _parse_table((plans_dir / "README.md").read_text(encoding="utf-8"),
                           MASTER_HEADER, source="README.md", detail=False)
     _require_sequence(master, 1, TRANSACTION_COUNT, "README.md")
@@ -113,6 +113,10 @@ def report(plans_dir: Path) -> dict:
                             "counts": _counts(rows)})
     if expected_files != used_files:
         raise LedgerError("unexpected additional workstream planning documents")
+    return master, workstreams
+
+
+def _summarize(master: list[Row], workstreams: list[dict]) -> dict:
     counts = _counts(master)
     return {
         "scope": "documented transaction status only",
@@ -125,14 +129,44 @@ def report(plans_dir: Path) -> dict:
     }
 
 
+def report(plans_dir: Path, baseline_plans_dir: Path | None = None) -> dict:
+    """Validate a snapshot and optionally compare it with another full snapshot."""
+    master, workstreams = _read_validated(plans_dir)
+    result = _summarize(master, workstreams)
+    if baseline_plans_dir is not None:
+        baseline, _ = _read_validated(baseline_plans_dir)
+        changes = []
+        for before, after in zip(baseline, master):
+            if before != after:
+                changes.append({
+                    "transaction": after.number,
+                    "previous_status": before.status,
+                    "current_status": after.status,
+                    "title_changed": before.title != after.title,
+                })
+        before_counts = _counts(baseline)
+        result["comparison"] = {
+            "scope": "documented title/status changes between two validated snapshots only",
+            "changed_count": len(changes),
+            "changes": changes,
+            "status_count_delta": {
+                status: result["counts"][status] - before_counts[status]
+                for status in STATUSES
+            },
+        }
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plans-dir", type=Path,
                         default=Path(__file__).resolve().parents[1] / "docs/planning/pr37")
+    parser.add_argument("--baseline-plans-dir", type=Path,
+                        help="compare with an independently selected older planning snapshot")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
     try:
-        result = report(args.plans_dir)
+        result = report(args.plans_dir, args.baseline_plans_dir)
     except (OSError, UnicodeError, LedgerError) as exc:
         print(f"LEDGER INVALID: {exc}", file=sys.stderr)
         return 1
@@ -144,6 +178,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{status}: {count}")
         first = result["first_open"]
         print(f"First OPEN: PR37-{first:03d}" if first else "First OPEN: none")
+        if "comparison" in result:
+            comparison = result["comparison"]
+            print(f"Transactions with changed titles/statuses: {comparison['changed_count']}")
+            for change in comparison["changes"]:
+                title_note = " (title changed)" if change["title_changed"] else ""
+                print(f"PR37-{change['transaction']:03d}: {change['previous_status']} -> "
+                      f"{change['current_status']}{title_note}")
         print("Documentation consistency only; no runtime validation or release approval.")
     return 0
 

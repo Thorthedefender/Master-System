@@ -3,6 +3,7 @@ import contextlib
 import hashlib
 import io
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -116,6 +117,58 @@ class LedgerReportTests(unittest.TestCase):
         self.replace(self.master, "|---|---|---|", "|--|---|---|")
         with self.assertRaisesRegex(ledger.LedgerError, "invalid table separator"):
             ledger.report(self.root)
+
+    def baseline(self):
+        target = self.root / "baseline"
+        target.mkdir()
+        for source in self.root.glob("*.md"):
+            shutil.copyfile(source, target / source.name)
+        return target
+
+    def test_comparison_reports_no_change_for_identical_snapshots(self):
+        baseline = self.baseline()
+        result = ledger.report(self.root, baseline)["comparison"]
+        self.assertEqual(result["changed_count"], 0)
+        self.assertEqual(result["changes"], [])
+        self.assertTrue(all(value == 0 for value in result["status_count_delta"].values()))
+
+    def test_comparison_reports_explicit_status_changes(self):
+        baseline = self.baseline()
+        self.replace(self.master, "| PR37-003 | OPEN |", "| PR37-003 | IN_PROGRESS |")
+        self.replace(self.detail, "| Criterion 003 | OPEN |", "| Criterion 003 | IN_PROGRESS |")
+        result = ledger.report(self.root, baseline)["comparison"]
+        self.assertEqual(result["changed_count"], 1)
+        self.assertEqual(result["changes"], [{
+            "transaction": 3, "previous_status": "OPEN",
+            "current_status": "IN_PROGRESS", "title_changed": False
+        }])
+        self.assertEqual(result["status_count_delta"]["OPEN"], -1)
+        self.assertEqual(result["status_count_delta"]["IN_PROGRESS"], 1)
+
+    def test_title_only_change_is_distinguished(self):
+        baseline = self.baseline()
+        self.replace(self.master, "Title 003", "Refined title")
+        self.replace(self.detail, "Title 003", "Refined title")
+        result = ledger.report(self.root, baseline)["comparison"]
+        self.assertEqual(result["changed_count"], 1)
+        self.assertTrue(result["changes"][0]["title_changed"])
+        self.assertEqual(result["changes"][0]["current_status"], "OPEN")
+
+    def test_comparison_detects_inconsistent_older_snapshot(self):
+        baseline = self.baseline()
+        self.replace(baseline / self.detail.name, "| VERIFIED |", "| OPEN |")
+        with self.assertRaisesRegex(ledger.LedgerError, "differs"):
+            ledger.report(self.root, baseline)
+
+    def test_cli_includes_comparison_in_json(self):
+        baseline = self.baseline()
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            status = ledger.main(["--plans-dir", str(self.root),
+                                  "--baseline-plans-dir", str(baseline),
+                                  "--format", "json"])
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(buffer.getvalue())["comparison"]["changed_count"], 0)
 
     def test_json_and_error_exit_codes(self):
         buffer = io.StringIO()

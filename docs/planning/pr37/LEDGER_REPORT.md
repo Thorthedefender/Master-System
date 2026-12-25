@@ -5,6 +5,7 @@ The status report is a read-only documentation utility. Use it from the checkout
 ```sh
 python3 scripts/pr37_ledger_report.py
 python3 scripts/pr37_ledger_report.py --format json
+python3 scripts/pr37_ledger_report.py --baseline-plans-dir /path/to/older/plans
 python3 -B tests/test_pr37_ledger_report.py
 ```
 
@@ -15,3 +16,20 @@ The report checks that the canonical [master ledger](README.md) contains exactly
 ## Local evidence
 
 At the documentation baseline `bf0779aebebfe5272f1bd86dd043c43dd2b6bf25`, all eleven source Markdown blobs were matched against their Git object IDs. The utility confirmed 500 rows and ten workstreams, with 120 implemented pending validation, 64 partial pending validation, 316 open, no verified entries, and first open transaction 185. Fourteen isolated unit tests passed, including read-only checking and malformed/inconsistent document cases. This does not extend the earlier runtime regression evidence or promote any transaction status.
+
+
+## Snapshot comparison
+
+Supply an older independently selected complete planning snapshot with
+`--baseline-plans-dir`; both snapshots are validated before comparison.
+The report identifies exact transaction numbers whose titles or statuses
+changed and provides positive and negative status count deltas. A title-only
+change is kept separate from
+a status change. This comparison does not detect unrelated edits to
+acceptance criteria or historical prose, infer the source commit, or
+establish functional acceptance. A caller should record the separately
+verified Git commit for each snapshot.
+
+Five added isolated tests cover unchanged snapshots, status deltas,
+title-only changes, rejection of inconsistent older snapshots, and JSON
+comparison output. The full reporting utility suite passed 19/19.

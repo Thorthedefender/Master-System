@@ -184,5 +184,66 @@ class LedgerReportTests(unittest.TestCase):
         self.assertIn("LEDGER INVALID", error.getvalue())
 
 
+    def add_heavy_packages(self):
+        header = "| Transaction | Repair investigation and correction | Major upgrade deliverable | Required adverse scenario / evidence |"
+        for n in range(1, 11):
+            p = self.root / f"workstream-{n:02d}-example.md"
+            with p.open("a", encoding="utf-8") as f:
+                f.write("\n" + header + "\n|---|---|---|---|\n")
+                for i in range((n - 1) * 50 + 1, n * 50 + 1):
+                    f.write(f"| PR37-{i:03d} | Repair {i:03d} | Upgrade {i:03d} | Adverse {i:03d} |\n")
+
+    def test_scope_audit_counts_complete_fields(self):
+        self.add_heavy_packages()
+        result = ledger.report(self.root, audit_scope=True)
+        self.assertEqual(result["scope_audit"]["transaction_count"], 500)
+        self.assertEqual(result["scope_audit"]["nonempty_field_count"], 2000)
+        self.assertEqual(result["counts"]["OPEN"], 498)
+
+    def test_scope_audit_reports_criterion_and_package_changes_separately(self):
+        self.add_heavy_packages()
+        baseline = self.baseline()
+        self.replace(self.detail, "Criterion 003", "Refined criterion")
+        self.replace(self.detail, "Repair 004", "Refined repair")
+        self.replace(self.detail, "Adverse 004", "Refined adverse")
+        result = ledger.report(self.root, baseline, audit_scope=True)
+        self.assertEqual(result["comparison"]["changed_count"], 0)
+        self.assertEqual(result["scope_audit"]["comparison"], {
+            "changed_count": 2,
+            "changes": [
+                {"transaction": 3, "changed_fields": ["acceptance_criterion"]},
+                {"transaction": 4, "changed_fields": ["repair_investigation", "adverse_scenario"]},
+            ]
+        })
+
+    def test_scope_audit_rejects_missing_heavy_table(self):
+        with self.assertRaisesRegex(ledger.LedgerError, "exactly one transaction table"):
+            ledger.report(self.root, audit_scope=True)
+
+    def test_scope_audit_rejects_incomplete_heavy_row(self):
+        self.add_heavy_packages()
+        self.replace(self.detail, "Upgrade 001", "")
+        with self.assertRaisesRegex(ledger.LedgerError, "incomplete heavy package"):
+            ledger.report(self.root, audit_scope=True)
+
+    def test_scope_audit_rejects_wrong_heavy_sequence(self):
+        self.add_heavy_packages()
+        self.replace(self.detail, "PR37-001 | Repair", "PR37-002 | Repair")
+        with self.assertRaisesRegex(ledger.LedgerError, "heavy packages must match"):
+            ledger.report(self.root, audit_scope=True)
+
+    def test_scope_audit_validates_baseline_and_cli(self):
+        self.add_heavy_packages()
+        baseline = self.baseline()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            status = ledger.main(["--plans-dir", str(self.root), "--baseline-plans-dir", str(baseline),
+                                  "--audit-scope", "--format", "json"])
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(buf.getvalue())["scope_audit"]["comparison"]["changed_count"], 0)
+        self.replace(baseline / self.detail.name, "Adverse 001", "")
+        with self.assertRaisesRegex(ledger.LedgerError, "incomplete heavy package"):
+            ledger.report(self.root, baseline, audit_scope=True)
+
 if __name__ == "__main__":
     unittest.main()

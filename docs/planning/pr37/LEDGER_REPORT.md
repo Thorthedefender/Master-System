@@ -25,11 +25,22 @@ Supply an older independently selected complete planning snapshot with
 The report identifies exact transaction numbers whose titles or statuses
 changed and provides positive and negative status count deltas. A title-only
 change is kept separate from
-a status change. This comparison does not detect unrelated edits to
-acceptance criteria or historical prose, infer the source commit, or
-establish functional acceptance. A caller should record the separately
+a status change. The default comparison does not detect edits to acceptance criteria,
+heavy packages or historical prose, infer the source commit, or establish
+functional acceptance. Use the optional scope audit below for the first two. A caller should record the separately
 verified Git commit for each snapshot.
 
 Five added isolated tests cover unchanged snapshots, status deltas,
 title-only changes, rejection of inconsistent older snapshots, and JSON
 comparison output. The full reporting utility suite passed 19/19.
+
+## Acceptance and heavy-package scope audit
+
+```sh
+python3 scripts/pr37_ledger_report.py --audit-scope
+python3 scripts/pr37_ledger_report.py --audit-scope --baseline-plans-dir /path/to/older/plans --format json
+```
+
+`--audit-scope` also checks every detailed acceptance criterion and all three heavy-package fields (repair investigation, upgrade deliverable, adverse scenario) for each of the 500 IDs. Missing, inconsistent, duplicate or out-of-order heavy rows and empty fields are rejected. Comparison reports field names and affected transaction IDs separately from title/status changes; the report does not reproduce objective text or claim functional acceptance. Narrative prose and the quality of the criteria are not evaluated.
+
+Six new isolated tests passed, 25/25 total. Verified all eleven existing planning file blobs against the exact PR37 head `9496bcbc0bdd14be6a5240e0d96ff84b08e28daf`; all 500 documented criteria and 1,500 heavy-package fields exist, for 2,000 nonempty scope fields. The previously saved documentation snapshot matches those exact blobs, and both comparison counts are zero. This audit neither implements nor accepts a transaction.

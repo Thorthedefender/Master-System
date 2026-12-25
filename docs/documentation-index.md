@@ -31,6 +31,17 @@ docs/
 | [docs/planning](planning/README.md) | Deferred items, future versions, missing features, roadmap notes, and not-approved-yet work |
 | docs/progress | Slice evidence, smoke logs, owner approvals, implementation notes, and current progress state |
 
+## Browse the full documentation collection
+
+These links cover the top-level documentation directory layout at this revision. Historical evidence, notes, snapshots and release records are retained; they do not establish current readiness or deployment.
+
+- Core/reference: [Architecture](architecture/), [AI](ai/), [Planning](planning/), [Roadmap](roadmap/), [Content](content/), [Maps](maps/), [Routes](routes/), [UI](ui/), [Scaffolds](scaffolds/), [Placeholder pages](placeholder-pages/).
+- Development and review records: [Dev prompts](dev-prompts/), [Progress](progress/), [Tracking](tracking/), [Evidence](evidence/), [Reviews](reviews/), [Fixes](fixes/), [Patches](patches/), [Polish](polish/).
+- Acceptance records: [Acceptance tests](acceptance-tests/), [Checks](checks/), [Smoke](smoke/), [Validation](validation/), [Confirmations](confirmations/).
+- Release and data documentation: [Releases](releases/), [Release gate record](release/MSC-v1.4.0-release-gate.md), [Migrations](migrations/), [Rollback](rollback/), [Rescue](rescue/).
+- Other reference collections: [API](api/), [Automation](automation/), [Edge](edge/), [Ingest](ingest/), [Governance](governance/), [Policies](policies/), [Gates](gates/), [Safety](safety/).
+- Additional entry points: [MSC ingest overview](MSC-INGEST-NODE-v0.1.md) and [Ingest control-center integration record](MSC-INGEST-CONTROL-CENTER-INTEGRATION.md).
+
 ## Documentation Rules
 
 - Master System documentation is private owner/developer documentation.

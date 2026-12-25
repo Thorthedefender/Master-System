@@ -9,11 +9,12 @@ from tests.test_pr37_autonomy_scheduler import SchedulerTests,definition,NOW
 from tests.test_pr37_autonomy_modes import grant,change,env
 from services.fabric import msc_autonomy_scheduler as s
 from services.fabric import msc_autonomy_modes as m
+from services.fabric import msc_autonomy_review_leases as leases
 
 class CuriosityTests(unittest.TestCase):
     def setUp(self):
         SchedulerTests.setUp(self)
-        self.con.commit();self.con.executescript(t.DDL+q.DDL);self.con.execute("BEGIN IMMEDIATE")
+        self.con.commit();self.con.executescript(t.DDL+q.DDL+leases.DDL);self.con.execute("BEGIN IMMEDIATE")
         self.g=grant(revision=1,mode="PROPOSE");change(self.con,self.g)
         self.e={**env(self.g),s.ENV:json.dumps([definition()])}
         s.reconcile(self.con,0,NOW,environ=self.e)
@@ -68,10 +69,8 @@ class CuriosityTests(unittest.TestCase):
         with self.assertRaises(ValueError):q.load(self.con,r["proposal_id"])
 
     def test_discovery_uses_actual_retained_review_ack(self):
-        from services.fabric import msc_autonomy_review_leases as leases
         from services.fabric import msc_autonomy_attempts as attempts
         from tests.test_pr37_autonomy_review_leases import RESOURCE_SAMPLE
-        self.con.execute(leases.DDL)
         task=self.task
         l=leases.claim(self.con,task["task_id"],task["revision"],task["task_sha256"],"review-one",30,self.now,environ=self.e,resource_sample=RESOURCE_SAMPLE)
         args=(self.con,task["task_id"],l["lease"]["generation"],"review-one",l["token"])
@@ -91,7 +90,5 @@ class CuriosityTests(unittest.TestCase):
             q.load(self.con,proposal["proposal_id"])
 
     def test_terminal_task_cannot_supply_new_curiosity_proposal(self):
-        from services.fabric import msc_autonomy_review_leases as leases
-        self.con.execute(leases.DDL)
         self.task=t.transition(self.con,self.task["task_id"],self.task["revision"],self.task["task_sha256"],"CANCELLED","operator_cancelled",self.now,environ=self.e)
         with self.assertRaises(PermissionError):self.propose()

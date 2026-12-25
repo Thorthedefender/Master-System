@@ -64,6 +64,7 @@ def _preview(con,current,control,*,environ=None,include_review_runs=False):
         ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_conflict_locks","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_lease_history","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id")):
         if con.execute(f"SELECT 1 FROM {table} e LEFT JOIN {parent} p ON e.{key}=p.{parent_key} WHERE p.{parent_key} IS NULL LIMIT 1").fetchone():
             blockers.append("orphaned_local_evidence")
@@ -74,7 +75,7 @@ def _preview(con,current,control,*,environ=None,include_review_runs=False):
                       ("cognitive_autonomy_dispatch_holds","task_id"),("cognitive_autonomy_retry_debits","attempt_id"),
                       ("cognitive_autonomy_retry_classifications","attempt_id"),("cognitive_autonomy_cancellations","task_id"),
                       ("cognitive_autonomy_dependencies","child_task_id"),("cognitive_autonomy_conflict_locks","task_id"),
-                      ("cognitive_autonomy_review_leases","task_id")):
+                      ("cognitive_autonomy_review_lease_history","task_id"),("cognitive_autonomy_review_leases","task_id")):
         rows=con.execute("SELECT "+key+",receipt_json FROM "+table+" ORDER BY "+key+",receipt_json LIMIT 32769").fetchall()
         if len(rows)>32768 or sum(len(raw) for _,raw in rows)>32*1024*1024:
             raise ValueError("autonomy_resume_evidence_limit")

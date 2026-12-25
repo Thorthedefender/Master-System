@@ -17,7 +17,7 @@ def occupied_tasks(con):
         ON a.attempt_id=k.attempt_id WHERE k.attempt_id IS NULL
         UNION SELECT task_id FROM cognitive_autonomy_tasks WHERE state='RESERVED' LIMIT ?""",(tasks.MAX_TASKS+1,))}
 
-def require_capacity(con,task):
+def require_capacity(con,task,*,now=None):
     # Shared by direct internal transitions and fair selection.
     occupied=occupied_tasks(con)
     registered={r[0] for r in con.execute("SELECT task_id FROM cognitive_autonomy_tasks LIMIT ?",(tasks.MAX_TASKS+1,))}
@@ -28,7 +28,7 @@ def require_capacity(con,task):
     if task["task_id"] in occupied:
         raise PermissionError("autonomy_fairness_retained_capacity")
     from services.fabric import msc_autonomy_resource_admission as resources
-    if resources.occupied(con)!=occupied:
+    if resources.occupied(con,now=now)!=occupied:
         raise ValueError("autonomy_fairness_capacity_inventory_changed")
     active=[tasks.load(con,tid) for tid in occupied]
     if len(active)>=MAX_RESERVED or sum((t["project"],t["owner"])==(task["project"],task["owner"]) for t in active)>=MAX_PER_OWNER:
@@ -48,7 +48,7 @@ def inspect(con,now,*,environ=None):
     # even when the task is no longer in RESERVED state.
     occupied=occupied_tasks(con)
     from services.fabric import msc_autonomy_resource_admission as resources
-    if resources.occupied(con)!=occupied:
+    if resources.occupied(con,now=current)!=occupied:
         raise ValueError("autonomy_fairness_capacity_inventory_changed")
     if not occupied<={r[0] for r in ids}:
         raise ValueError("autonomy_fairness_orphan_capacity")
@@ -117,6 +117,6 @@ def reserve(con,task_id,expected_revision,expected_task_sha256,now,*,environ=Non
     reserved=tasks.transition(con,task_id,expected_revision,expected_task_sha256,
                             "RESERVED","review_reservation",now,environ=environ)
     from services.fabric import msc_autonomy_resource_admission as resources
-    if occupied_tasks(con)!=before|{task_id} or resources.occupied(con)!=before|{task_id}:
+    if occupied_tasks(con)!=before|{task_id} or resources.occupied(con,now=clock(now))!=before|{task_id}:
         raise ValueError("autonomy_fairness_reservation_capacity_changed")
     return reserved

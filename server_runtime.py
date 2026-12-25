@@ -7939,7 +7939,7 @@ def _system_runtime_item(
     item: dict,
     *,
     adapter_status: dict[str, dict] | None = None,
-    adapter_inventory_available: bool = True,
+    adapter_inventory_available: bool = False,
 ) -> dict:
     result = dict(item or {})
     active = str(result.get("activation_status") or "") == "active"
@@ -7963,10 +7963,15 @@ def _system_runtime_item(
         result["runtime_status"] = "runtime_verification_unavailable"
     elif (
         isinstance(adapter, dict)
-        and bool(adapter.get("enabled"))
-        and bool(adapter.get("configured"))
+        and adapter.get("enabled") is True
+        and adapter.get("configured") is True
     ):
-        result["runtime_status"] = "running"
+        # Configured/enabled is not proof that the reviewed target is the
+        # same as the peer's current route. Report mismatch as failed
+        # registration rather than claim the intended integration is running.
+        result["runtime_status"] = (
+            "running" if adapter.get("endpoint") == endpoint else "ingest_registration_failed"
+        )
     elif isinstance(adapter, dict):
         result["runtime_status"] = "ingest_adapter_unconfigured"
     else:
@@ -7974,31 +7979,56 @@ def _system_runtime_item(
     return result
 
 
+def _system_requires_ingest_inventory(item: dict) -> bool:
+    """Only an active executable Ingest integration needs peer inventory."""
+    return (
+        str(item.get("activation_status") or "") == "active"
+        and "ingest" in {
+            str(value or "").strip().lower()
+            for value in (item.get("activation_targets") or [])
+        }
+        and bool(str(item.get("executable_endpoint") or "").strip())
+    )
+
+
+def _verified_ingest_adapter_inventory(status: int, payload: dict) -> tuple[bool, dict]:
+    """Do not turn an incomplete or ambiguous peer reply into running evidence."""
+    if status != 200 or not isinstance(payload, dict) or payload.get("ok") is not True:
+        return False, {}
+    adapters = payload.get("adapters")
+    if not isinstance(adapters, list):
+        return False, {}
+    adapter_map = {}
+    for item in adapters:
+        if not isinstance(item, dict):
+            return False, {}
+        adapter_id = item.get("adapter_id")
+        if not isinstance(adapter_id, str) or not adapter_id.strip() or adapter_id in adapter_map:
+            return False, {}
+        adapter_map[adapter_id] = item
+    return True, adapter_map
+
+
 def _system_registry_runtime_state(limit: int = 200) -> dict:
     state = SYSTEM_REGISTRY.state(limit=limit)
-    status, payload = _json_get(
-        cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
-        timeout=5.0,
-    )
-    adapters = (
-        payload.get("adapters")
-        if status == 200 and isinstance(payload, dict)
-        and isinstance(payload.get("adapters"), list)
-        else []
-    )
-    adapter_map = {
-        str(item.get("adapter_id") or ""): item
-        for item in adapters
-        if isinstance(item, dict) and str(item.get("adapter_id") or "")
-    }
+    items = [item for item in (state.get("systems") or []) if isinstance(item, dict)]
+    # Local/inactive definitions are observable without waiting on an unrelated
+    # unavailable peer. The peer read is a bounded enrichment, not authorization.
+    checked = any(_system_requires_ingest_inventory(item) for item in items)
+    status, payload = (0, {})
+    if checked:
+        status, payload = _json_get(
+            cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
+            timeout=2.0,
+        )
+    verified, adapter_map = _verified_ingest_adapter_inventory(status, payload)
     systems = [
         _system_runtime_item(
             item,
             adapter_status=adapter_map,
-            adapter_inventory_available=status == 200,
+            adapter_inventory_available=verified,
         )
-        for item in (state.get("systems") or [])
-        if isinstance(item, dict)
+        for item in items
     ]
     summary = dict(state.get("summary") or {})
     summary["running"] = sum(
@@ -8019,7 +8049,8 @@ def _system_registry_runtime_state(limit: int = 200) -> dict:
         **state,
         "systems": systems,
         "summary": summary,
-        "ingest_adapter_inventory_available": status == 200,
+        "ingest_adapter_inventory_checked": checked,
+        "ingest_adapter_inventory_available": verified,
     }
 
 

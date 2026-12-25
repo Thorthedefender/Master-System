@@ -173,6 +173,7 @@ def page(con,now,*,after="",limit=8):
     # returning a deceptively empty inventory.
     for table,key,parent,parent_key in (
         ("cognitive_autonomy_task_events","task_id","cognitive_autonomy_tasks","task_id"),
+        ("cognitive_autonomy_review_lease_history","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_review_leases","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_cancellations","task_id","cognitive_autonomy_tasks","task_id"),
         ("cognitive_autonomy_dependencies","child_task_id","cognitive_autonomy_tasks","task_id"),

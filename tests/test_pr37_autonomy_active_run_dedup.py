@@ -11,8 +11,9 @@ class ActiveRunTests(unittest.TestCase):
     def other(self,goal=None,scope=None):
         self.con.execute("INSERT INTO cognitive_cycles VALUES('other')")
         cycle={**self.c,"cycle_id":"other","goal":goal or self.c["goal"]}
-        self.pin["revision_sha256"]="other-revision"
-        if scope is not None:self.pin["scope_sha256"]=scope
+        self.pin["revision_sha256"]=digest("other-revision")
+        self.pin["objective_sha256"]=digest(cycle["goal"])
+        if scope is not None:self.pin["scope_sha256"]=digest(scope)
         admission={**self.a,"cycle_id":"other","revision_sha256":self.pin["revision_sha256"],"scope_sha256":self.pin["scope_sha256"]}
         admission["admission_sha256"]=digest({k:v for k,v in admission.items() if k!="admission_sha256"})
         return cycle,admission
@@ -43,7 +44,7 @@ class ActiveRunTests(unittest.TestCase):
                 r.open_run(peer,"other-run",c,a,LIMIT,NOW+timedelta(seconds=5),NOW,environ=ENV)
     def test_material_revision_change_distinguishes_key(self):
         first=r.binding(self.c,self.a)["active_key_sha256"]
-        self.pin["constraints_sha256"]="changed"
+        self.pin["constraints_sha256"]=digest("changed")
         self.assertNotEqual(r.binding(self.c,self.a)["active_key_sha256"],first)
     def test_mode_change_does_not_reset_key(self):
         first=r.binding(self.c,self.a)["active_key_sha256"]

@@ -141,6 +141,8 @@ Next scoped transaction: PR37-155 (Scheduler registry).
 
 PR37-155 `700a80d`: durable server-configured scheduler registry, exact schedule/job ownership, disabled tombstones, indexed due times and atomic compare-and-set local nomination with stale-pin rejection and no catch-up bursts. PARTIAL: no scheduler process, worker claims or task dispatch. PR37-156 `86d793d`: typed 60–86400 second metadata and 300–86400 second proposal cadence, exact aggregate nominal rate limits (three/minute overall, two/minute/owner), read-only configuration impact preview pinned before core reconciliation, unchanged due-time preservation and non-accelerating interval changes. Implementation submitted, validation pending; cadence is nominal, not instantaneous concurrency or host capacity enforcement. Twenty regression methods added, unexecuted. Additive registry tables/index require migration/rollback verification. Bounded history and latest-nomination-only retention require later archival policy. Prior validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
+PR37-155 local repair candidate: [independent scheduler cadence reconstruction](LOCAL_SCHEDULER_CADENCE_REPAIR_2026-12-23.md). Existing partial status and paused forward frontier remain unchanged.
+
 Next scoped transaction: PR37-157 (Due-task inventory).
 
 
@@ -148,9 +150,13 @@ Next scoped transaction: PR37-157 (Due-task inventory).
 
 PR37-157 `61fdb5e`: bounded indexed due inventory with eight-row pages plus lookahead, durable CAS checkpoint, fixed sweep cutoff and config/mode pin invalidation. Completed sweeps revisit unconsumed or repositioned entries; nomination remains separately fenced. Implementation submitted, validation pending. PR37-158 `1017c98`: atomic local task materialization from persisted nomination, unique schedule/sequence identity, typed state machine and chained transition receipts, stale revision rejection, current-mode/config and expiry checks, terminal-state fencing. PARTIAL: native worker RUNNING/SUCCEEDED/FAILED transitions intentionally unavailable; local reservation is not a worker claim. Nineteen regression methods added, unexecuted. Additive tables/index require migration/rollback verification; no automatic tick, dispatch, worker authorization or effect verification. Lifetime registry 1024 tasks and 64 events/task require reviewed archival policy. Previous validation 001–150 passed at dde5094, not new revisions. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
 
+PR37-158 local repair candidate: [strict task lifecycle receipt parsing](LOCAL_TASK_RECEIPT_REPAIR_2026-12-23.md). Existing partial status and paused forward frontier remain unchanged.
+
 ## PR37 implementation batch 159–160
 
 PR37-159 `4aa5044`: bounded retained-task review fairness, least-recently-reserved owner ordering, age and deterministic tie-breaks, two global/one per-owner reservation caps, current policy and event-budget filtering; native fair reservation checks share a write transaction. PARTIAL: no measured sustained-workload progress bound, priority classes, automatic scheduler or live multi-project isolation. PR37-160 `bd55571`: durable single local review lease per task, hashed random token, generation and exact task-revision fences, exclusive expiry, bounded 30-second window and explicit recovery to HELD/EXPIRED; native coordinator rejects unfenced reserve/release. PARTIAL: holder is not an authenticated worker, no native execution or external completion/commit adapter; no real worker race or independent effect verification. Twelve new regression methods submitted but unexecuted; additive lease table migration/rollback, retained-history scan performance and sustained fairness validation outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+PR37-159/174 local repair candidate: [independent retained capacity evidence validation](LOCAL_FAIR_CAPACITY_REPAIR_2026-12-23.md). Existing partial statuses and the paused forward frontier remain unchanged.
 
 ## PR37 implementation batch 161–162
 
@@ -199,5 +205,7 @@ PR37-181 `a1d5727`: fixed metadata-review suggestion catalog, exact retained tas
 ## PR37 implementation batch 183–184
 
 PR37-183 `b944ea3`: exact token/preview-bound reversible local recovery catalog, only hold_expired_unstarted_reservation, current mode/control and task/lease/conflict pins, no-start/no-pending checks, unique generation and grant, four/hour budget and retained receipt cap, postcondition verification and idempotent repeat. Follow-up pins grant fingerprint to dedicated lifecycle event and corroborates receipt budget with events. PARTIAL: only local protective HELD transition; no automatic worker, external repair or independently verified reversible external action. PR37-184 `f3196fb`: typed task outcome assessment, pending/uncertain/review-only distinction, durable recovery effect and current exact-state local hold no-op proofs, backing event/receipt verification, no success on transport or review acknowledgment. PARTIAL: actual task SUCCEEDED remains unavailable; local proof is not task outcome or external effect. Seventeen new regression methods submitted but unexecuted. Provisional recovery limits four/hour, 256 retained recoveries, 512 retained local proofs; no automatic archival. Requires SQLite JSON functions for audit, migration/rollback and runtime tests outstanding. No manual Actions, merge or deployment. Direct HTTPS/no-VPN LTE preserved.
+
+Existing PR37-154 local repair candidate: [durable review-run integrity and evidence](LOCAL_RUN_INTEGRITY_REPAIR_2026-12-23.md). Status unchanged; forward work remains paused.
 
 Next scoped transaction: PR37-185 (Checkpoint integrity).

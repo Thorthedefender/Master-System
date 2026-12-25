@@ -16,13 +16,43 @@ MAX_SECONDS=30
 DDL="""CREATE TABLE IF NOT EXISTS cognitive_autonomy_review_leases(
     task_id TEXT PRIMARY KEY REFERENCES cognitive_autonomy_tasks(task_id),
     generation INTEGER NOT NULL CHECK(generation BETWEEN 1 AND 64),
-    receipt_json TEXT NOT NULL);"""
+    receipt_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cognitive_autonomy_review_lease_history(
+    task_id TEXT NOT NULL REFERENCES cognitive_autonomy_tasks(task_id),
+    generation INTEGER NOT NULL CHECK(generation BETWEEN 1 AND 64),
+    receipt_json TEXT NOT NULL,
+    PRIMARY KEY(task_id,generation));"""
 
 def load(con,tid):
     row=con.execute("SELECT generation,receipt_json FROM cognitive_autonomy_review_leases WHERE task_id=?",(tid,)).fetchone()
     if row is None:
+        if con.execute("SELECT 1 FROM cognitive_autonomy_review_lease_history WHERE task_id=? LIMIT 1",(tid,)).fetchone():
+            raise ValueError("autonomy_lease_head_missing")
         return None
     generation,raw=row
+    # The mutable head is not independent evidence of its own authority.
+    history=con.execute("""SELECT generation,length(receipt_json) FROM cognitive_autonomy_review_lease_history
+        WHERE task_id=? ORDER BY generation LIMIT ?""",(tid,tasks.MAX_EVENTS+1)).fetchall()
+    r=_verify(con,tid,generation,raw)
+    original=con.execute("""SELECT receipt_json FROM cognitive_autonomy_review_lease_history
+        WHERE task_id=? AND generation=? AND length(receipt_json)<=65536""",(tid,generation)).fetchone()
+    if ([g for g,_ in history]!=list(range(1,generation+1))
+        or any(not 1<=size<=65536 for _,size in history)
+        or original is None or original[0]!=json.dumps(r,sort_keys=True)):
+        raise ValueError("autonomy_lease_history_binding_invalid")
+    return r
+
+def historical(con,tid,generation):
+    latest=load(con,tid)
+    if latest is None or type(generation) is not int or not 1<=generation<=latest["generation"]:
+        raise ValueError("autonomy_lease_historical_generation_invalid")
+    raw=con.execute("""SELECT receipt_json FROM cognitive_autonomy_review_lease_history
+        WHERE task_id=? AND generation=?""",(tid,generation)).fetchone()
+    if raw is None:
+        raise ValueError("autonomy_lease_history_missing")
+    return _verify(con,tid,generation,raw[0])
+
+def _verify(con,tid,generation,raw):
     if type(raw) is not str or len(raw)>65536:
         raise ValueError("autonomy_lease_receipt_limit")
     r=json.loads(raw,object_pairs_hook=unique)
@@ -71,7 +101,11 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
     scheduler.tx(con);current=clock(now)
     if type(holder) is not str or not ID.fullmatch(holder) or type(seconds) is not int or not 1<=seconds<=MAX_SECONDS:
         raise ValueError("autonomy_lease_claim_invalid")
-    task=tasks.load(con,tid);prior=load(con,tid)
+    task=tasks.load(con,tid)
+    if not con.execute("SELECT 1 FROM cognitive_autonomy_review_leases WHERE task_id=?",(tid,)).fetchone() and con.execute(
+        "SELECT 1 FROM cognitive_autonomy_review_lease_history WHERE task_id=? LIMIT 1",(tid,)).fetchone():
+        raise PermissionError("autonomy_lease_history_missing")
+    prior=load(con,tid)
     from services.fabric import msc_autonomy_pause as admission
     control=admission.load(con)
     from services.fabric import msc_autonomy_cancellation as cancellation
@@ -104,6 +138,8 @@ def claim(con,tid,revision,task_sha,holder,seconds,now,*,environ=None,resource_s
         "resource_admission":capacity,
         "execution_allowed":False,"grants_authority":False}
     receipt={**material,"lease_sha256":digest(material)}
+    con.execute("INSERT INTO cognitive_autonomy_review_lease_history VALUES(?,?,?)",
+        (tid,generation,json.dumps(receipt,sort_keys=True)))
     if prior is None:
         con.execute("INSERT INTO cognitive_autonomy_review_leases VALUES(?,?,?)",(tid,generation,json.dumps(receipt,sort_keys=True)))
     elif con.execute("UPDATE cognitive_autonomy_review_leases SET generation=?,receipt_json=? WHERE task_id=? AND generation=? AND receipt_json=?",

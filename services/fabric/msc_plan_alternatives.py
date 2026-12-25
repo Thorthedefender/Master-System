@@ -85,41 +85,66 @@ def generate(goal,observations,constraints,scoped,facts):
     # Enumerate exact dependency-closed optional combinations where bounded.
     # Deterministic order favors minimal review scope, then stable step IDs.
     base_choice=closure([*mandatory,*selected],steps,order)
-    seen={base_choice}
+    # Dependency closures are computed once in topological order. Unioning
+    # closed bitsets produces the identical closed selection without walking
+    # the DAG for every bounded subset (or every candidate on a large fanout).
+    # The graph is already validated and capped by msc_plan_graph.
+    bit={key:1<<index for index,key in enumerate(order)}
+    closed={}
+    for key in order:
+        mask=bit[key]
+        for dependency in steps[key]["depends_on"]:
+            mask|=closed[dependency]
+        closed[key]=mask
+    def mask_for(ids):
+        result=0
+        for key in ids:
+            result|=closed[key]
+        return result
+    def ids_for(mask):
+        return tuple(key for key in order if mask&bit[key])
+    base_mask=mask_for(base_choice)
+    forbidden_mask=0
+    for key in forbidden:
+        forbidden_mask|=bit[key]
+    seen={base_mask}
     options=[base_choice]
     explored=1
+    def add(subset):
+        mask=base_mask|mask_for(subset)
+        if mask in seen:
+            return
+        seen.add(mask)
+        if not (mask&forbidden_mask):
+            options.append(ids_for(mask))
     if len(optional)<=MAX_OPTIONAL_ENUM:
         for count in range(1,len(optional)+1):
             for subset in combinations(optional,count):
                 explored+=1
                 if explored>MAX_ENUMERATED:
                     raise ValueError("plan_alternative_enumeration_budget")
-                ids=closure([*mandatory,*selected,*subset],steps,order)
-                if ids not in seen:
-                    seen.add(ids)
-                    if not (set(ids)&forbidden):
-                        options.append(ids)
+                add(subset)
     else:
-        # Do not claim completeness or enumerate exponential combinations.
+        # Bounded linear singleton search beyond the exact-combination cap.
+        # All singleton closures are ranked, rather than stopping at the
+        # first retained slots and biasing against later smaller closures.
         for key in optional:
-            ids=closure([*mandatory,*selected,key],steps,order)
             explored+=1
-            if ids not in seen:
-                seen.add(ids)
-                if not (set(ids)&forbidden):
-                    options.append(ids)
+            add((key,))
     # Reserve last slot for maximal eligible closure, not mutually excluded
     # conditional branches. Keep a held original full plan for audit if distinct.
-    full=closure([*mandatory,*selected,*[x for x in optional if x not in forbidden]],steps,order)
-    if full not in seen:
-        seen.add(full)
+    full_mask=base_mask|mask_for(x for x in optional if x not in forbidden)
+    full=ids_for(full_mask)
+    if full_mask not in seen:
+        seen.add(full_mask)
         options.append(full)
     options.sort(key=lambda ids:(len(ids),ids))
     if len(options)>MAX_VARIANTS:
         options=[*options[:MAX_VARIANTS-1],full] if full not in options[:MAX_VARIANTS-1] else options[:MAX_VARIANTS]
     # A conflicting conditional branch is retained as an excluded candidate.
     original=tuple(order)
-    if original not in seen and original!=full:
+    original_mask=(1<<len(order))-1
+    if original_mask not in seen and original!=full:
         if len(options)>=MAX_VARIANTS:
             options=options[:MAX_VARIANTS-1]
         options.append(original)

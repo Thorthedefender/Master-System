@@ -180,6 +180,62 @@ def _review_sqlite_integrity(stores, required):
             "live_host_verified": False, "writes_authorized": False}
 
 
+def _copy_parity(data, copied):
+    # SQLite backup can update the destination schema cookie (file format
+    # header bytes 40..43). Compare every other byte, and distinguish this
+    # explicitly from exact byte equality. Never modify the pinned input.
+    exact = copied == data
+    cookie_only = (not exact and len(data) == len(copied) and len(data) >= 100
+                   and data.startswith(b"SQLite format 3\x00")
+                   and copied.startswith(b"SQLite format 3\x00")
+                   and memoryview(data)[:40] == memoryview(copied)[:40]
+                   and memoryview(data)[44:] == memoryview(copied)[44:])
+    return exact, cookie_only
+
+
+def _rehearse_sqlite_copies(stores, required):
+    """Copy previously verified databases into isolated memory targets only.
+
+    Compare serialized bytes against pinned originals, explicitly report a
+    destination schema-cookie-only difference, and independently check
+    destination integrity. Any other difference is held. No filesystem
+    destination is accepted.
+    """
+    rows = []
+    for name in required:
+        row = {"store": name, "status": "held", "exact_copy": False}
+        try:
+            data = stores[name]
+            with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as target:
+                source.deserialize(data)
+                source.execute("PRAGMA trusted_schema=OFF")
+                source.execute("PRAGMA query_only=ON")
+                # The source and target are both private memory-only handles.
+                # A finite page budget follows from the bounded archive size.
+                source.backup(target)
+                copied = target.serialize()
+                exact, cookie_only = _copy_parity(data, copied)
+                row["exact_copy"] = exact
+                row["schema_cookie_only_difference"] = cookie_only
+                row["data_and_schema_pages_match"] = exact or cookie_only
+                if exact or cookie_only:
+                    check = _review_sqlite_integrity({name: copied}, (name,))
+                    row["target_integrity"] = check["stores"][0]
+                    if check["status"] == "passed":
+                        row["status"] = "passed"
+                    else:
+                        row["reason"] = "target_integrity_held"
+                else:
+                    row["reason"] = "copy_bytes_differ"
+        except (sqlite3.Error, AttributeError, ValueError, OverflowError):
+            row["reason"] = "isolated_copy_unavailable"
+        rows.append(row)
+    return {"status": "passed" if all(r["status"] == "passed" for r in rows) else "held",
+            "stores": rows, "destination": "isolated_memory_only",
+            "persistent_restore_performed": False, "promotion_supported": False,
+            "live_host_verified": False, "writes_authorized": False}
+
+
 def _receipt(status, reason=None, **extra):
     return {"schema": SCHEMA, "status": status, "reason": reason,
             "scope": "declared_master_stores_only", "restore_authorized": False,
@@ -201,17 +257,21 @@ def main(argv=None, *, stdout=None):
                         help="optional read-only historical Master schema review after exact byte verification")
     parser.add_argument("--sqlite-integrity", action="store_true",
                         help="check full SQLite and foreign-key integrity of all selected archive stores")
+    parser.add_argument("--rehearse-copy", action="store_true",
+                        help="rehearse copying into memory only after full SQLite integrity checks")
     args = parser.parse_args(argv)
     def emit(receipt, code):
         stdout.write(_canonical(receipt).decode("ascii") + "\n")
         return code
     try:
         if args.operation == "prepare":
-            if args.manifest or args.manifest_sha256 or args.migration_target or args.sqlite_integrity:
+            if args.manifest or args.manifest_sha256 or args.migration_target or args.sqlite_integrity or args.rehearse_copy:
                 raise ReviewError("prepare_does_not_verify_or_migrate")
         elif (not args.manifest or not args.manifest_sha256
               or not _SHA.fullmatch(args.manifest_sha256)):
             raise ReviewError("independent_manifest_pin_required")
+        if args.rehearse_copy and not args.sqlite_integrity:
+            raise ReviewError("copy_rehearsal_requires_sqlite_integrity")
         archive = _bounded_file(args.archive, MAX_ARCHIVE_BYTES)
         generated, stores, required, byte_manifest = _review_archive(
             archive, args.archive_sha256, args.root, args.profile)
@@ -233,6 +293,12 @@ def main(argv=None, *, stdout=None):
             result["sqlite_integrity"] = integrity
             if integrity["status"] != "passed":
                 result.update(status="held", reason="sqlite_integrity_held")
+                return emit(result, 2)
+        if args.rehearse_copy:
+            rehearsal = _rehearse_sqlite_copies(stores, required)
+            result["isolated_copy_rehearsal"] = rehearsal
+            if rehearsal["status"] != "passed":
+                result.update(status="held", reason="isolated_copy_rehearsal_held")
                 return emit(result, 2)
         if args.migration_target:
             preview = review_historical_snapshot(stores["master_db"], tuple(args.migration_target))

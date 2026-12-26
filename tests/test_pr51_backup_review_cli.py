@@ -160,6 +160,65 @@ class BackupReviewCLITests(unittest.TestCase):
         self.assertEqual(result["sqlite_integrity"]["stores"][0]["reason"],
                          "sqlite_review_budget_exceeded")
 
+    def test_rehearsal_requires_full_integrity(self):
+        pin=self.prepare()
+        code,result=self.verify(pin,"--rehearse-copy")
+        self.assertEqual(code,2)
+        self.assertEqual(result["reason"],"copy_rehearsal_requires_sqlite_integrity")
+        self.assertNotIn("isolated_copy_rehearsal",result)
+
+    def test_rehearsal_restores_exact_isolated_memory_copy(self):
+        pin=self.prepare()
+        before=self.db.read_bytes()
+        code,result=self.verify(pin,"--sqlite-integrity","--rehearse-copy")
+        self.assertEqual(code,0)
+        drill=result["isolated_copy_rehearsal"]
+        self.assertEqual(drill["status"],"passed")
+        self.assertEqual(drill["destination"],"isolated_memory_only")
+        self.assertFalse(drill["persistent_restore_performed"])
+        self.assertFalse(drill["promotion_supported"])
+        self.assertTrue(drill["stores"][0]["data_and_schema_pages_match"])
+        self.assertTrue(drill["stores"][0]["exact_copy"] or drill["stores"][0]["schema_cookie_only_difference"])
+        self.assertEqual(drill["stores"][0]["target_integrity"]["foreign_key_check"],"ok")
+        self.assertEqual(self.db.read_bytes(),before)
+
+    def test_rehearsal_denies_corrupt_copy_before_target(self):
+        self.db.write_bytes(b"not a database")
+        self.make_archive()
+        pin=self.prepare()
+        code,result=self.verify(pin,"--sqlite-integrity","--rehearse-copy")
+        self.assertEqual(code,2)
+        self.assertEqual(result["reason"],"sqlite_integrity_held")
+        self.assertNotIn("isolated_copy_rehearsal",result)
+
+    def test_rehearsal_all_declared_integrated_profile_stores(self):
+        self.make_archive([("msc/master/"+name,self.db.read_bytes()) for name in STORES["server_integrated"]])
+        code,raw=self.invoke("prepare",profile="server_integrated")
+        self.assertEqual(code,0)
+        self.manifest.write_bytes(raw)
+        code,receipt=self.invoke("verify","--manifest",str(self.manifest),
+            "--manifest-sha256",sha(raw),"--sqlite-integrity","--rehearse-copy",profile="server_integrated")
+        self.assertEqual(code,0)
+        copies=json.loads(receipt)["isolated_copy_rehearsal"]["stores"]
+        self.assertEqual(len(copies),6)
+        self.assertTrue(all(row["status"]=="passed" and row["data_and_schema_pages_match"] for row in copies))
+
+    def test_copy_parity_never_excuses_non_cookie_difference(self):
+        from services.backups.msc_backup_review_cli import _copy_parity
+        source=self.db.read_bytes()
+        cookie=bytearray(source)
+        cookie[43]^=1
+        self.assertEqual(_copy_parity(source,bytes(cookie)),(False,True))
+        cookie[100]^=1
+        self.assertEqual(_copy_parity(source,bytes(cookie)),(False,False))
+        self.assertEqual(_copy_parity(source,source),(True,False))
+        self.assertEqual(_copy_parity(source,source[:-1]),(False,False))
+
+    def test_prepare_cannot_rehearse_copy(self):
+        code,raw=self.invoke("prepare","--rehearse-copy")
+        self.assertEqual(code,2)
+        self.assertNotIn("isolated_copy_rehearsal",json.loads(raw))
+
     def test_wrong_archive_pin_held(self):
         code,raw=self.invoke("prepare",archive_pin="0"*64)
         self.assertEqual(code,2)

@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_32.md": "542d4d41c9bc54c644d53ef8c8e75537994f9a18",
     "FUNCTIONAL_DELIVERABLE_BATCH_31.md": "e7eed0b1491d4ce14a00cc89d67f79a2e62949d0",
     "FUNCTIONAL_DELIVERABLE_BATCH_30.md": "2c76b7b23390df349a20fc535a7808d026e0aa39",
     "PARTIAL_EVIDENCE_BATCH_29.md": "37013eca83ac0fbed8181f46fab462847e71a1b3",
@@ -76,7 +77,13 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
+STANDALONE_FUNCTIONAL = {"PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
 FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_32.md": {
+        "ids": ("PR37-386",), "new_selected_methods": 6,
+        "prior_methods_rerun": 18, "status": "MANUAL_LOCAL_COMMAND_COMPLETE",
+        "remaining_gate": "Separate reviewed persistent restore target, continuity and host acceptance pending",
+    },
     "FUNCTIONAL_DELIVERABLE_BATCH_31.md": {
         "ids": ("PR37-372",), "new_selected_methods": 7,
         "prior_methods_rerun": 11, "status": "MANUAL_LOCAL_COMMAND_COMPLETE",
@@ -274,8 +281,8 @@ def build_index(inputs: dict[str, bytes]) -> dict:
                                "formal_acceptance": "PENDING"}
     for report, integration in FUNCTIONAL_INTEGRATIONS.items():
         for id_ in integration["ids"]:
-            if (id_ not in SUPPLEMENTAL_PARTIAL or id_ not in inventory
-                    or id_ not in inputs[report].decode("utf-8")):
+            if ((id_ not in SUPPLEMENTAL_PARTIAL and STANDALONE_FUNCTIONAL.get(id_) != report)
+                    or id_ not in inventory or id_ not in inputs[report].decode("utf-8")):
                 raise ValueError(f"Missing functional integration reference: {id_}")
             inventory[id_]["functional_integration"] = {
                 "report": report, "status": integration["status"],

@@ -100,3 +100,7 @@ The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 an
 ## Batch 26 partial evidence layer
 
 [PR37-372](PARTIAL_EVIDENCE_BATCH_26.md) adds five distinct new methods and 23 earlier checks rerun, without double counting. Ten distinct supplemental partial checks across batches 25 and 26, separate from 105 additional closure checks; twenty local closures, formal status unchanged. Expanded index contract 50/50.
+
+## Batch 27 partial evidence layer
+
+[PR37-385](PARTIAL_EVIDENCE_BATCH_27.md) adds ten distinct new offline synthetic byte review methods, without promoting the original OPEN status. Twenty distinct supplemental partial checks; 105 distinct additional closure checks and twenty local closures unchanged. Expanded index contract 52/52.

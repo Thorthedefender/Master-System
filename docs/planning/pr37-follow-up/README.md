@@ -40,6 +40,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Repair batch 03](REPAIR_BATCH_03.md): PR37-479 partial implementation, bounded notification polling; 19/19 isolated checks, four reproduced failures on baseline. Original ledger unchanged.
 
+- [Repair batch 04](REPAIR_BATCH_04.md): audit chronology presentation, seven reproduced failures fixed; 15/15 isolated checks. Related to PR37-449, not numbered acceptance.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

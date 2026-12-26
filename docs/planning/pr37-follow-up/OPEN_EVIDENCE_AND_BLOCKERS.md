@@ -41,3 +41,8 @@ See [validation batch 02](VALIDATION_BATCH_02.md) for 49 additional local fixtur
 ## PR37-479 — partial notification polling repair
 
 [Repair batch 03](REPAIR_BATCH_03.md) reproduces and fixes overlapping background notification reads, hidden-tab polling and outstanding-companion gating. All 19 isolated tests pass; the pinned OPEN status stays unchanged. Server revision-aware conditional refresh/cache and measured real-browser/server workload remain outstanding. CI is temporarily paused by owner direction; no production change or release approval.
+
+
+## Audit chronology (related to PR37-449)
+
+[Repair batch 04](REPAIR_BATCH_04.md) corrects sorting of explicitly zoned timestamps and clearly marks unavailable chronology. Actual operator accountability, access separation, linked receipts and cross-surface acceptance remain pending; the pinned ledger is unchanged.

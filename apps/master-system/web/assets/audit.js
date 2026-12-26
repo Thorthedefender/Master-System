@@ -11,6 +11,31 @@ function records(value){
  if(!Array.isArray(value?.items)||value.items.some(x=>!x||typeof x!=='object'||Array.isArray(x)))throw Error('Incomplete audit records');
  return value.items;
 }
+// Only explicitly zoned, calendar-valid timestamps are chronologically comparable.
+function timestamp(value){
+ if(typeof value!=='string')return null;
+ const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+ if(!m)return null;
+ const [year,month,day,hour,minute,second]=m.slice(1,7).map(Number);
+ const leap=year%4===0&&(year%100!==0||year%400===0);
+ const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+ if(!year||month<1||month>12||day<1||day>days[month-1]||hour>23||minute>59||second>59)return null;
+ const instant=Date.parse(value.slice(0,19)+m[8]);
+ if(!Number.isFinite(instant))return null;
+ return {instant,fraction:Number((m[7]||'').padEnd(6,'0'))};
+}
+function recordTime(x){
+ for(const [field,label] of [['created_at','Created'],['updated_at','Updated']]){
+  const parsed=timestamp(x[field]);
+  if(parsed)return {...parsed,label:label+': '+x[field]};
+ }
+ return null;
+}
+function newestFirst(a,b){
+ if(!a._time)return b._time?1:a._index-b._index;
+ if(!b._time)return -1;
+ return b._time.instant-a._time.instant||b._time.fraction-a._time.fraction||a._index-b._index;
+}
 async function load(){
  const generation=++refreshGeneration;
  clearView('LOADING','Refreshing recorded audit evidence…');
@@ -26,9 +51,10 @@ async function load(){
    ...proposals.map(x=>({...x,_kind:'proposal',_title:x.title||'proposal'})),
    ...tasks.map(x=>({...x,_kind:'task',_title:x.title||'task'})),
    ...issues.map(x=>({...x,_kind:'issue',_title:x.title||'issue'}))
-  ].sort((a,b)=>String(b.created_at||b.updated_at||'').localeCompare(String(a.created_at||a.updated_at||''))).slice(0,100);
-  $('events').innerHTML=rows.map(x=>`<div class="event"><strong>${esc(x._kind.toUpperCase())} · ${esc(x._title)}</strong><span>${esc(x.created_at||x.updated_at||'')}</span><small>${esc(x.note||x.summary||x.message||x.source||'')}</small></div>`).join('')||'<div class="notice">No recorded runtime activity yet.</div>';
-  $('status').textContent='RECORDS';$('message').textContent='Counts describe returned records only, not total live state. Showing up to 100 recent records.';
+  ].map((x,_index)=>({...x,_index,_time:recordTime(x)}));
+  const undated=rows.filter(x=>!x._time).length;
+  $('events').innerHTML=rows.sort(newestFirst).slice(0,100).map(x=>`<div class="event"><strong>${esc(x._kind.toUpperCase())} · ${esc(x._title)}</strong><span>${esc(x._time?.label||'Time unavailable')}</span><small>${esc(x.note||x.summary||x.message||x.source||'')}</small></div>`).join('')||'<div class="notice">No recorded runtime activity yet.</div>';
+  $('status').textContent='RECORDS';$('message').textContent='Counts describe returned records only, not total live state. Showing up to 100 records, dated records newest first.'+(undated?' '+undated+' without a comparable timestamp in returned activity.':'');
  }catch(e){if(generation===refreshGeneration)clearView('ERROR','Audit unavailable or incomplete. Counts and activity unknown.')}
 }
 $('refresh').onclick=load;load();

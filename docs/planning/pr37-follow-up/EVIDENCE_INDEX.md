@@ -31,3 +31,8 @@ The full JSON output preserves all 500 original titles, original status and disp
 The exact remote Git tree at the reviewed base was complete (not truncated). Every one of the 53 batch-01 and 91 batch-02 source pins matched the corresponding current Git blob; the sets overlap, for 91 unique source paths. Zero mismatches, missing paths or conflicting pins. This is source-integrity evidence only, not a rerun or a claim that all runtime dependencies are unchanged.
 
 The index and its 15 local documentation-contract tests passed; malformed, duplicate, wrong-title, failed-method, false-formal-status, contradictory/shared source, and changed evidence inputs were rejected. No runtime or existing numbered status was modified. Full current integration, actual browser/host acceptance, and the existing CI/deployment holds remain separate.
+
+
+## Batch 10 closure layer
+
+The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 and PR37-022 as locally engineering-closed for their declared configuration slices, with formal integration/host/owner acceptance pending. The index adds separate local closure fields and totals; original statuses and batch01/02 fixture counts are unchanged. Twelve distinct new closure checks passed, plus four previously counted methods rerun. The expanded index contract passed 17/17 tests. No original or formal acceptance promotion.

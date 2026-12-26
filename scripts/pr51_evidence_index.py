@@ -25,6 +25,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
+    "TRANSACTION_CLOSURES.md": "0767b6f2f4ba9c91a838ba7b430e6f7dd91b0d35",
 }
 
 STATUSES = {"IMPLEMENTED_VALIDATION_PENDING": 120, "PARTIAL_VALIDATION_PENDING": 64, "OPEN": 316}
@@ -45,6 +46,11 @@ RELATED_REPAIRS = {
     "PR37-479": ("REPAIR_BATCH_03.md", "PARTIAL_IMPLEMENTATION_REPAIR"),
     "PR37-449": ("REPAIR_BATCH_04.md", "RELATED_PRESENTATION_REPAIR"),
 }
+LOCAL_CLOSURES = {
+    "PR37-021": "Declared strict startup parser; native managed boot/host acceptance pending",
+    "PR37-022": "Declared redacted startup provenance; actual HTTP/host acceptance pending",
+}
+CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")
 
@@ -58,6 +64,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
+    names.append("TRANSACTION_CLOSURES.md")
     return {name: (docs / name).read_bytes() for name in names}
 
 
@@ -171,14 +178,28 @@ def build_index(inputs: dict[str, bytes]) -> dict:
     for name, expected in EVIDENCE_PINS.items():
         if blob_sha(inputs[name]) != expected:
             raise ValueError(f"Evidence document differs from reviewed pin: {name}")
+    closure_report = inputs["TRANSACTION_CLOSURES.md"].decode("utf-8")
     for id_, item in inventory.items():
         item["follow_up_evidence"] = selected.get(id_, {"evidence_state": "NO_INDEXED_BATCH_EVIDENCE"})
+        item["local_engineering_status"] = "NOT_CLOSED_IN_PR51"
+        if id_ in LOCAL_CLOSURES:
+            if (id_ not in closure_report or item["original_status"] != "IMPLEMENTED_VALIDATION_PENDING"
+                    or item["follow_up_evidence"]["evidence_state"] != BOUNDED):
+                raise ValueError(f"Missing closure reference or prerequisite: {id_}")
+            item["local_engineering_status"] = CLOSED
+            item["closure"] = {"report": "TRANSACTION_CLOSURES.md", "new_selected_methods": 6,
+                               "previous_methods_rerun": 2, "scope_and_remaining_gate": LOCAL_CLOSURES[id_],
+                               "formal_acceptance": "PENDING"}
     return {
         "inventory_blob_sha": INVENTORY_PIN,
         "original_status_counts": dict(Counter(r["original_status"] for r in inventory.values())),
         "follow_up_evidence_counts": dict(Counter(r["follow_up_evidence"]["evidence_state"] for r in inventory.values())),
         "distinct_selected_fixture_methods": sum(b["distinct_selected_methods"] for b in batches.values()),
         "unique_declared_source_pins": len(pins),
+        "local_engineering_closed": len(LOCAL_CLOSURES),
+        "local_engineering_not_closed": len(inventory) - len(LOCAL_CLOSURES),
+        "additional_distinct_closure_checks": 6 * len(LOCAL_CLOSURES),
+        "formal_verified": 0,
         "batches": batches,
         "note": "Recorded evidence only; no tests rerun, input source files read, formal status promoted, or deployment authorized.",
         "transactions": inventory,

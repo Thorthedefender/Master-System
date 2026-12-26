@@ -62,6 +62,22 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(report["batches"]["02"]["declared_source_pins"], 91)
         self.assertIn("no tests rerun", report["note"])
 
+    def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["local_engineering_closed"], 2)
+        self.assertEqual(report["local_engineering_not_closed"], 498)
+        self.assertEqual(report["additional_distinct_closure_checks"], 12)
+        self.assertEqual(report["formal_verified"], 0)
+        for id_ in ("PR37-021", "PR37-022"):
+            row = report["transactions"][id_]
+            self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
+            self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
+            self.assertEqual(row["closure"]["formal_acceptance"], "PENDING")
+        self.assertEqual(report["transactions"]["PR37-023"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_closure_claim_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES.md", b"Formal VERIFIED: 0/500", b"Formal VERIFIED: 2/500"))
+
     def test_changed_inventory_text_rejected_even_with_same_status_counts(self):
         self.assert_rejected(self.modify(INDEX.INVENTORY, b"Runtime ownership map", b"Changed title"))
 

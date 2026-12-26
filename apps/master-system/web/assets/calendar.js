@@ -21,12 +21,41 @@
     $('calendar-person').innerHTML='<option value="">Choose person…</option>'+opts;
   }
 
+  const nonempty=value=>typeof value==='string' && value.trim().length>0;
+  const count=value=>Number.isSafeInteger(value) && value>=0;
+  function validRows(rows,idKey){
+    if(!Array.isArray(rows))return false;
+    const seen=new Set();
+    return rows.every(row=>{
+      if(!row || typeof row!=='object' || Array.isArray(row) || !nonempty(row[idKey]) || seen.has(row[idKey]))return false;
+      seen.add(row[idKey]);return true;
+    });
+  }
+  function validatePeople(data){
+    if(data?.ok!==true || !validRows(data.people,'person_id'))throw Error('Incomplete identity state');
+  }
+  function validateCalendar(data,personId){
+    const summary=data?.summary;
+    if(data?.ok!==true || data.person_id!==(personId||null) ||
+        !summary || !['calendars','events','pending_candidates'].every(key=>count(summary[key])) ||
+        !validRows(data.calendars,'calendar_id') || !validRows(data.events,'event_id') ||
+        !validRows(data.candidates,'candidate_id') ||
+        [data.calendars,data.events,data.candidates].some(rows=>rows.length>200) ||
+        data.events.some(row=>!nonempty(row.status)) || data.candidates.some(row=>!nonempty(row.status)) ||
+        summary.calendars!==data.calendars.length || summary.events<data.events.length ||
+        summary.pending_candidates<data.candidates.filter(row=>row.status==='pending').length ||
+        (!personId && data.events.length!==0) ||
+        (personId && [data.calendars,data.events,data.candidates].some(rows=>rows.some(row=>row.person_id!==personId)))) {
+      throw Error('Incomplete or mismatched calendar state');
+    }
+  }
+
   function render(){
-    const data=state.calendar||{}, summary=data.summary||{};
-    $('m-calendars').textContent=summary.calendars??0;
-    $('m-events').textContent=summary.events??0;
-    $('m-pending').textContent=summary.pending_candidates??0;
-    $('m-upcoming').textContent=(data.events||[]).filter(x=>x.status==='confirmed'||x.status==='tentative').length;
+    const data=state.calendar, summary=data.summary;
+    $('m-calendars').textContent=summary.calendars;
+    $('m-events').textContent=summary.events;
+    $('m-pending').textContent=summary.pending_candidates;
+    $('m-upcoming').textContent=state.personId ? data.events.filter(x=>x.status==='confirmed'||x.status==='tentative').length : '—';
 
     $('candidates').innerHTML=(data.candidates||[]).length ? (data.candidates||[]).map(c=>{
       const actions=c.status==='pending'
@@ -37,7 +66,7 @@
 
     $('events').innerHTML=(data.events||[]).length ? (data.events||[]).map(e=>
       '<div class="cal-item"><strong>'+esc(e.title)+' · '+esc(e.event_kind)+'</strong><span class="cal-time">'+esc(timeText(e))+'</span><small>'+esc(e.location||'no location')+' · '+esc(e.status)+' · '+esc(personName(e.person_id))+'</small><small class="source">'+esc(e.source_kind)+' · '+esc(e.source_ref)+'</small></div>'
-    ).join('') : '<div class="notice">No confirmed events in this scope.</div>';
+    ).join('') : '<div class="notice">'+(state.personId?'No events returned for this person.':'Select a person to view their calendar timeline; the all-people view contains totals only.')+'</div>';
 
     $('event-calendar').innerHTML=(data.calendars||[]).map(c=>
       '<option value="'+esc(c.calendar_id)+'" data-person="'+esc(c.person_id)+'" data-timezone="'+esc(c.timezone)+'">'+esc(c.name)+' · '+esc(personName(c.person_id))+'</option>'
@@ -65,10 +94,12 @@
     try {
       const identity=await req('/api/identity/state');
       if(!current()) return;
-      state.people=identity.people||[]; renderPeople();
+      validatePeople(identity);
+      state.people=identity.people; renderPeople();
       const q=personId ? '?person_id='+encodeURIComponent(personId)+'&limit=200' : '?limit=200';
       const calendar=await req('/api/calendar/state'+q);
       if(!current()) return;
+      validateCalendar(calendar,personId);
       state.calendar=calendar; render();
       setMode('LIVE','good');
       $('message').textContent='Calendar Node live. Extracted dates remain owner-review candidates until confirmed.';

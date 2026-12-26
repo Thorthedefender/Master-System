@@ -42,6 +42,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Repair batch 04](REPAIR_BATCH_04.md): audit chronology presentation, seven reproduced failures fixed; 15/15 isolated checks. Related to PR37-449, not numbered acceptance.
 
+- [Repair batch 05](REPAIR_BATCH_05.md): calendar scope/summary presentation, eight reproduced failures fixed; 16/16 isolated checks. No formal numbered promotion.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

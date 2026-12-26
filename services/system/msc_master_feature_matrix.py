@@ -59,6 +59,15 @@ class FeatureMatrix:
         enabled = frozenset(enabled)
         conflicts = self.conflicts(enabled)
         blocked = {r["feature"] for r in conflicts}
+        # A diagnostic must not describe a dependent as ready when one of
+        # its declared prerequisites is incompatible. The validated graph is
+        # acyclic; this fixed-point scan never changes config or admission.
+        while True:
+            inherited = {key for key in enabled
+                         if set(self.graph[key].requires) & blocked}
+            if inherited <= blocked:
+                break
+            blocked.update(inherited)
         peers = {r["id"]: r for r in inventory.get("components", []) if r.get("kind") == "native_service"}
         rows = []
         for key, feature in self.graph.items():

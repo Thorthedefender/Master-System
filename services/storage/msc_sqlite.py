@@ -47,11 +47,15 @@ def sqlite_health(db_path: str | Path) -> dict[str, Any]:
         }
 
     try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10.0)
+        con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=10.0)
         con.row_factory = sqlite3.Row
         con.execute(f"PRAGMA busy_timeout={DEFAULT_BUSY_TIMEOUT_MS}")
         con.execute("PRAGMA foreign_keys=ON")
+        con.execute("PRAGMA query_only=ON")
+        con.execute("BEGIN")
         quick = [str(row[0]) for row in con.execute("PRAGMA quick_check").fetchall()]
+        # One violating row is sufficient to hold the integrity result. Do not expose raw row IDs.
+        fk_ok = con.execute("PRAGMA foreign_key_check").fetchone() is None
         journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
         synchronous = int(con.execute("PRAGMA synchronous").fetchone()[0])
         foreign_keys = int(con.execute("PRAGMA foreign_keys").fetchone()[0])
@@ -86,12 +90,13 @@ def sqlite_health(db_path: str | Path) -> dict[str, Any]:
 
     quick_ok = quick == ["ok"]
     return {
-        "ok": quick_ok,
+        "ok": quick_ok and fk_ok,
         "schema": DURABILITY_SCHEMA,
         "path": str(path),
         "exists": True,
         "size_bytes": int(path.stat().st_size),
         "quick_check": quick,
+        "foreign_key_check": "ok" if fk_ok else "violation",
         "journal_mode": journal_mode,
         "synchronous": synchronous,
         "foreign_keys": bool(foreign_keys),

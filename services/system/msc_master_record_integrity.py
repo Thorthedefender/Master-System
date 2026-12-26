@@ -57,6 +57,9 @@ def inspect_record(lane, row):
     if lane not in _LANES:
         raise ValueError("unknown_integrity_lane")
     key, json_field, _ = _LANES[lane]
+    if not isinstance(row, dict):
+        return {"integrity_status":"quarantined","lane":lane,"record_reference":None,
+                "reason":"invalid_record_shape","usable":False,"repair_required":True}
     reason = None
     try:
         if not _text(row.get(key)):
@@ -136,6 +139,7 @@ def repair_preview(path, query=""):
             "checked":len(rows),"validated":len(rows)-len(held),"quarantined":held,
             "total_count":total,"limit":limit,"offset":offset,"has_more":more,
             "next_offset":offset+len(rows) if more and offset+len(rows)<=MAX_OFFSET else None,
+            "pagination_ceiling_reached":more and offset+len(rows)>MAX_OFFSET,
             "complete_scope_checked":offset==0 and not more,
             "repair_preview":{"recommended_action":"owner_review_original_evidence" if held else "none_for_page",
                               "automatic_repair":False,"reconstruction_performed":False},

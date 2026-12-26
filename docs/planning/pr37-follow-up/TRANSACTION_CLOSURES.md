@@ -1,0 +1,125 @@
+# PR51 numbered transaction closure register — batches 10–24
+
+Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift to finishing and closing numbered transactions. This is the active follow-up **local engineering closure** record; the original 500-row handoff remains immutable. A closure means the originally declared implementation slice has passed its targeted local acceptance and adverse checks, and actual native source wiring has been reviewed. It does not certify an untested deployment, full runtime integration, or owner/product acceptance; those gates remain visible. If later source drift or contrary evidence invalidates a closure, reopen the affected local engineering item instead of silently retaining success.
+
+| Original ID | Declared local engineering closure | Remaining acceptance |
+|---|---|---|
+| PR37-004 | LOCAL_ENGINEERING_CLOSED — declared local inventory and injected observation evidence | Actual peer/host reachability, socket timeout, native HTTP and complete inventory acceptance pending. |
+| PR37-006 | LOCAL_ENGINEERING_CLOSED — declared local bounded dependency projection | Actual native HTTP, observed topology/peer timeout, full installed-system and owner acceptance pending. |
+| PR37-009 | LOCAL_ENGINEERING_CLOSED — declared local boot readiness state machine | Actual managed boot, native HTTP, migrations, peer/host and continuous readiness/owner acceptance pending. |
+| PR37-011 | LOCAL_ENGINEERING_CLOSED — declared local committed snapshot persistence | Actual managed startup, power-loss/host, historical-volume and formal acceptance pending; no freshness guarantee. |
+| PR37-016 | LOCAL_ENGINEERING_CLOSED — declared local expected-version persistence | Actual native/host, cross-store and deployed historical data acceptance pending; legacy unconditional writes not fenced. |
+| PR37-017 | LOCAL_ENGINEERING_CLOSED — declared operation-health diagnostic projection | Actual peer refresh/health, native HTTP, authenticated permission evaluation, host and full project acceptance pending. |
+| PR37-019 | LOCAL_ENGINEERING_CLOSED — declared local audit metadata checkpoint | Actual native/host, caller authorization, deployed historical migration/retention pending; no external delivery. |
+| PR37-020 | LOCAL_ENGINEERING_CLOSED — declared audit metadata reconciliation/receipt integrity | Actual native/host, broader reconciliation/historical-volume and owner acceptance pending. |
+| PR37-021 | LOCAL_ENGINEERING_CLOSED — strict versioned Master bootstrap configuration subset | Actual managed boot/host deployment review; other service/domain environment parsers are outside this declared slice. |
+| PR37-022 | LOCAL_ENGINEERING_CLOSED — redacted startup configuration provenance subset | Actual HTTP/host and independent caller-authorization verification; process-local activation ID is not a durable rollout revision (separate rollout scope). |
+| PR37-023 | LOCAL_ENGINEERING_CLOSED — declared resource rollout preview and inert denial | Actual native/peer/host and wider config impact acceptance pending. |
+| PR37-024 | LOCAL_ENGINEERING_CLOSED — revision-fenced disposable storage activation/rollback | Actual native HTTP, deployed volume, cross-service atomicity and owner acceptance pending. |
+| PR37-025 | LOCAL_ENGINEERING_CLOSED — declared feature dependency matrix | Native integration, actual peer/host acceptance pending; no expanded permission or exposure. |
+| PR37-026 | LOCAL_ENGINEERING_CLOSED — declared disposable diagnostic fixture isolation | Actual full application transport/OS isolation, native HTTP subprocess, external identity and owner acceptance pending. |
+| PR37-031 | LOCAL_ENGINEERING_CLOSED — composite per-store observation subset | Actual HTTP/host integration, broader stores and cross-service acceptance pending. |
+| PR37-033 | LOCAL_ENGINEERING_CLOSED — declared local lifecycle state invariants | Actual managed host/worker lifecycle, process lease and formal acceptance pending. |
+| PR37-034 | LOCAL_ENGINEERING_CLOSED — dependency-ordered master.db migration registry | Deployed historical-volume and rollback acceptance; independent other store migrations pending. |
+| PR37-036 | LOCAL_ENGINEERING_CLOSED — bounded redacted state export schema | Actual HTTPS, owner grant provisioning/rotation, host and native integration acceptance pending. |
+| PR37-038 | LOCAL_ENGINEERING_CLOSED — declared evidence-only reconstruction preview | Actual native/host/owner acceptance and independent historical provenance pending; no restoration. |
+| PR37-041 | LOCAL_ENGINEERING_CLOSED — declared managed application environment-root guard | Actual managed startup/host, OS isolation/network/mount and owner acceptance pending. |
+
+**Local engineering closures: 20/500. Formal VERIFIED: 0/500.** These twenty were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+
+## PR37-021 — Configuration schema
+
+Original minimum: reject unknown critical keys and conflicting limits. Mandatory package: strict versioned parser, bounds, dependency checks, explicit defaults, malformed numeric and unknown-critical-key adverse scenario. Earlier submitted implementation `fc9c97e39f86276a1f031de0af351b603a6fecc5` defines the reserved Master bootstrap/proxy/connector subset.
+
+Closure evidence:
+- Existing parser is profile-scoped and immutable; explicit default/environment source, version, integer/timeout, boolean and known-key restrictions remain in place. Six new tests cover every applicable profile, defaults and immutable maps, three reserved namespaces, invalid types/version and port bounds, proxy/upload limits and timeout bounds, rejection without changing an existing config, and actual script preflight placement.
+- Two previous selected methods passed again (existing malformed flags, numeric, URL, token dependency and conflicting limits). **8/8 methods, six new**, including explicit negative/fault subcases.
+- Source AST confirms all four actual entrypoint script guards call the common claim entrypoint before lower-layer import/state initialization, and claim performs config parse before preflight, lease or binding. This is static native wiring evidence, not an actual boot or live authority test.
+- No runtime correction was required: inspected declared criterion already satisfies these verified cases. No parser, environment, route, public remote settings, permissions or deployment were modified.
+
+## PR37-022 — Configuration provenance
+
+Original minimum: report effective value source and revision without secrets. Mandatory package: effective source/precedence, redacted revision diff, deterministic fingerprint, secret marker excluded. Earlier implementation `6f06117ba3a4fd0fca02a4f26933e1c635e4593b` supplies this within the declared startup subset, with a process-local activation ID.
+
+Closure evidence:
+- Existing projection distinguishes default/environment, private configured status, active/candidate and source/value drift; it does not serialize or fingerprint raw private values. Six new tests cover all four profiles, public revision and exact source labels, private fields and markers, private-only drift preserving public fingerprint, invalid candidate retaining active projection, unmanaged/wrong-profile denial of active revision and native read-only GET route inheritance.
+- Two previous selected methods passed again (deterministic precedence, redaction, private-only/source-only drift and invalid candidate). **8/8 methods, six new**. Private fixture markers not present in serialized results; no actual credentials used.
+- Source AST confirms the existing base GET returns the pure provenance projection and the three derived handlers retain inherited fallback. No runtime/HTTP handler boot or host acceptance.
+- No runtime correction required within the declared subset. Durable activation/rollback revision is a different transaction; no new authority or activation mechanism.
+
+## Reproducibility
+
+Exact source blobs independently matched on the reviewed base:
+
+| Path | Git blob |
+|---|---|
+| services/system/msc_master_config.py | `28854d3e3b8036ee7e321c8a53204aa822eb3f0d` |
+| services/system/msc_master_config_provenance.py | `6a9649f90833a3c53acceb0c400a51be8707ade2` |
+| services/system/msc_master_feature_matrix.py | `775cd56c5bc9677d7880ebc55d3ca45f53a660d2` |
+| services/system/msc_master_ownership.py | `26055814070e978512000929ece40edbcb7ca4b8` |
+| server.py | `496cf48dabbf7234a88f02d12462665d04e05434` |
+| server_integrated.py | `9974a16ab60a241c6eb58753c260f5a80004aa72` |
+| server_attention_integrated.py | `2f768b3d258f473ff947d05fa44cfbe5f39fa8e3` |
+| server_runtime.py | `4cf40e34368b3611a06edc879b6f09829e5d89e3` |
+| tests/test_pr37_master_config.py | `8e1d34812018d0201d3fcb1211a552289e221b2d` |
+| tests/test_pr37_config_provenance.py | `d306a6fc9bb276a336ac4a4dc2f31f1564808f26` |
+
+With these exact source inputs, targeted local runs of both original test classes and `tests/test_pr51_config_transaction_closure.py` produced 16/16 passes (four earlier selected methods rerun; twelve new distinct methods). The isolated invocation added a Python audit guard against socket, subprocess and process-execution operations, with zero forbidden attempts. It imported only the pure configuration/projection modules and their declared feature-matrix dependency, and inspected server/ownership source as AST text. No live state, network or deployment, no actual runtime start and no CI. Pending independent native boot, integration, suitable release gates and owner acceptance remain distinct.
+
+Previous PR51 batches recorded 126 distinct selected fixture methods. The twelve new methods here are separate evidence; the four rerun methods must not be counted again. Subsequent closure changes require an exact named evidence review.
+
+## Batch 11 storage closure detail
+
+See [PR37-031 and PR37-034 evidence](TRANSACTION_CLOSURES_BATCH_11.md). 20/20 isolated checks passed, including ten distinct new methods and ten previously selected methods rerun. Both declared scopes locally engineering-closed; no formal promotion.
+
+## Batch 12 feature dependency closure
+
+See [PR37-025 evidence](TRANSACTION_CLOSURES_BATCH_12.md). 9/9 selected checks (seven new, two prior rerun), plus 16/16 regression checks for PR37-021/022 after diagnostic correction; five local closures total, formal acceptance pending.
+
+## Batch 13 configuration rollout closures
+
+See [PR37-023 and PR37-024 evidence](TRANSACTION_CLOSURES_BATCH_13.md). 10/10 checks, eight newly counted and two previously counted rerun; seven local closures total, formal acceptance pending.
+
+## Batch 14 state export closure
+
+See [PR37-036 evidence](TRANSACTION_CLOSURES_BATCH_14.md). 12/12 isolated checks: six new and six prior rerun. Eight local closures total, formal acceptance pending.
+
+## Batch 15 reconstruction preview closure
+
+See [PR37-038 evidence](TRANSACTION_CLOSURES_BATCH_15.md). 11/11 local checks (six new, five rerun). Nine local closures total; formal acceptance pending.
+
+## Batch 16 environment separation closure
+
+See [PR37-041 evidence](TRANSACTION_CLOSURES_BATCH_16.md). 11/11 isolated checks (six new, five prior rerun); ten local closures total, formal acceptance pending.
+
+## Batch 17 lifecycle invariant closure
+
+See [PR37-033 evidence](TRANSACTION_CLOSURES_BATCH_17.md). 11/11 local checks (five new, six prior rerun); eleven local closures total, formal acceptance pending.
+
+## Batch 18 audit metadata closure
+
+See [PR37-019 and PR37-020 evidence](TRANSACTION_CLOSURES_BATCH_18.md). 13/13 isolated checks (eight new, five rerun); thirteen local closures total, formal acceptance pending.
+
+## Batch 19 revision fence closure
+
+See [PR37-016 evidence](TRANSACTION_CLOSURES_BATCH_19.md). 7/7 isolated checks (five new, two rerun); fourteen local closures total, formal acceptance pending.
+
+## Batch 20 snapshot persistence closure
+
+See [PR37-011 evidence](TRANSACTION_CLOSURES_BATCH_20.md). 7/7 isolated checks (five new, two rerun); fifteen local closures total, formal acceptance pending.
+
+## Batch 21 capability health closure
+
+See [PR37-017 evidence](TRANSACTION_CLOSURES_BATCH_21.md). 7/7 isolated checks (six new, one rerun), five adverse subcases reproduced and corrected; sixteen local closures total, formal acceptance pending.
+
+## Batch 22 inventory and topology closures
+
+See [PR37-004 and PR37-006 evidence](TRANSACTION_CLOSURES_BATCH_22.md). 13/13 isolated checks (eight new, five rerun); eighteen local closures total, formal acceptance pending.
+
+## Batch 23 diagnostic fixture isolation closure
+
+See [PR37-026 evidence](TRANSACTION_CLOSURES_BATCH_23.md). 9/9 isolated checks (seven new, two rerun); nineteen local closures total, formal acceptance pending.
+
+## Batch 24 local boot readiness closure
+
+See [PR37-009 evidence](TRANSACTION_CLOSURES_BATCH_24.md). 9/9 isolated checks (six new, three rerun); twenty local closures total, formal acceptance pending.

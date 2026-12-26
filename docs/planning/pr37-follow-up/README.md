@@ -1,0 +1,94 @@
+# PR37 unfinished deliverables — follow-up draft
+
+**Source:** [PR #37](https://github.com/Thorthedefender/Master-System/pull/37), exact reviewed head [`dd6b27737d76ff595b8ec5a594ae86164de7c750`](https://github.com/Thorthedefender/Master-System/commit/dd6b27737d76ff595b8ec5a594ae86164de7c750), 2026-12-26. **Status: draft follow-up implementation started.** Original handoff statuses remain pinned; record new repairs and distinct validation evidence separately. No release or owner acceptance is implied.
+
+## Scope at handoff
+
+PR37 has accumulated substantial submitted implementation and supporting evidence. The owner requested one follow-up draft capturing every unfinished deliverable, rather than continuing to expand the existing PR. This follow-up originated stacked on the exact PR37 source to avoid duplicating the existing implementation. The owner subsequently directed the PR37 merge; main is now at `3956215032997cd2d79ab5b1a5444a77c57fb964`. The automatic deployment workflow is manually disabled and the deployment-approved ref remains on PR36. PR38–42 are not modified or reordered. Retargeting, any merge, changes to transaction statuses, CI run or deployment require appropriate separate review.
+
+The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) is the source of truth. All 500 canonical entries and all 500 detailed rows match exactly by transaction ID, title and status. The full [unfinished-deliverable index](UNFINISHED_DELIVERABLES.md) carries the original IDs and statuses; the [additional open evidence and blockers register](OPEN_EVIDENCE_AND_BLOCKERS.md) retains the non-numbered gates. No entry is silently reclassified. The original detailed criteria, repair/upgrade/adverse-scenario packages and historical evidence remain in the original documents.
+
+| Workstream IDs | Original workstream | Implemented, validation pending | Partial, validation pending | Open |
+|---|---|---:|---:|---:|
+| 001–050 | [Architecture and system awareness](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-01-architecture-awareness.md) | 50 | 0 | 0 |
+| 051–100 | [Advanced reasoning and contextual intelligence](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-02-reasoning-context.md) | 48 | 2 | 0 |
+| 101–150 | [Planning, prioritization and decision-making](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-03-planning-decisions.md) | 20 | 30 | 0 |
+| 151–200 | [Autonomous operation and task management](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-04-autonomy-tasks.md) | 2 | 32 | 16 |
+| 201–250 | [Tool execution and cognitive fabric coordination](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-05-tools-fabric.md) | 0 | 0 | 50 |
+| 251–300 | [Whole-system integration and subsystem management](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-06-subsystem-integration.md) | 0 | 0 | 50 |
+| 301–350 | [Memory, learning and adaptive intelligence](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-07-memory-adaptation.md) | 0 | 0 | 50 |
+| 351–400 | [Self-diagnostics, fault recovery and continuity](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-08-reliability-recovery.md) | 0 | 0 | 50 |
+| 401–450 | [Authority, security, oversight and guardrails](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-09-authority-governance.md) | 0 | 0 | 50 |
+| 451–500 | [Performance, scalability and operational acceptance](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/workstream-10-performance-acceptance.md) | 0 | 0 | 50 |
+| **All 500** | **Total** | **120** | **64** | **316** |
+
+**380 unfinished implementation deliverables** (64 partial + 316 open); **120 submitted implementation entries still need validation**. All 500 lack recorded formal verification; 184 have submissions. Transaction 00 operational baseline is an additional unfinished evidence item. An implemented-pending row is not equivalent to a passed test or owner acceptance.
+
+## Follow-up review boundaries
+
+- Carry all 500 items as the outstanding-work inventory until independently verified or explicitly deferred. Retain the 120 current implementation submissions and all earlier repair evidence, rather than reimplementing them.
+- Keep 64 partial entries separate from 316 untouched/open entries; preserve the original IDs, dependency relationships, and workstream scope. The first open numbered entry remains PR37-185. Do not skip actual prerequisites or assume prior passes apply to changed source.
+- The draft is an inventory and review handoff, not authorization for automation, production access, wider permissions, release, or deployment. Existing owner review and safety gates remain intact. Scope requiring additional review remains pending.
+- Subsequent engineering batches should record the exact affected entries, source revisions, evidence, results, remaining limits and blockers. Keep validation evidence distinct from implementation and owner acceptance.
+- Keep PR38–42's reservations and scopes intact until the owner determines the sequence following this split. The initial handoff contained documentation only. The first follow-up changes test evidence, not runtime behavior or workflows.
+
+## Follow-up evidence progress
+
+- [Validation batch 01](VALIDATION_BATCH_01.md): 77 distinct fixture methods passed across 25 original transaction IDs, 16 bounded local validation suites complete and nine partial local evidence; no formal status promotion.
+
+- [Validation batch 02](VALIDATION_BATCH_02.md): 49/49 distinct fixture methods across 17 additional IDs, 12 bounded suites complete and five partial local evidence. Combined batches: 126 passes, 42 IDs, 28 bounded suites complete and 14 partial. PR51 batch-01 hosted Ingest CI passed (1,022 pass, one skip); no formal numbered promotion.
+
+- [Repair batch 03](REPAIR_BATCH_03.md): PR37-479 partial implementation, bounded notification polling; 19/19 isolated checks, four reproduced failures on baseline. Original ledger unchanged.
+
+- [Repair batch 04](REPAIR_BATCH_04.md): audit chronology presentation, seven reproduced failures fixed; 15/15 isolated checks. Related to PR37-449, not numbered acceptance.
+
+- [Repair batch 05](REPAIR_BATCH_05.md): calendar scope/summary presentation, eight reproduced failures fixed; 16/16 isolated checks. No formal numbered promotion.
+
+- [Repair batch 06](REPAIR_BATCH_06.md): Medical Node aggregate count presentation; nine reproduced failures fixed, 12/12 synthetic checks. No clinical, access-control or numbered acceptance claim.
+
+- [Repair batch 07](REPAIR_BATCH_07.md): lineage graph pointer interaction and local layout preservation; 18/18 synthetic checks, ten reproduced failures fixed. No numbered acceptance claim.
+
+- [Batch 08 evidence index](EVIDENCE_INDEX.md): 500 IDs reconciled, 91 unique previously pinned input paths checked against the current tree, 15/15 documentation-contract checks; no numbered promotion.
+
+- [Repair batch 09](REPAIR_BATCH_09.md): scoped event metric presentation, sample coverage and unavailable percentiles; 13/13 isolated checks, nine reproduced failures fixed. No numbered acceptance claim.
+
+- [Batch 10 numbered closure register](TRANSACTION_CLOSURES.md): PR37-021 and PR37-022 locally engineering-closed within their declared scope, 16/16 targeted methods passed including 12 new; formal integration and owner acceptance pending.
+
+- [Batch 11 storage closures](TRANSACTION_CLOSURES_BATCH_11.md): PR37-031 and PR37-034 locally engineering-closed within declared scope, 20/20 targeted checks including 10 new; four total local closures, formal acceptance pending.
+
+## Source references
+
+- [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)
+- [Original blocker register](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/BLOCKER_REGISTER.md)
+- [Original PR37 proposal](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/PR37-master-ai-hardening.md)
+- [Latest ordinary notification-inbox evidence](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/architecture/pr37-notification-inbox-evidence.md) — independently tested, not a numbered status promotion
+
+- [Batch 12 feature dependency closure](TRANSACTION_CLOSURES_BATCH_12.md): PR37-025 locally engineering-closed; inherited incompatible diagnostic corrected; 9/9 targeted methods plus 16/16 local configuration/provenance regression checks. Five local closures total.
+
+- [Batch 13 configuration rollout closures](TRANSACTION_CLOSURES_BATCH_13.md): PR37-023 and PR37-024 locally engineering-closed; 10/10 targeted pure and disposable SQLite checks, eight newly counted. Seven local closures total. No formal acceptance.
+
+- [Batch 14 state export closure](TRANSACTION_CLOSURES_BATCH_14.md): PR37-036 locally engineering-closed; 12/12 isolated checks (six new, six rerun), all five declared lanes, redaction/roundtrip and strict schema. Eight local closures total.
+
+- [Batch 15 reconstruction preview closure](TRANSACTION_CLOSURES_BATCH_15.md): PR37-038 locally engineering-closed; 11/11 synthetic checks (six new, five rerun); no reconstruction or repair. Nine local closures total.
+
+- [Batch 16 environment separation closure](TRANSACTION_CLOSURES_BATCH_16.md): PR37-041 locally engineering-closed for declared application root guard; 11/11 isolated checks (six new, five rerun). Ten local closures total.
+
+- [Batch 17 lifecycle invariant closure](TRANSACTION_CLOSURES_BATCH_17.md): PR37-033 locally engineering-closed; 11/11 disposable state checks (five new, six rerun), no live worker execution. Eleven local closures total.
+
+- [Batch 18 audit metadata closures](TRANSACTION_CLOSURES_BATCH_18.md): PR37-019 and PR37-020 locally engineering-closed; 13/13 disposable ledger checks (eight new, five rerun); no external subscriber or authoritative repair. Thirteen local closures total.
+
+- [Batch 19 revision fence closure](TRANSACTION_CLOSURES_BATCH_19.md): PR37-016 locally engineering-closed for declared expected-version persistence; 7/7 disposable store checks (five new, two rerun). Fourteen local closures total.
+
+- [Batch 20 snapshot persistence closure](TRANSACTION_CLOSURES_BATCH_20.md): PR37-011 locally engineering-closed for declared bounded committed snapshot restoration; 7/7 disposable checks (five new, two rerun). Fifteen local closures total.
+
+- [Batch 21 capability health closure](TRANSACTION_CLOSURES_BATCH_21.md): PR37-017 locally engineering-closed for declared read-only health diagnostics; five malformed gate subcases fixed, 7/7 checks (six new, one rerun). Sixteen local closures total.
+
+- [Batch 22 inventory and topology closures](TRANSACTION_CLOSURES_BATCH_22.md): PR37-004 and PR37-006 locally engineering-closed within declared local diagnostic projections; 13/13 synthetic checks (eight new, five rerun). Eighteen local closures total.
+
+- [Batch 23 diagnostic fixture closure](TRANSACTION_CLOSURES_BATCH_23.md): PR37-026 locally engineering-closed for declared diagnostic harness; 9/9 synthetic checks (seven new, two rerun). Nineteen local closures total.
+
+- [Batch 24 local boot readiness closure](TRANSACTION_CLOSURES_BATCH_24.md): PR37-009 locally engineering-closed for declared boot state machine; 9/9 synthetic checks (six new, three rerun). Twenty local closures total.
+
+- [Batch 25 partial inspection and corruption evidence](PARTIAL_EVIDENCE_BATCH_25.md): PR37-035/037, 11/11 local checks (five new, six rerun); corrected malformed-row quarantine and explicit pagination ceiling. Both remain partial; native guard/sync acceptance pending.
+
+- [Batch 26 database integrity partial implementation](PARTIAL_EVIDENCE_BATCH_26.md): PR37-372, fixed local SQLite diagnostic false-positive FK integrity and exact-path handling; 5/5 new checks, 23/23 prior regression reruns. Native mutation preflight, lock timing and host acceptance pending; original OPEN remains frozen.

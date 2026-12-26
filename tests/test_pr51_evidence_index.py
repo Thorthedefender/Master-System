@@ -1,0 +1,304 @@
+"""Validate documentation reconciliation without importing any MSC runtime."""
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+SPEC = importlib.util.spec_from_file_location(
+    "pr51_evidence_index", Path(__file__).resolve().parents[1] / "scripts/pr51_evidence_index.py"
+)
+INDEX = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(INDEX)
+
+
+class EvidenceIndexTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.inputs = INDEX.read_docs()
+
+    def modify(self, file, old, new):
+        inputs = dict(self.inputs)
+        raw = inputs[file]
+        self.assertIn(old, raw)
+        inputs[file] = raw.replace(old, new, 1)
+        return inputs
+
+    def assert_rejected(self, inputs):
+        with self.assertRaises((ValueError, KeyError)):
+            INDEX.build_index(inputs)
+
+    def test_all_frozen_ids_and_statuses_remain_intact(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(list(report["transactions"]), [f"PR37-{i:03d}" for i in range(1, 501)])
+        self.assertEqual(report["original_status_counts"], INDEX.STATUSES)
+        self.assertEqual(report["follow_up_evidence_counts"], {
+            INDEX.PARTIAL: 14, INDEX.BOUNDED: 28, "NO_INDEXED_BATCH_EVIDENCE": 456,
+            "RELATED_PRESENTATION_REPAIR": 1, "PARTIAL_IMPLEMENTATION_REPAIR": 1,
+        })
+
+    def test_shared_methods_not_double_counted(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["distinct_selected_fixture_methods"], 126)
+        self.assertEqual(report["batches"]["01"]["distinct_selected_methods"], 77)
+        self.assertEqual(report["batches"]["02"]["distinct_selected_methods"], 49)
+        for one, other in (("PR37-010", "PR37-032"), ("PR37-032", "PR37-010")):
+            e = report["transactions"][one]["follow_up_evidence"]
+            self.assertEqual(e["shared_methods_with"], other)
+            self.assertEqual(e["selected_methods"], 6)
+
+    def test_related_repairs_not_fixture_completion_or_formal_promotion(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        self.assertEqual(rows["PR37-479"]["original_status"], "OPEN")
+        self.assertEqual(rows["PR37-479"]["follow_up_evidence"]["evidence_state"], "PARTIAL_IMPLEMENTATION_REPAIR")
+        self.assertEqual(rows["PR37-449"]["original_status"], "OPEN")
+        self.assertEqual(rows["PR37-449"]["follow_up_evidence"]["evidence_state"], "RELATED_PRESENTATION_REPAIR")
+        self.assertNotIn("selected_methods", rows["PR37-479"]["follow_up_evidence"])
+        self.assertEqual(rows["PR37-185"]["follow_up_evidence"]["evidence_state"], "NO_INDEXED_BATCH_EVIDENCE")
+
+    def test_source_pins_deduplicated_without_claiming_runtime_validation(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["unique_declared_source_pins"], 91)
+        self.assertEqual(report["batches"]["01"]["declared_source_pins"], 53)
+        self.assertEqual(report["batches"]["02"]["declared_source_pins"], 91)
+        self.assertIn("no tests rerun", report["note"])
+
+    def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["local_engineering_closed"], 20)
+        self.assertEqual(report["local_engineering_not_closed"], 480)
+        self.assertEqual(report["additional_distinct_closure_checks"], 105)
+        self.assertEqual(report["formal_verified"], 0)
+        for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
+            row = report["transactions"][id_]
+            self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
+            self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
+            self.assertEqual(row["closure"]["formal_acceptance"], "PENDING")
+        self.assertEqual(report["transactions"]["PR37-035"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_rollout_closure_counts_and_separate_standalone_evidence(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        for id_, new, old in (("PR37-023", 3, 2), ("PR37-024", 5, 0)):
+            c = rows[id_]["closure"]
+            self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (new, old))
+            self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_13.md")
+        self.assertEqual(rows["PR37-024"]["follow_up_evidence"]["evidence_state"], "NO_INDEXED_BATCH_EVIDENCE")
+        self.assertEqual(rows["PR37-024"]["local_engineering_status"], INDEX.CLOSED)
+
+    def test_unapproved_standalone_closure_rejected(self):
+        from unittest.mock import patch
+        with patch.dict(INDEX.STANDALONE_LOCAL_CLOSURES, {}, clear=True):
+            self.assert_rejected(self.inputs)
+
+    def test_changed_rollout_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_13.md", b"PR37-024", b"PR37-999"))
+
+    def test_export_closure_counts_and_adjacent_partial_ids(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        c = rows["PR37-036"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 6))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_14.md")
+        for id_ in ("PR37-035", "PR37-037"):
+            self.assertEqual(rows[id_]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_export_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_14.md", b"PR37-036", b"PR37-999"))
+
+    def test_preview_closure_counts_and_corruption_gap(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        c = rows["PR37-038"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 5))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_15.md")
+        self.assertEqual(rows["PR37-037"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_reconstruction_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_15.md", b"PR37-038", b"PR37-999"))
+
+    def test_environment_closure_counts_and_not_host_acceptance(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        c = rows["PR37-041"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 5))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_16.md")
+        self.assertIn("OS isolation",c["scope_and_remaining_gate"])
+        self.assertEqual(c["formal_acceptance"],"PENDING")
+
+    def test_changed_environment_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_16.md", b"PR37-041", b"PR37-999"))
+
+    def test_lifecycle_invariant_claim_not_live_lifecycle_acceptance(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        c = rows["PR37-033"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (5, 6))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_17.md")
+        for id_ in ("PR37-010", "PR37-032"):
+            self.assertEqual(rows[id_]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_lifecycle_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_17.md", b"PR37-033", b"PR37-999"))
+
+    def test_subscription_metadata_closure_counts_not_external_acceptance(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        for id_, old in (("PR37-019", 3), ("PR37-020", 2)):
+            c = rows[id_]["closure"]
+            self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (4, old))
+            self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_18.md")
+            self.assertEqual(c["formal_acceptance"],"PENDING")
+
+    def test_changed_subscription_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_18.md", b"PR37-019", b"PR37-999"))
+
+    def test_supplemental_partial_does_not_promote_or_double_count(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["additional_distinct_partial_checks"],10)
+        self.assertEqual(report["local_engineering_closed"],20)
+        for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
+            row=report["transactions"][id_]
+            self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
+            self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+            self.assertEqual((row["supplemental_partial"]["new_selected_methods"],
+                              row["supplemental_partial"]["previous_methods_rerun"]),(new,old))
+            self.assertNotIn("closure",row)
+
+    def test_new_open_integrity_partial_does_not_promote_frozen_status(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-372"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["follow_up_evidence"]["evidence_state"],"NO_INDEXED_BATCH_EVIDENCE")
+        self.assertEqual(row["supplemental_partial"]["new_selected_methods"],5)
+        self.assertEqual(row["supplemental_partial"]["previous_methods_rerun"],0)
+        self.assertNotIn("closure",row)
+
+    def test_changed_standalone_partial_evidence_rejected(self):
+        self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_26.md", b"PR37-372", b"PR37-999"))
+
+    def test_changed_partial_evidence_rejected(self):
+        self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_25.md", b"PR37-035", b"PR37-999"))
+
+    def test_boot_readiness_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-009"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 3))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_24.md")
+        self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_boot_readiness_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_24.md", b"PR37-009", b"PR37-999"))
+
+    def test_fixture_isolation_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-026"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (7, 2))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_23.md")
+        self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_fixture_isolation_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_23.md", b"PR37-026", b"PR37-999"))
+
+    def test_inventory_topology_counts_and_pending_native_scope(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        for id_, old in (("PR37-004", 2), ("PR37-006", 3)):
+            c = rows[id_]["closure"]
+            self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (4, old))
+            self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_22.md")
+            self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_inventory_topology_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_22.md", b"PR37-004", b"PR37-999"))
+
+    def test_capability_health_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-017"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 1))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_21.md")
+        self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_capability_health_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_21.md", b"PR37-017", b"PR37-999"))
+
+    def test_snapshot_persistence_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-011"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (5, 2))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_20.md")
+        self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_snapshot_persistence_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_20.md", b"PR37-011", b"PR37-999"))
+
+    def test_revision_fence_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-016"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (5, 2))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_19.md")
+        self.assertEqual(c["formal_acceptance"],"PENDING")
+
+    def test_changed_revision_fence_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_19.md", b"PR37-016", b"PR37-999"))
+
+    def test_storage_closure_counts_not_double_counted(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        for id_, prior in (("PR37-031", 3), ("PR37-034", 7)):
+            closure = rows[id_]["closure"]
+            self.assertEqual(closure["new_selected_methods"], 5)
+            self.assertEqual(closure["previous_methods_rerun"], prior)
+            self.assertEqual(closure["report"], "TRANSACTION_CLOSURES_BATCH_11.md")
+
+    def test_feature_matrix_closure_counts_and_pending_acceptance(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        closure = rows["PR37-025"]["closure"]
+        self.assertEqual((closure["new_selected_methods"], closure["previous_methods_rerun"]), (7, 2))
+        self.assertEqual(closure["report"], "TRANSACTION_CLOSURES_BATCH_12.md")
+        self.assertEqual(rows["PR37-037"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_feature_matrix_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_12.md", b"PR37-025", b"PR37-999"))
+
+    def test_missing_storage_closure_reference_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_11.md", b"PR37-034", b"PR37-999"))
+
+    def test_changed_closure_claim_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES.md", b"Formal VERIFIED: 0/500", b"Formal VERIFIED: 2/500"))
+
+    def test_changed_inventory_text_rejected_even_with_same_status_counts(self):
+        self.assert_rejected(self.modify(INDEX.INVENTORY, b"Runtime ownership map", b"Changed title"))
+
+    def test_duplicate_inventory_id_rejected(self):
+        self.assert_rejected(self.modify(INDEX.INVENTORY, b"| PR37-002 |", b"| PR37-001 |"))
+
+    def test_unknown_evidence_id_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"PR37-001 Runtime", b"PR37-999 Runtime"))
+
+    def test_evidence_title_mismatch_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Runtime ownership map", b"Modified title"))
+
+    def test_nonsuccessful_method_counts_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"| 3/3 |", b"| 2/3 |"))
+
+    def test_shared_method_count_conflict_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Lifecycle evidence | 6/6", b"Lifecycle evidence | 7/7"))
+
+    def test_unrecognized_formal_status_not_accepted_as_local_evidence(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_02.md", b"| PARTIAL_LOCAL_EVIDENCE |", b"| VERIFIED |"))
+
+    def test_source_manifest_conflict_rejected(self):
+        inputs = dict(self.inputs)
+        name = "BATCH_02_SOURCE_PINS.json"
+        manifest = json.loads(inputs[name])
+        manifest["files"][0]["sha"] = "0" * 40
+        inputs[name] = json.dumps(manifest).encode()
+        self.assert_rejected(inputs)
+
+    def test_duplicate_source_pin_rejected(self):
+        inputs = dict(self.inputs)
+        name = "BATCH_01_SOURCE_PINS.json"
+        manifest = json.loads(inputs[name])
+        manifest["files"][1] = manifest["files"][0]
+        inputs[name] = json.dumps(manifest).encode()
+        self.assert_rejected(inputs)
+
+    def test_changed_witness_prose_rejected_even_when_counts_match(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Owner inventory uniqueness", b"Unreviewed witness"))
+
+    def test_missing_repair_reference_rejected(self):
+        inputs = dict(self.inputs)
+        inputs["REPAIR_BATCH_03.md"] = b"Unrelated report"
+        self.assert_rejected(inputs)
+
+
+if __name__ == "__main__":
+    unittest.main()

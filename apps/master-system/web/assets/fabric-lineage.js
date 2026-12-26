@@ -10,6 +10,7 @@
   let positions=new Map();
   let view={x:0,y:0,scale:1};
   let pointer=null;
+  let suppressedNodeClick=null;
   let selected=null;
   let loaded=false;
   let kind='all';
@@ -189,11 +190,13 @@
     document.querySelectorAll('#lineage-node-layer [data-node-id]').forEach(group=>{
       group.addEventListener('pointerdown',event=>{
         event.stopPropagation();
+        if(pointer||event.button!==0)return;
+        suppressedNodeClick=null;
         const id=group.dataset.nodeId;
         const p=worldPoint(event);
         const current=positions.get(id)||{x:0,y:0};
         pointer={
-          mode:'node',id,
+          mode:'node',id,pointerId:event.pointerId,
           start:p,
           origin:{...current},
           moved:false
@@ -204,6 +207,11 @@
       group.addEventListener('click',event=>{
         event.stopPropagation();
         if(pointer?.moved)return;
+        // A browser click may follow pointerup after the drag state was cleared.
+        if(event.detail!==0&&suppressedNodeClick===group.dataset.nodeId){
+          suppressedNodeClick=null;
+          return;
+        }
         selected=group.dataset.nodeId;
         render();
       });
@@ -228,17 +236,19 @@
   function initInteractions(){
     const svg=$('lineage-graph');if(!svg)return;
     svg.addEventListener('pointerdown',event=>{
-      if(event.target.closest?.('[data-node-id]'))return;
+      if(pointer||event.button!==0||event.target.closest?.('[data-node-id]'))return;
+      suppressedNodeClick=null;
       const p=svgPoint(event);
-      pointer={mode:'pan',start:p,origin:{x:view.x,y:view.y},moved:false};
+      pointer={mode:'pan',pointerId:event.pointerId,start:p,origin:{x:view.x,y:view.y},moved:false};
       svg.setPointerCapture?.(event.pointerId);
     });
     svg.addEventListener('pointermove',event=>{
-      if(!pointer)return;
+      if(!pointer||event.pointerId!==pointer.pointerId)return;
       if(pointer.mode==='node'){
         const p=worldPoint(event);
         const dx=p.x-pointer.start.x,dy=p.y-pointer.start.y;
         if(Math.abs(dx)+Math.abs(dy)>2)pointer.moved=true;
+        if(!pointer.moved)return;
         positions.set(pointer.id,{
           x:pointer.origin.x+dx,
           y:pointer.origin.y+dy
@@ -248,18 +258,32 @@
         const p=svgPoint(event);
         const dx=p.x-pointer.start.x,dy=p.y-pointer.start.y;
         if(Math.abs(dx)+Math.abs(dy)>2)pointer.moved=true;
+        if(!pointer.moved)return;
         view.x=pointer.origin.x+dx;
         view.y=pointer.origin.y+dy;
         applyTransform();
       }
     });
-    const finish=()=>{
-      if(pointer?.mode==='node')saveLayout();
-      document.querySelectorAll('.lineage-node.dragging').forEach(x=>x.classList.remove('dragging'));
+    const finish=(event,cancelled=false)=>{
+      if(!pointer||event.pointerId!==pointer.pointerId)return;
+      const gesture=pointer;
       pointer=null;
+      if(gesture.mode==='node'&&gesture.moved){
+        suppressedNodeClick=gesture.id;
+        if(cancelled){
+          positions.set(gesture.id,gesture.origin);
+          renderGeometry();
+        }else saveLayout();
+      }else if(gesture.mode==='pan'&&gesture.moved&&cancelled){
+        view.x=gesture.origin.x;
+        view.y=gesture.origin.y;
+        applyTransform();
+      }
+      document.querySelectorAll('.lineage-node.dragging').forEach(x=>x.classList.remove('dragging'));
     };
-    svg.addEventListener('pointerup',finish);
-    svg.addEventListener('pointercancel',finish);
+    svg.addEventListener('pointerup',event=>finish(event));
+    svg.addEventListener('pointercancel',event=>finish(event,true));
+    svg.addEventListener('lostpointercapture',event=>finish(event,true));
     svg.addEventListener('wheel',event=>{
       event.preventDefault();
       const point=svgPoint(event);

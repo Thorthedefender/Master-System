@@ -1,9 +1,11 @@
-# PR51 numbered transaction closure register — batches 10–17
+# PR51 numbered transaction closure register — batches 10–18
 
 Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift to finishing and closing numbered transactions. This is the active follow-up **local engineering closure** record; the original 500-row handoff remains immutable. A closure means the originally declared implementation slice has passed its targeted local acceptance and adverse checks, and actual native source wiring has been reviewed. It does not certify an untested deployment, full runtime integration, or owner/product acceptance; those gates remain visible. If later source drift or contrary evidence invalidates a closure, reopen the affected local engineering item instead of silently retaining success.
 
 | Original ID | Declared local engineering closure | Remaining acceptance |
 |---|---|---|
+| PR37-019 | LOCAL_ENGINEERING_CLOSED — declared local audit metadata checkpoint | Actual native/host, caller authorization, deployed historical migration/retention pending; no external delivery. |
+| PR37-020 | LOCAL_ENGINEERING_CLOSED — declared audit metadata reconciliation/receipt integrity | Actual native/host, broader reconciliation/historical-volume and owner acceptance pending. |
 | PR37-021 | LOCAL_ENGINEERING_CLOSED — strict versioned Master bootstrap configuration subset | Actual managed boot/host deployment review; other service/domain environment parsers are outside this declared slice. |
 | PR37-022 | LOCAL_ENGINEERING_CLOSED — redacted startup configuration provenance subset | Actual HTTP/host and independent caller-authorization verification; process-local activation ID is not a durable rollout revision (separate rollout scope). |
 | PR37-023 | LOCAL_ENGINEERING_CLOSED — declared resource rollout preview and inert denial | Actual native/peer/host and wider config impact acceptance pending. |
@@ -16,7 +18,7 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 | PR37-038 | LOCAL_ENGINEERING_CLOSED — declared evidence-only reconstruction preview | Actual native/host/owner acceptance and independent historical provenance pending; no restoration. |
 | PR37-041 | LOCAL_ENGINEERING_CLOSED — declared managed application environment-root guard | Actual managed startup/host, OS isolation/network/mount and owner acceptance pending. |
 
-**Local engineering closures: 11/500. Formal VERIFIED: 0/500.** These eleven were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+**Local engineering closures: 13/500. Formal VERIFIED: 0/500.** These thirteen were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -86,3 +88,7 @@ See [PR37-041 evidence](TRANSACTION_CLOSURES_BATCH_16.md). 11/11 isolated checks
 ## Batch 17 lifecycle invariant closure
 
 See [PR37-033 evidence](TRANSACTION_CLOSURES_BATCH_17.md). 11/11 local checks (five new, six prior rerun); eleven local closures total, formal acceptance pending.
+
+## Batch 18 audit metadata closure
+
+See [PR37-019 and PR37-020 evidence](TRANSACTION_CLOSURES_BATCH_18.md). 13/13 isolated checks (eight new, five rerun); thirteen local closures total, formal acceptance pending.

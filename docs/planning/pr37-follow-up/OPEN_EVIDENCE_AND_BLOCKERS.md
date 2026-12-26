@@ -36,3 +36,8 @@ The source merge of PR37 into main at `3956215032997cd2d79ab5b1a5444a77c57fb964`
 Owner-approved automatic PR51 Ingest Node Tests [run #51965287762](https://github.com/Thorthedefender/Master-System/actions/runs/51965287762) passed on exact `10eefe9c2598c5fb362c72dab4b79ba0ff185f0b` (attempt 1). The job logs report 1,022 passed, one skipped and no failures; the former navigation test passed. The old main merge still has the recorded failed run and no production acceptance. This fixes the observed CI failure on the follow-up, not outstanding broader validation. Auto-deployment remains disabled; no rerun or deployment.
 
 See [validation batch 02](VALIDATION_BATCH_02.md) for 49 additional local fixture passes across 17 original IDs.
+
+
+## PR37-479 — partial notification polling repair
+
+[Repair batch 03](REPAIR_BATCH_03.md) reproduces and fixes overlapping background notification reads, hidden-tab polling and outstanding-companion gating. All 19 isolated tests pass; the pinned OPEN status stays unchanged. Server revision-aware conditional refresh/cache and measured real-browser/server workload remain outstanding. CI is temporarily paused by owner direction; no production change or release approval.

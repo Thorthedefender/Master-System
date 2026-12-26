@@ -38,6 +38,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Validation batch 02](VALIDATION_BATCH_02.md): 49/49 distinct fixture methods across 17 additional IDs, 12 bounded suites complete and five partial local evidence. Combined batches: 126 passes, 42 IDs, 28 bounded suites complete and 14 partial. PR51 batch-01 hosted Ingest CI passed (1,022 pass, one skip); no formal numbered promotion.
 
+- [Repair batch 03](REPAIR_BATCH_03.md): PR37-479 partial implementation, bounded notification polling; 19/19 isolated checks, four reproduced failures on baseline. Original ledger unchanged.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

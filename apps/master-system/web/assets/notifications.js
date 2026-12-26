@@ -19,6 +19,12 @@
   let usable = false;
   let acknowledgmentPending = false;
   let refreshRevision = 0;
+  let activeReads = 0;
+  async function inboxRead(url) {
+    activeReads++;
+    try { return await req(url); }
+    finally { activeReads--; }
+  }
   const filters = () => ({
     query: $('inbox-query').value.trim().toLowerCase(),
     state: $('inbox-state').value,
@@ -114,7 +120,7 @@
     setStatus('LOADING', 'warn');
     try {
       if (!quiet) setMessage('Refreshing trusted notification inbox…');
-      const [me, inbox] = await Promise.all([req('/api/connector/me'), req('/api/connector/notifications?limit=200')]);
+      const [me, inbox] = await Promise.all([inboxRead('/api/connector/me'), inboxRead('/api/connector/notifications?limit=200')]);
       if (revision !== refreshRevision) return;
       validateInbox(me, inbox);
       session = me.session;
@@ -153,5 +159,9 @@
     finally { acknowledgmentPending = false; renderItems(); }
   };
   refresh();
-  setInterval(() => refresh(true), 10000);
+  // Do not stack background requests behind a slow response or poll a hidden tab.
+  // Manual refresh retains its existing ability to supersede stale results.
+  setInterval(() => {
+    if (!document.hidden && activeReads === 0 && !acknowledgmentPending) refresh(true);
+  }, 10000);
 })();

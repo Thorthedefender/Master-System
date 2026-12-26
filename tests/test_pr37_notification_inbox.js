@@ -13,17 +13,17 @@ const rows = [
 const inbox = items => ({ok:true,count:items.length,items});
 const settle = () => new Promise(resolve=>setImmediate(resolve));
 function harness() {
-  const ids = new Map(), requests = [], posts = [];
+  const ids = new Map(), requests = [], posts = [], timers = [];
   function node(id) {
     if (!ids.has(id)) ids.set(id,{value:['inbox-state','inbox-severity'].includes(id)?'all':'',textContent:'',innerHTML:'',className:'',disabled:false});
     return ids.get(id);
   }
-  const document = {getElementById:node,querySelectorAll:()=>[]};
+  const document = {hidden:false,getElementById:node,querySelectorAll:()=>[]};
   const fetch = (url,opts={}) => {
     if(opts.method==='POST'){posts.push(url);throw Error('POST forbidden in read-only fixture');}
     return new Promise((resolve,reject)=>requests.push({url,resolve,reject}));
   };
-  const context={document,fetch,setInterval:()=>0,Date,URLSearchParams,console};
+  const context={document,fetch,setInterval:(fn,ms)=>{timers.push({fn,ms});return timers.length;},Date,URLSearchParams,console};
   vm.runInNewContext(source,context,{filename:'notifications.js'});
   function take() {
     assert.equal(requests.length,2);
@@ -32,7 +32,7 @@ function harness() {
     return pair;
   }
   const resolve=(pair,who=me,box=inbox(rows))=>{pair[0].resolve({ok:true,json:async()=>who});pair[1].resolve({ok:true,json:async()=>box})};
-  return {node,requests,posts,take,resolve};
+  return {node,requests,posts,take,resolve,document,tick:()=>{assert.equal(timers.length,1);assert.equal(timers[0].ms,10000);timers[0].fn();}};
 }
 const check = async (name,fn) => {try{await fn();console.log('PASS '+name);return true;}catch(e){console.log('FAIL '+name+' '+e.message);return false;}};
 const loaded=async()=>{const h=harness();h.resolve(h.take());await settle();return h;};
@@ -52,5 +52,10 @@ const loaded=async()=>{const h=harness();h.resolve(h.take());await settle();retu
  results.push(await check('older failure cannot erase newer valid result',async()=>{const h=harness();const old=h.take();h.node('refresh').onclick();h.resolve(h.take(),me,inbox([rows[2]]));await settle();old[0].reject(Error('old failure'));old[1].reject(Error('old failure'));await settle();assert.equal(h.node('status').textContent,'ONLINE');assert.match(h.node('items').innerHTML,/Room capacity/);}));
  results.push(await check('search remains local and retained on current refresh',async()=>{const h=await loaded();h.node('inbox-query').value='paper';h.node('inbox-query').oninput();h.node('refresh').onclick();h.resolve(h.take(),me,inbox(rows));await settle();assert.match(h.node('items').innerHTML,/Printer paper/);assert.doesNotMatch(h.node('items').innerHTML,/Room capacity/);assert.equal(h.node('ack-all').disabled,true);assert.equal(h.posts.length,0);}));
  results.push(await check('loaded result ceiling and invalid read state fail closed',async()=>{const h=harness();h.resolve(h.take(),me,inbox(Array.from({length:201},(_,i)=>({...rows[0],notification_id:'x'+i}))));await settle();assert.equal(h.node('status').textContent,'OFFLINE');h.node('refresh').onclick();h.resolve(h.take(),me,inbox([{...rows[0],acknowledged_at:'200'}]));await settle();assert.equal(h.node('status').textContent,'OFFLINE');}));
+ results.push(await check('background timer does not duplicate in-flight refresh',async()=>{const h=harness();const original=h.take();for(let i=0;i<8;i++)h.tick();assert.equal(h.requests.length,0);h.resolve(original);await settle();assert.equal(h.node('status').textContent,'ONLINE');h.tick();h.resolve(h.take());await settle();assert.equal(h.node('status').textContent,'ONLINE');}));
+ results.push(await check('hidden page skips automatic refresh, visible page resumes',async()=>{const h=await loaded();h.document.hidden=true;h.tick();h.tick();assert.equal(h.requests.length,0);assert.equal(h.node('status').textContent,'ONLINE');h.document.hidden=false;h.tick();h.resolve(h.take());await settle();assert.equal(h.node('status').textContent,'ONLINE');}));
+ results.push(await check('timer waits for older outstanding manual refresh without losing current view',async()=>{const h=harness();const old=h.take();h.node('refresh').onclick();h.resolve(h.take(),me,inbox([rows[2]]));await settle();h.tick();assert.equal(h.requests.length,0);assert.match(h.node('items').innerHTML,/Room capacity/);h.resolve(old,me,inbox([rows[0]]));await settle();h.tick();h.resolve(h.take());await settle();assert.equal(h.node('status').textContent,'ONLINE');}));
+ results.push(await check('failed refresh releases background gate',async()=>{const h=harness();const failed=h.take();failed[0].reject(Error('fixture transport unavailable'));failed[1].reject(Error('fixture transport unavailable'));await settle();assert.equal(h.node('status').textContent,'OFFLINE');h.tick();h.resolve(h.take());await settle();assert.equal(h.node('status').textContent,'ONLINE');}));
+ results.push(await check('a single failed read does not release gate while companion read is outstanding',async()=>{const h=harness();const pair=h.take();pair[0].reject(Error('fixture session unavailable'));await settle();assert.equal(h.node('status').textContent,'OFFLINE');h.tick();assert.equal(h.requests.length,0);pair[1].resolve({ok:true,json:async()=>inbox(rows)});await settle();h.tick();h.resolve(h.take());await settle();assert.equal(h.node('status').textContent,'ONLINE');}));
  console.log(results.filter(Boolean).length+'/'+results.length+' passed');if(results.some(x=>!x))process.exitCode=1;
 })();

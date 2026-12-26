@@ -13,6 +13,10 @@ Source revision `dd6b27737d76ff595b8ec5a594ae86164de7c750`. Dispositions are car
 | First open and dependent objectives | PR37-185 through PR37-500 are OPEN. All prerequisites retained. | [Complete inventory](UNFINISHED_DELIVERABLES.md) and original workstream scope. No new implementation from this draft. |
 | Product acceptance, deployment and later PRs | Outstanding; no production authorization. | [Blocker register](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/BLOCKER_REGISTER.md). PR38–42 remain separate existing drafts. A draft scope handoff does not authorize merge, CI or deployment. |
 
+## Post-checkpoint CI observation — December 26, 2026
+
+Following the owner-approved publication of source `dd6b27737d76ff595b8ec5a594ae86164de7c750`, two automatic pull-request runs appeared after the initial empty-run check: [Android Control Center build #51960779550](https://github.com/Thorthedefender/Master-System/actions/runs/51960779550) succeeded; [Ingest Node Tests #51960779553](https://github.com/Thorthedefender/Master-System/actions/runs/51960779553) failed in job `test`, step `Run ingest and Control Center tests`. The cause has not been established and the failed integration evidence remains pending. No manual dispatch, rerun or deployment was performed. This observation does not change the pinned transaction ledger statuses or imply broader acceptance. PR51's initial documentation-only creation showed no workflow runs.
+
 ## Evidence hygiene
 
 The original PR body includes dated historical implementation counts, provisional limits, limitations, migrations and test gaps. Preserve it and the pinned detailed workstream source rather than duplicating stale counts. Treat historical limitations as unresolved until current evidence establishes closure; evidence may be inherited only when its applicable input revision and result are independently established.

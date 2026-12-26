@@ -110,3 +110,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-373 SQLite contention closure](TRANSACTION_CLOSURES.md#pr37-373--database-contention-single-transaction-closure): actual shared SQLite helper and native health report, 20/20 checks; competing writer held without loss of committed rows. Twenty-two local closures total; native host acceptance pending.
 
 - [PR37-457 measured calendar index closure](TRANSACTION_CLOSURES.md#pr37-457--measured-index-optimization-single-transaction-closure): additive timeline index, identical query results, 58.9% fewer fixture VM instructions and explicit insert cost; 11/11 local checks. Twenty-three local closures total; actual host acceptance remains pending.
+
+- [PR37-460 connection management closure](TRANSACTION_CLOSURES.md#pr37-460--connection-management-single-transaction-closure): actual CalendarStore managed connection cap, deterministic close/rollback and native-state telemetry, 16/16 checks. Twenty-four local closures total; broader store/host acceptance pending.

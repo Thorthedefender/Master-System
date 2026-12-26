@@ -8,6 +8,9 @@ history.
 from __future__ import annotations
 
 import datetime
+from contextlib import closing, contextmanager
+import threading
+import sqlite3
 import json
 import uuid
 from pathlib import Path
@@ -26,6 +29,8 @@ from services.storage.msc_ingest_candidates import (
 
 
 SCHEMA = "MSC-CALENDAR-NODE-1.0"
+MANAGED_CONNECTION_LIMIT = 8
+MANAGED_CONNECTION_WAIT_SECONDS = 0.5
 EVENT_KINDS = {
     "event", "appointment", "meeting", "task", "deadline",
     "availability", "travel", "commitment",
@@ -71,16 +76,47 @@ def now() -> str:
 
 class CalendarStore:
     def __init__(self, db_path: Path | str):
+        self._connection_slots = threading.BoundedSemaphore(MANAGED_CONNECTION_LIMIT)
+        self._connection_lock = threading.Lock()
+        self._connections_active = 0
+        self._connections_peak = 0
+        self._connection_denials = 0
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
-        ensure_ingest_candidate_schema(self.connect)
+        ensure_ingest_candidate_schema(self._managed_connect)
 
     def connect(self):
         return durable_connect(self.db_path)
 
+    @contextmanager
+    def _managed_connect(self):
+        """Bound CalendarStore-owned connections and close on every exit."""
+        if not self._connection_slots.acquire(timeout=MANAGED_CONNECTION_WAIT_SECONDS):
+            with self._connection_lock:
+                self._connection_denials += 1
+            raise sqlite3.OperationalError("calendar_connection_capacity_unavailable")
+        with self._connection_lock:
+            self._connections_active += 1
+            self._connections_peak = max(self._connections_peak, self._connections_active)
+        try:
+            with closing(self.connect()) as con, con:
+                yield con
+        finally:
+            with self._connection_lock:
+                self._connections_active -= 1
+            self._connection_slots.release()
+
+    def connection_diagnostics(self) -> dict[str, Any]:
+        with self._connection_lock:
+            return {"scope": "calendar_instance_managed_connections",
+                    "limit": MANAGED_CONNECTION_LIMIT, "active": self._connections_active,
+                    "peak": self._connections_peak, "capacity_denials": self._connection_denials,
+                    "wait_limit_ms": int(MANAGED_CONNECTION_WAIT_SECONDS * 1000),
+                    "global_pool_measured": False}
+
     def _init(self) -> None:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS calendars (
@@ -296,7 +332,7 @@ class CalendarStore:
             raise ValueError("person_id, name, and timezone are required")
         calendar_id = "cal-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.execute(
                 "INSERT INTO calendars VALUES(?,?,?,?,?,?,?,?)",
                 (
@@ -312,7 +348,7 @@ class CalendarStore:
         return self.get_calendar(calendar_id)
 
     def get_calendar(self, calendar_id: str) -> dict[str, Any]:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM calendars WHERE calendar_id=?",
                 (calendar_id,),
@@ -369,7 +405,7 @@ class CalendarStore:
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             calendar = c.execute(
                 "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
                 (calendar_id,),
@@ -501,7 +537,7 @@ class CalendarStore:
             raise ValueError("unsupported reminder method")
         reminder_id = "cal-reminder-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             if c.execute(
                 "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
                 (event_id,),
@@ -534,7 +570,7 @@ class CalendarStore:
             raise ValueError("event cannot depend on itself")
         relation = str(relation or "depends_on").strip()[:120]
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             for item in (event_id, depends_on_event_id):
                 if c.execute(
                     "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
@@ -571,7 +607,7 @@ class CalendarStore:
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return register_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             prefix="cal-ingest",
             artifact_id=artifact_id,
             job_id=job_id,
@@ -593,7 +629,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any]:
         return review_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             candidate_id,
             action,
             reviewer=reviewer,
@@ -609,7 +645,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any] | None:
         return retire_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             artifact_id,
             source_state,
             reviewer=reviewer,
@@ -625,7 +661,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any] | None:
         return set_native_ingest_candidate_status(
-            self.connect,
+            self._managed_connect,
             artifact_id,
             status,
             reviewer=reviewer,
@@ -666,7 +702,7 @@ class CalendarStore:
         if not source_kind or not source_ref:
             raise ValueError("source_kind and source_ref are required")
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             existing = c.execute(
                 "SELECT * FROM calendar_candidates WHERE source_kind=? AND source_ref=?",
                 (source_kind, source_ref),
@@ -723,7 +759,7 @@ class CalendarStore:
             raise ValueError("unsupported candidate review action")
         if not reviewer:
             raise ValueError("reviewer is required")
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM calendar_candidates WHERE candidate_id=?",
                 (candidate_id,),
@@ -768,7 +804,7 @@ class CalendarStore:
             resulting_event_id = event["event_id"]
 
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.execute(
                 """
                 UPDATE calendar_candidates
@@ -852,7 +888,7 @@ class CalendarStore:
         return item
 
     def get_event(self, event_id: str) -> dict[str, Any]:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM events WHERE event_id=?",
                 (event_id,),
@@ -883,15 +919,15 @@ class CalendarStore:
             args.append(str(end_at))
         sql += " ORDER BY start_at,event_id LIMIT ?"
         args.append(limit)
-        with self.connect() as c:
-            return [
-                self._event_detail(c, row)
-                for row in c.execute(sql, tuple(args)).fetchall()
-            ]
+        with self._managed_connect() as c:
+            return self._timeline_rows(c, sql, args)
+
+    def _timeline_rows(self, c, sql, args):
+        return [self._event_detail(c, row) for row in c.execute(sql, tuple(args)).fetchall()]
 
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
-        with self.connect() as c:
+        with self._managed_connect() as c:
             calendars = []
             rows = c.execute(
                 """
@@ -915,7 +951,11 @@ class CalendarStore:
             ).fetchall():
                 candidates.append(self._candidate_row(row))
             if person_id:
-                events = self.timeline(person_id=person_id, limit=limit)
+                events = self._timeline_rows(c, """
+                    SELECT * FROM events
+                    WHERE person_id=? AND status!='superseded'
+                    ORDER BY start_at,event_id LIMIT ?
+                """, (person_id, limit))
                 event_count = int(c.execute(
                     "SELECT COUNT(*) FROM events WHERE person_id=? AND status!='superseded'",
                     (person_id,),
@@ -948,18 +988,19 @@ class CalendarStore:
                 "events": event_count,
                 "pending_candidates": pending,
                 "pending_ingest_candidates": ingest_candidate_counts(
-                    self.connect
+                    self._managed_connect
                 )["pending"],
             },
             "calendars": calendars,
             "events": events,
             "candidates": candidates,
             "ingest_artifact_candidates": list_ingest_candidates(
-                self.connect,
+                self._managed_connect,
                 status="pending",
                 limit=limit,
             ),
             "audit": audit,
+            "connection_diagnostics": self.connection_diagnostics(),
             "policy": {
                 "extracted_dates_are_candidates": True,
                 "candidate_owner_review_required": True,

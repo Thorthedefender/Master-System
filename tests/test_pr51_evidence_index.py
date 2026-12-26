@@ -1,0 +1,112 @@
+"""Validate documentation reconciliation without importing any MSC runtime."""
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+SPEC = importlib.util.spec_from_file_location(
+    "pr51_evidence_index", Path(__file__).resolve().parents[1] / "scripts/pr51_evidence_index.py"
+)
+INDEX = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(INDEX)
+
+
+class EvidenceIndexTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.inputs = INDEX.read_docs()
+
+    def modify(self, file, old, new):
+        inputs = dict(self.inputs)
+        raw = inputs[file]
+        self.assertIn(old, raw)
+        inputs[file] = raw.replace(old, new, 1)
+        return inputs
+
+    def assert_rejected(self, inputs):
+        with self.assertRaises((ValueError, KeyError)):
+            INDEX.build_index(inputs)
+
+    def test_all_frozen_ids_and_statuses_remain_intact(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(list(report["transactions"]), [f"PR37-{i:03d}" for i in range(1, 501)])
+        self.assertEqual(report["original_status_counts"], INDEX.STATUSES)
+        self.assertEqual(report["follow_up_evidence_counts"], {
+            INDEX.PARTIAL: 14, INDEX.BOUNDED: 28, "NO_INDEXED_BATCH_EVIDENCE": 456,
+            "RELATED_PRESENTATION_REPAIR": 1, "PARTIAL_IMPLEMENTATION_REPAIR": 1,
+        })
+
+    def test_shared_methods_not_double_counted(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["distinct_selected_fixture_methods"], 126)
+        self.assertEqual(report["batches"]["01"]["distinct_selected_methods"], 77)
+        self.assertEqual(report["batches"]["02"]["distinct_selected_methods"], 49)
+        for one, other in (("PR37-010", "PR37-032"), ("PR37-032", "PR37-010")):
+            e = report["transactions"][one]["follow_up_evidence"]
+            self.assertEqual(e["shared_methods_with"], other)
+            self.assertEqual(e["selected_methods"], 6)
+
+    def test_related_repairs_not_fixture_completion_or_formal_promotion(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        self.assertEqual(rows["PR37-479"]["original_status"], "OPEN")
+        self.assertEqual(rows["PR37-479"]["follow_up_evidence"]["evidence_state"], "PARTIAL_IMPLEMENTATION_REPAIR")
+        self.assertEqual(rows["PR37-449"]["original_status"], "OPEN")
+        self.assertEqual(rows["PR37-449"]["follow_up_evidence"]["evidence_state"], "RELATED_PRESENTATION_REPAIR")
+        self.assertNotIn("selected_methods", rows["PR37-479"]["follow_up_evidence"])
+        self.assertEqual(rows["PR37-185"]["follow_up_evidence"]["evidence_state"], "NO_INDEXED_BATCH_EVIDENCE")
+
+    def test_source_pins_deduplicated_without_claiming_runtime_validation(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["unique_declared_source_pins"], 91)
+        self.assertEqual(report["batches"]["01"]["declared_source_pins"], 53)
+        self.assertEqual(report["batches"]["02"]["declared_source_pins"], 91)
+        self.assertIn("no tests rerun", report["note"])
+
+    def test_changed_inventory_text_rejected_even_with_same_status_counts(self):
+        self.assert_rejected(self.modify(INDEX.INVENTORY, b"Runtime ownership map", b"Changed title"))
+
+    def test_duplicate_inventory_id_rejected(self):
+        self.assert_rejected(self.modify(INDEX.INVENTORY, b"| PR37-002 |", b"| PR37-001 |"))
+
+    def test_unknown_evidence_id_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"PR37-001 Runtime", b"PR37-999 Runtime"))
+
+    def test_evidence_title_mismatch_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Runtime ownership map", b"Modified title"))
+
+    def test_nonsuccessful_method_counts_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"| 3/3 |", b"| 2/3 |"))
+
+    def test_shared_method_count_conflict_rejected(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Lifecycle evidence | 6/6", b"Lifecycle evidence | 7/7"))
+
+    def test_unrecognized_formal_status_not_accepted_as_local_evidence(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_02.md", b"| PARTIAL_LOCAL_EVIDENCE |", b"| VERIFIED |"))
+
+    def test_source_manifest_conflict_rejected(self):
+        inputs = dict(self.inputs)
+        name = "BATCH_02_SOURCE_PINS.json"
+        manifest = json.loads(inputs[name])
+        manifest["files"][0]["sha"] = "0" * 40
+        inputs[name] = json.dumps(manifest).encode()
+        self.assert_rejected(inputs)
+
+    def test_duplicate_source_pin_rejected(self):
+        inputs = dict(self.inputs)
+        name = "BATCH_01_SOURCE_PINS.json"
+        manifest = json.loads(inputs[name])
+        manifest["files"][1] = manifest["files"][0]
+        inputs[name] = json.dumps(manifest).encode()
+        self.assert_rejected(inputs)
+
+    def test_changed_witness_prose_rejected_even_when_counts_match(self):
+        self.assert_rejected(self.modify("VALIDATION_BATCH_01.md", b"Owner inventory uniqueness", b"Unreviewed witness"))
+
+    def test_missing_repair_reference_rejected(self):
+        inputs = dict(self.inputs)
+        inputs["REPAIR_BATCH_03.md"] = b"Unrelated report"
+        self.assert_rejected(inputs)
+
+
+if __name__ == "__main__":
+    unittest.main()

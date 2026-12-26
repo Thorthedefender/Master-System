@@ -1,0 +1,33 @@
+# PR51 transaction evidence index — batch 08
+
+Reviewed base `d5cdeac81f7f124b4f30876f9a4158eed01a6746`. The read-only index reconciles the frozen 500-ID inventory with the explicitly numbered evidence in batches 01/02 and the separately related repairs in batches 03/04. It does not amend original statuses, rerun the underlying tests, or imply that unrelated historical evidence is absent.
+
+| Evidence recorded in this index | IDs |
+|---|---:|
+| Bounded local fixture suite completed (not formal acceptance) | 28 |
+| Partial local fixture evidence | 14 |
+| Partial implementation repair (PR37-479) | 1 |
+| Related presentation repair (PR37-449) | 1 |
+| No indexed evidence from these specific numbered batches | 456 |
+| **Total** | **500** |
+
+The retained ledger is 120 implementation-submitted/validation-pending, 64 partial and 316 open. There are **126 distinct previously passed selected methods**, after counting the six shared Lifecycle tests for PR37-010 and PR37-032 only once. Later unnumbered UI repairs have their independent evidence reports; they are deliberately not assigned arbitrary numbered IDs.
+
+## Read-only review commands
+
+Run from the repository checkout with Python 3. No app bootstrap, source execution, network, server operation, file writes or CI are required:
+
+```sh
+python3 -B scripts/pr51_evidence_index.py --summary
+python3 -B scripts/pr51_evidence_index.py --id PR37-479
+python3 -B scripts/pr51_evidence_index.py
+python3 -B tests/test_pr51_evidence_index.py
+```
+
+The full JSON output preserves all 500 original titles, original status and disposition, and links indexed evidence to its named report, selected method counts and remaining gate. Repair-only entries are distinct and never counted as completed suites. The tool checks pinned document contents, ordered unique IDs, correct titles, known evidence labels, method counts, shared-method identity and pin consistency. To extend the index, review the next exact report and explicitly update the named evidence snapshot and tests; do not infer approval or completion from prose or an altered file.
+
+## Independent readback and verification
+
+The exact remote Git tree at the reviewed base was complete (not truncated). Every one of the 53 batch-01 and 91 batch-02 source pins matched the corresponding current Git blob; the sets overlap, for 91 unique source paths. Zero mismatches, missing paths or conflicting pins. This is source-integrity evidence only, not a rerun or a claim that all runtime dependencies are unchanged.
+
+The index and its 15 local documentation-contract tests passed; malformed, duplicate, wrong-title, failed-method, false-formal-status, contradictory/shared source, and changed evidence inputs were rejected. No runtime or existing numbered status was modified. Full current integration, actual browser/host acceptance, and the existing CI/deployment holds remain separate.

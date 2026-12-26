@@ -80,3 +80,7 @@ The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 an
 ## Batch 21 closure layer
 
 [PR37-017](TRANSACTION_CLOSURES_BATCH_21.md) adds six distinct new methods and one previous method rerun. Sixteen local engineering closures, 84 additional distinct closure checks beyond 126 prior. Expanded index contract 40/40; formal status unchanged.
+
+## Batch 22 closure layer
+
+[PR37-004 and PR37-006](TRANSACTION_CLOSURES_BATCH_22.md) add eight distinct new methods and five previous methods rerun. Eighteen local engineering closures, 92 additional distinct closure checks beyond 126 prior. Expanded index contract 42/42; formal status unchanged.

@@ -38,3 +38,13 @@ Three initial focused cases reproduced the old incorrect display or null-row fai
 The stored-cycle history tiles are native non-submit buttons rather than pointer-only divs, with visible focus styling and a named programmatic focus fallback. The read-only history refresh preserves an existing keyboard position by exact visible cycle identity; if that identity is no longer available, focus returns to the history group, not another cycle. Focus outside the group is not moved. The same local history-display callback is retained without new authority or requests.
 
 The native-button regression failed against previous markup. Two new isolated markup/focus cases and twenty-eight existing presentation cases passed (30/30), syntax check passed. The tests use stubbed DOM callbacks and static markup; actual keyboard/browser acceptance still requires separate verification. PR37-149 remains partial.
+
+### Deferred browser validation (owner-directed, 2026-12-25)
+
+The isolated offline browser witness was prepared but not executed: the
+cloud Chromium executable was missing, and the owner-approved official
+Playwright browser download returned HTTP 403. No actual browser checks
+passed or failed; the existing 30/30 isolated display checks remain the
+only current presentation evidence. Per owner direction, defer the
+browser witness until an available approved browser can run it. No
+transaction acceptance, authority or live service health is inferred.

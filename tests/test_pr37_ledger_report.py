@@ -63,6 +63,47 @@ class LedgerReportTests(unittest.TestCase):
         ledger.report(self.root)
         self.assertEqual(snapshot(), before)
 
+    def test_snapshot_fingerprints_exact_validated_bytes(self):
+        snapshot = ledger.report(self.root)["snapshot"]
+        expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in self.root.glob("*.md")}
+        manifest = json.dumps(expected, sort_keys=True, separators=(",", ":"),
+                              ensure_ascii=True).encode("ascii")
+        self.assertEqual(snapshot["files"], expected)
+        self.assertEqual(snapshot["manifest_sha256"], hashlib.sha256(manifest).hexdigest())
+        self.assertEqual(len(snapshot["files"]), 11)
+
+    def test_snapshot_identity_ignores_location_and_timestamp(self):
+        baseline = self.baseline()
+        result = ledger.report(self.root, baseline)
+        self.assertEqual(result["snapshot_comparison"]["changed_files"], [])
+        self.assertEqual(result["snapshot"]["manifest_sha256"],
+                         result["snapshot_comparison"]["baseline_manifest_sha256"])
+
+    def test_raw_byte_change_distinct_from_transaction_change(self):
+        baseline = self.baseline()
+        self.master.write_bytes(self.master.read_bytes() + b"Historical comment.\n")
+        result = ledger.report(self.root, baseline)
+        self.assertEqual(result["comparison"]["changed_count"], 0)
+        self.assertEqual(result["snapshot_comparison"]["changed_files"], ["README.md"])
+        self.assertNotEqual(result["snapshot"]["manifest_sha256"],
+                            result["snapshot_comparison"]["baseline_manifest_sha256"])
+
+    def test_snapshot_comparison_detects_file_rename(self):
+        baseline = self.baseline()
+        self.detail.rename(self.root / "workstream-01-renamed.md")
+        result = ledger.report(self.root, baseline)
+        self.assertEqual(result["comparison"]["changed_count"], 0)
+        self.assertEqual(result["snapshot_comparison"]["changed_files"],
+                         ["workstream-01-example.md", "workstream-01-renamed.md"])
+
+    def test_snapshot_distinguishes_line_ending_bytes(self):
+        baseline = self.baseline()
+        self.master.write_bytes(self.master.read_bytes().replace(b"\n", b"\r\n"))
+        result = ledger.report(self.root, baseline)
+        self.assertEqual(result["comparison"]["changed_count"], 0)
+        self.assertEqual(result["snapshot_comparison"]["changed_files"], ["README.md"])
+
     def test_duplicate_master_id_is_rejected(self):
         self.replace(self.master, "PR37-003", "PR37-002")
         with self.assertRaisesRegex(ledger.LedgerError, "consecutive unique"):

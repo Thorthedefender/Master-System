@@ -44,3 +44,26 @@ python3 scripts/pr37_ledger_report.py --audit-scope --baseline-plans-dir /path/t
 `--audit-scope` also checks every detailed acceptance criterion and all three heavy-package fields (repair investigation, upgrade deliverable, adverse scenario) for each of the 500 IDs. Missing, inconsistent, duplicate or out-of-order heavy rows and empty fields are rejected. Comparison reports field names and affected transaction IDs separately from title/status changes; the report does not reproduce objective text or claim functional acceptance. Narrative prose and the quality of the criteria are not evaluated.
 
 Six new isolated tests passed, 25/25 total. Verified all eleven existing planning file blobs against the exact PR37 head `9496bcbc0bdd14be6a5240e0d96ff84b08e28daf`; all 500 documented criteria and 1,500 heavy-package fields exist, for 2,000 nonempty scope fields. The previously saved documentation snapshot matches those exact blobs, and both comparison counts are zero. This audit neither implements nor accepts a transaction.
+
+## Exact planning-snapshot fingerprints
+
+Every successful report now identifies the exact bytes parsed in the eleven
+validated documents. The JSON `snapshot.files` map contains the SHA-256 of
+each raw file, and `snapshot.manifest_sha256` hashes the canonical ASCII JSON
+map (sorted file names, no whitespace, no final newline). Text output prints
+the manifest digest. This fingerprint does not infer the repository, branch,
+commit, or acceptance state; record the independently verified commit separately.
+
+When comparing snapshots, `snapshot_comparison.changed_files` identifies
+renamed, added, removed, or byte-changed source documents, even if title,
+status, or scope fields are unchanged. The comparison is separate from
+transaction-level changes. Unrelated files outside the eleven validated
+documents are not included. Line-ending changes are intentionally visible.
+
+Five added isolated tests cover exact byte hashing, path-independent identity,
+historical prose changes, renames, and line endings (30/30 total). At
+`5bf7c3439da80ea057aaa117c13b07d0b6e9edb9`, the eleven verified Git
+blob IDs produce the planning snapshot SHA-256
+`b433692e099b95a1e8c332492f6420cdef3decc191c8cdc585d7297fabc9b7e8`.
+All 500 rows and 2,000 scope fields were read successfully; the documented
+counts remain 120 implemented pending, 64 partial pending and 316 open.

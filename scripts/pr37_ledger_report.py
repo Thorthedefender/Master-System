@@ -7,6 +7,7 @@ It does not import MSC services, modify files, or contact a server.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -94,9 +95,16 @@ def _counts(rows: list[Row]) -> dict[str, int]:
     return {status: counts[status] for status in STATUSES}
 
 
-def _read_validated(plans_dir: Path, *, audit_scope: bool = False) -> tuple[list[Row], list[dict], dict[int, tuple[str, ...]]]:
-    """Read matching canonical and detailed tables, without writing."""
-    master = _parse_table((plans_dir / "README.md").read_text(encoding="utf-8"),
+def _read_validated(plans_dir: Path, *, audit_scope: bool = False) -> tuple[list[Row], list[dict], dict[int, tuple[str, ...]], dict]:
+    """Validate tables and fingerprint the exact bytes parsed, without writing."""
+    files = {}
+
+    def read_source(path: Path) -> str:
+        raw = path.read_bytes()
+        files[path.name] = hashlib.sha256(raw).hexdigest()
+        return raw.decode("utf-8")
+
+    master = _parse_table(read_source(plans_dir / "README.md"),
                           MASTER_HEADER, source="README.md", detail=False)
     _require_sequence(master, 1, TRANSACTION_COUNT, "README.md")
     if len({row.title for row in master}) != TRANSACTION_COUNT:
@@ -111,7 +119,7 @@ def _read_validated(plans_dir: Path, *, audit_scope: bool = False) -> tuple[list
             raise LedgerError(f"workstream {number:02d}: expected exactly one planning document")
         source = matches[0]
         used_files.add(source)
-        text = source.read_text(encoding="utf-8")
+        text = read_source(source)
         criteria = {} if audit_scope else None
         rows = _parse_table(text, DETAIL_HEADER, source=source.name, detail=True,
                             criteria=criteria)
@@ -133,7 +141,13 @@ def _read_validated(plans_dir: Path, *, audit_scope: bool = False) -> tuple[list
                             "counts": _counts(rows)})
     if expected_files != used_files:
         raise LedgerError("unexpected additional workstream planning documents")
-    return master, workstreams, scope
+    # File names and raw-byte digests are canonicalized, independent of checkout
+    # directory and filesystem timestamps. No repository identity is inferred.
+    manifest = json.dumps(files, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=True).encode("ascii")
+    snapshot = {"algorithm": "sha256", "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "files": dict(sorted(files.items()))}
+    return master, workstreams, scope, snapshot
 
 
 def _summarize(master: list[Row], workstreams: list[dict]) -> dict:
@@ -151,8 +165,9 @@ def _summarize(master: list[Row], workstreams: list[dict]) -> dict:
 
 def report(plans_dir: Path, baseline_plans_dir: Path | None = None, *, audit_scope: bool = False) -> dict:
     """Validate a snapshot and optionally compare it with another full snapshot."""
-    master, workstreams, scope = _read_validated(plans_dir, audit_scope=audit_scope)
+    master, workstreams, scope, snapshot = _read_validated(plans_dir, audit_scope=audit_scope)
     result = _summarize(master, workstreams)
+    result["snapshot"] = snapshot
     if audit_scope:
         result["scope_audit"] = {
             "scope": "documented acceptance criteria and heavy packages only",
@@ -161,7 +176,12 @@ def report(plans_dir: Path, baseline_plans_dir: Path | None = None, *, audit_sco
             "nonempty_field_count": len(scope) * len(SCOPE_FIELDS),
         }
     if baseline_plans_dir is not None:
-        baseline, _, baseline_scope = _read_validated(baseline_plans_dir, audit_scope=audit_scope)
+        baseline, _, baseline_scope, baseline_snapshot = _read_validated(baseline_plans_dir, audit_scope=audit_scope)
+        result["snapshot_comparison"] = {
+            "baseline_manifest_sha256": baseline_snapshot["manifest_sha256"],
+            "changed_files": sorted(name for name in snapshot["files"].keys() | baseline_snapshot["files"].keys()
+                                    if snapshot["files"].get(name) != baseline_snapshot["files"].get(name)),
+        }
         changes = []
         for before, after in zip(baseline, master):
             if before != after:
@@ -213,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"PR37 documented ledger: {result['transaction_count']} transactions, {result['workstream_count']} matched workstreams")
         for status, count in result["counts"].items():
             print(f"{status}: {count}")
+        print(f"Planning snapshot SHA-256: {result['snapshot']['manifest_sha256']}")
+        if "snapshot_comparison" in result:
+            raw = result["snapshot_comparison"]
+            print(f"Baseline planning snapshot SHA-256: {raw['baseline_manifest_sha256']}")
+            print(f"Source documents with changed bytes: {len(raw['changed_files'])}")
+            for name in raw["changed_files"]:
+                print(f"  {name}")
         first = result["first_open"]
         print(f"First OPEN: PR37-{first:03d}" if first else "First OPEN: none")
         if "comparison" in result:

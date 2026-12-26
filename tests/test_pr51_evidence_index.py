@@ -64,16 +64,33 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 5)
-        self.assertEqual(report["local_engineering_not_closed"], 495)
-        self.assertEqual(report["additional_distinct_closure_checks"], 29)
+        self.assertEqual(report["local_engineering_closed"], 7)
+        self.assertEqual(report["local_engineering_not_closed"], 493)
+        self.assertEqual(report["additional_distinct_closure_checks"], 37)
         self.assertEqual(report["formal_verified"], 0)
-        for id_ in ("PR37-021", "PR37-022", "PR37-025", "PR37-031", "PR37-034"):
+        for id_ in ("PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-034"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
             self.assertEqual(row["closure"]["formal_acceptance"], "PENDING")
-        self.assertEqual(report["transactions"]["PR37-023"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(report["transactions"]["PR37-026"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_rollout_closure_counts_and_separate_standalone_evidence(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        for id_, new, old in (("PR37-023", 3, 2), ("PR37-024", 5, 0)):
+            c = rows[id_]["closure"]
+            self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (new, old))
+            self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_13.md")
+        self.assertEqual(rows["PR37-024"]["follow_up_evidence"]["evidence_state"], "NO_INDEXED_BATCH_EVIDENCE")
+        self.assertEqual(rows["PR37-024"]["local_engineering_status"], INDEX.CLOSED)
+
+    def test_unapproved_standalone_closure_rejected(self):
+        from unittest.mock import patch
+        with patch.dict(INDEX.STANDALONE_LOCAL_CLOSURES, {}, clear=True):
+            self.assert_rejected(self.inputs)
+
+    def test_changed_rollout_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_13.md", b"PR37-024", b"PR37-999"))
 
     def test_storage_closure_counts_not_double_counted(self):
         rows = INDEX.build_index(self.inputs)["transactions"]

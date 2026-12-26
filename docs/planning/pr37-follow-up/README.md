@@ -64,3 +64,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Latest ordinary notification-inbox evidence](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/architecture/pr37-notification-inbox-evidence.md) — independently tested, not a numbered status promotion
 
 - [Batch 12 feature dependency closure](TRANSACTION_CLOSURES_BATCH_12.md): PR37-025 locally engineering-closed; inherited incompatible diagnostic corrected; 9/9 targeted methods plus 16/16 local configuration/provenance regression checks. Five local closures total.
+
+- [Batch 13 configuration rollout closures](TRANSACTION_CLOSURES_BATCH_13.md): PR37-023 and PR37-024 locally engineering-closed; 10/10 targeted pure and disposable SQLite checks, eight newly counted. Seven local closures total. No formal acceptance.

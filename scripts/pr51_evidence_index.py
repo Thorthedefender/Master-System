@@ -25,7 +25,8 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "67f58b24bb318a2123b6e08c2bfbbc05a02fcdda",
+    "TRANSACTION_CLOSURES.md": "2eb3718d312ee208ff7b0fbfe585be9641fcb707",
+    "TRANSACTION_CLOSURES_BATCH_13.md": "ee9adb2de47a1c81723c85874ff4ae36b5e9aae7",
     "TRANSACTION_CLOSURES_BATCH_12.md": "4f04348958104d1a3300ac495aa18175e0168db5",
     "TRANSACTION_CLOSURES_BATCH_11.md": "8076a4e65f4467e0c05b449090bdaf074cae043b",
 }
@@ -51,10 +52,14 @@ RELATED_REPAIRS = {
 LOCAL_CLOSURES = {
     "PR37-021": ("TRANSACTION_CLOSURES.md", 6, 2, "Declared strict startup parser; native managed boot/host acceptance pending"),
     "PR37-022": ("TRANSACTION_CLOSURES.md", 6, 2, "Declared redacted startup provenance; actual HTTP/host acceptance pending"),
+    "PR37-023": ("TRANSACTION_CLOSURES_BATCH_13.md", 3, 2, "Declared resource rollout preview; native peer/host and broader impact acceptance pending"),
+    "PR37-024": ("TRANSACTION_CLOSURES_BATCH_13.md", 5, 0, "Declared durable resource revision/rollback; actual native/host and deployed-volume acceptance pending"),
     "PR37-025": ("TRANSACTION_CLOSURES_BATCH_12.md", 7, 2, "Declared feature dependency matrix; native integration and actual peer/host acceptance pending"),
     "PR37-031": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 3, "Declared composite per-store observations; actual HTTP/host and broader stores pending"),
     "PR37-034": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 7, "Declared master.db migration registry; deployed historical-volume/rollback acceptance pending"),
 }
+# Explicitly reviewed standalone report; do not manufacture prior batch evidence.
+STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")
@@ -69,7 +74,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
-    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md"]
+    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
 
@@ -189,9 +194,13 @@ def build_index(inputs: dict[str, bytes]) -> dict:
         item["local_engineering_status"] = "NOT_CLOSED_IN_PR51"
         if id_ in LOCAL_CLOSURES:
             report, new_checks, old_checks, scope = LOCAL_CLOSURES[id_]
+            prior_state = item["follow_up_evidence"]["evidence_state"]
+            prior_or_standalone = (prior_state == BOUNDED or
+                (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks == 0 and new_checks > 0
+                 and STANDALONE_LOCAL_CLOSURES.get(id_) == report))
             if (id_ not in closure_report or id_ not in inputs[report].decode("utf-8") or
                     item["original_status"] != "IMPLEMENTED_VALIDATION_PENDING"
-                    or item["follow_up_evidence"]["evidence_state"] != BOUNDED):
+                    or not prior_or_standalone):
                 raise ValueError(f"Missing closure reference or prerequisite: {id_}")
             item["local_engineering_status"] = CLOSED
             item["closure"] = {"report": report, "new_selected_methods": new_checks,

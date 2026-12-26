@@ -905,6 +905,14 @@ class CalendarStore:
         end_at: str | None = None,
         limit: int = 300,
     ) -> list[dict[str, Any]]:
+        with self._managed_connect() as c:
+            return self._timeline_rows(c, *self.timeline_query(person_id=person_id,
+                start_at=start_at, end_at=end_at, limit=limit))
+
+    @staticmethod
+    def timeline_query(*, person_id: str, start_at: str | None = None,
+                       end_at: str | None = None, limit: int = 300):
+        """The fixed native selected timeline query, shared with fixture profiling."""
         limit = max(1, min(int(limit), 2000))
         sql = """
             SELECT * FROM events
@@ -919,8 +927,7 @@ class CalendarStore:
             args.append(str(end_at))
         sql += " ORDER BY start_at,event_id LIMIT ?"
         args.append(limit)
-        with self._managed_connect() as c:
-            return self._timeline_rows(c, sql, args)
+        return sql, tuple(args)
 
     def _timeline_rows(self, c, sql, args):
         return [self._event_detail(c, row) for row in c.execute(sql, tuple(args)).fetchall()]
@@ -951,11 +958,7 @@ class CalendarStore:
             ).fetchall():
                 candidates.append(self._candidate_row(row))
             if person_id:
-                events = self._timeline_rows(c, """
-                    SELECT * FROM events
-                    WHERE person_id=? AND status!='superseded'
-                    ORDER BY start_at,event_id LIMIT ?
-                """, (person_id, limit))
+                events = self._timeline_rows(c, *self.timeline_query(person_id=person_id, limit=limit))
                 event_count = int(c.execute(
                     "SELECT COUNT(*) FROM events WHERE person_id=? AND status!='superseded'",
                     (person_id,),

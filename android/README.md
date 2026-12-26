@@ -2,7 +2,8 @@
 
 Internal Android WebView shell for the MSC Control Center.
 
-- Default MSC endpoint: `http://192.168.1.195:8010/msc`
+- Enter the configured LAN endpoint on local Wi-Fi, or the owner's direct `https://<public-dns-hostname>/msc` address for LTE/5G/external Wi-Fi. No VPN client is required for direct HTTPS.
+- Enroll and approve the device on the LAN first. Use a publicly trusted TLS certificate on the direct edge; do not bypass certificate errors. Changing the address does not require generating a new device key for the same MSC Connector.
 - Preserves the exact configured MSC path instead of appending routes.
 - Supports JavaScript and DOM storage used by the Control Center.
 - Supports single and multi-file browser uploads through Android's document picker, so Ingest file drops work from the app.

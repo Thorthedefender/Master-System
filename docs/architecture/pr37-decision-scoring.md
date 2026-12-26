@@ -1,0 +1,5 @@
+# PR37-112 — versioned decision scoring
+
+Extract the four native decision review formulas into immutable named factor policies, preserving existing coefficients, clamping and native planning score ceilings. Each new candidate stores factor values, weights, contributions, intercept, raw and bounded scores and one-at-a-time +/-0.05 weight perturbation bounds. This is local sensitivity analysis, not statistical calibration or automatic tuning. Existing safety holds, review thresholds and priority tiers remain separate and unchanged. New responses and persisted reads recompute the scoring receipt and reject mismatched row scores or blockers promoted to review-ready. Legacy rows remain readable without fabricated receipts.
+
+No SQLite migration is needed because metrics JSON carries the new receipt. The policy is not externally configurable and no execution authorization is granted. Eight regression methods added; executable, UI and full native acceptance remain pending.

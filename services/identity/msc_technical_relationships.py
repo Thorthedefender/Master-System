@@ -424,7 +424,20 @@ def _graph_snapshot(c,scope,rows,today):
             blocked.add(edge_id)
     groups={}
     for r in rows:
-        if r["status"]!="active" or not _effective(r,today) or r["edge_id"] in blocked:
+        if r["status"]!="active" or r["polarity"]!="positive" or r["reason"]!="declared_positive" or not _effective(r,today) or r["edge_id"] in blocked:
+            continue
+        # Conflict existence may hold a narrower scope, but never disclose hidden rows.
+        if c.execute("""SELECT 1 FROM technical_relationship_assertion WHERE project=? AND principal=?
+            AND source_id=? AND occurrence_id=? AND status='held'
+            AND reason IN ('revision_requires_supersession','revision_conflict') LIMIT 1""",
+            (scope.project,scope.principal,r["source_id"],r["occurrence_id"])).fetchone():
+            continue
+        if c.execute("""SELECT 1 FROM technical_relationship_event WHERE assertion_id=?
+            AND action IN ('withdraw','delete','superseded','conflict_requires_review') LIMIT 1""",
+            (r["assertion_id"],)).fetchone():
+            continue
+        key=(r["source_id"],r["occurrence_id"],r["source_revision"])
+        if scope.declarations[key][2]["hold"] is not None:
             continue
         e=c.execute("""SELECT * FROM technical_relationship_edge WHERE edge_id=? AND project=? AND principal=?""",
             (r["edge_id"],scope.project,scope.principal)).fetchone()
@@ -443,7 +456,11 @@ def _graph_snapshot(c,scope,rows,today):
         if scope.endpoints.get(edge["from_id"])!=edge["from_kind"] or scope.endpoints.get(edge["to_id"])!=edge["to_kind"]:
             continue
         item=groups.setdefault(edge["edge_id"],{k:edge[k] for k in ("edge_id","predicate","from_id","from_kind","to_id","to_kind","ontology")})
-        item.setdefault("provenance",[]).append({k:r[k] for k in ("assertion_id","source_id","occurrence_id","source_revision","valid_from","valid_to","retain_until")})
+        item.update(grounding={"status":"accepted_declared_edge","conflict_state":"no_blocking_conflict_observed",
+            "uncertainty":"source_declaration_not_independent_fact","scope_checked":True,
+            "source_truth_verified":False,"inference_performed":False,"grants_authority":False})
+        item.setdefault("provenance",[]).append({**{k:r[k] for k in ("assertion_id","source_id","occurrence_id","source_revision","valid_from","valid_to","retain_until")},
+            "assertion_status":"active","polarity":"positive"})
     return [groups[k] for k in sorted(groups)]
 
 
@@ -453,7 +470,9 @@ def graph_page(store,scope,after="",limit=50):
     if after:
         opaque(after)
     rows=[r for r in graph_snapshot(store,scope) if r["edge_id"]>after]
-    return {"schema":SCHEMA,"items":rows[:limit],"next":rows[limit-1]["edge_id"] if len(rows)>limit else None}
+    return {"schema":SCHEMA,"items":rows[:limit],"next":rows[limit-1]["edge_id"] if len(rows)>limit else None,
+        "relationship_grounding":"scoped_declared_edges_only","inference_performed":False,
+        "complete_graph_verified":False,"grants_authority":False}
 
 
 def graph_walk(store,scope,start,depth=3,limit=100):
@@ -488,7 +507,8 @@ def graph_walk(store,scope,start,depth=3,limit=100):
             emitted.add(edge["edge_id"])
             cycle=target in path
             results.append({"edge_id":edge["edge_id"],"from_id":node,"to_id":target,"cycle":cycle,
-                "revisited":target in seen})
+                "revisited":target in seen,"predicate":edge["predicate"],
+                "grounding":edge["grounding"],"provenance":edge["provenance"]})
             if not cycle and target not in seen:
                 visit(target,(*path,target),level+1)
 

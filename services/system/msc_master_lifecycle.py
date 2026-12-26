@@ -1,0 +1,220 @@
+"""PR37-010: durable, cooperative script lifecycle and bounded request drain.
+
+The existing process lease is the cross-process exclusion boundary. This
+journal records bounded lifecycle receipts, not a restart or replay command.
+It lives in the already-owned master.db and never creates another state root.
+"""
+from __future__ import annotations
+
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import math
+from types import MappingProxyType
+import threading
+import time
+
+from services.system.msc_master_ownership import ENTRYPOINTS, owned_path
+from services.system.msc_master_startup_migrations import LIFECYCLE, apply_startup_migrations
+
+SCHEMA = "MSC-MASTER-LIFECYCLE-1.0"
+JOURNAL_LIMIT = 256
+TIMELINE_LIMIT = 32
+_READY_REASONS = {"local_schema_access_verified", "local_store_check_timeout",
+                  "local_store_check_failed", "required_local_store_unavailable"}
+_FAULT_REASONS = {"bind_failed", "startup_failed", "serve_failed", "shutdown_failed"}
+LIFECYCLE_PATH = "/api/master/lifecycle"
+# Explicit terminal states are never reopened within the same generation.
+_TRANSITIONS = MappingProxyType({
+    "booting": frozenset({"running", "degraded", "draining"}),
+    "running": frozenset({"draining"}),
+    "degraded": frozenset({"draining"}),
+    "draining": frozenset({"stopped", "interrupted"}),
+    "stopped": frozenset(),
+    "interrupted": frozenset(),
+})
+_MAX_GENERATION = 2**63 - 1
+MAX_DRAIN_SECONDS = 30.0
+
+
+def _validate_previous(row):
+    if row is None:
+        return
+    generation, entrypoint, stage, recovered = row
+    if (type(generation) is not int or not 1 <= generation < _MAX_GENERATION
+            or entrypoint not in ENTRYPOINTS or stage not in _TRANSITIONS
+            or (recovered is not None and recovered not in _TRANSITIONS.keys() - {"stopped"})):
+        raise RuntimeError("invalid_persisted_lifecycle_state")
+
+
+def _validate_fault(fault):
+    if fault is not None and (type(fault) is not str or fault not in _FAULT_REASONS):
+        raise ValueError("invalid_lifecycle_fault")
+
+
+class LifecycleCoordinator:
+    def __init__(self, root, entrypoint):
+        if entrypoint not in ENTRYPOINTS:
+            raise ValueError("unknown_master_entrypoint")
+        self.path = owned_path(Path(root), "server", "master.db")
+        self.entrypoint = entrypoint
+        self.condition = threading.Condition()
+        self.active = 0
+        self.accepting = False
+        self.stage = "booting"
+        self._drain_fault = None
+        self._admission_held = False
+        apply_startup_migrations(self.path, (LIFECYCLE,))
+        with closing(self._connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            previous = con.execute("SELECT generation,entrypoint,stage,recovered_stage FROM master_lifecycle WHERE singleton=1").fetchone()
+            _validate_previous(previous)
+            self.generation = previous[0] + 1 if previous else 1
+            self.recovered_stage = previous[2] if previous and previous[2] != "stopped" else None
+            con.execute("""INSERT INTO master_lifecycle VALUES(1,?,?,?,?)
+                ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation,
+                entrypoint=excluded.entrypoint,stage=excluded.stage,
+                recovered_stage=excluded.recovered_stage""",
+                (self.generation, entrypoint, self.stage, self.recovered_stage))
+            self._receipt(con, "booting", "recovered_unclean_generation" if self.recovered_stage else "start_requested")
+
+    def _connect(self):
+        con = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=.5)
+        con.execute("PRAGMA synchronous=FULL")
+        return con
+
+    def _receipt(self, con, stage, reason):
+        con.execute("""INSERT INTO master_lifecycle_journal
+            (generation, entrypoint, stage, reason, recorded_ms, active_requests, recovered_stage)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (self.generation, self.entrypoint, stage, reason, time.time_ns() // 1_000_000,
+             self.active, self.recovered_stage if stage == "booting" else None))
+        con.execute("""DELETE FROM master_lifecycle_journal WHERE receipt_id <
+            (SELECT receipt_id FROM master_lifecycle_journal ORDER BY receipt_id DESC
+             LIMIT 1 OFFSET ?)""", (JOURNAL_LIMIT - 1,))
+
+    def _require_transition(self, stage):
+        if stage not in _TRANSITIONS.get(self.stage, ()):
+            raise RuntimeError("invalid_lifecycle_transition")
+
+    def _transition(self, stage, reason):
+        # All callers hold the condition lock. Validate before touching SQLite;
+        # both the singleton and receipt commit or neither does.
+        self._require_transition(stage)
+        with closing(self._connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            changed = con.execute("""UPDATE master_lifecycle SET stage=?
+                WHERE singleton=1 AND generation=? AND entrypoint=? AND stage=?""",
+                (stage, self.generation, self.entrypoint, self.stage)).rowcount
+            if changed != 1:
+                raise RuntimeError("stale_lifecycle_generation")
+            self._receipt(con, stage, reason)
+        self.stage = stage
+        self.condition.notify_all()
+
+    def start(self, ready, *, reason=None):
+        with self.condition:
+            if type(ready) is not bool:
+                raise ValueError("invalid_lifecycle_readiness")
+            if reason is not None:
+                if type(reason) is not str or reason not in _READY_REASONS:
+                    raise ValueError("invalid_lifecycle_readiness_reason")
+                if ready != (reason == "local_schema_access_verified"):
+                    raise ValueError("contradictory_lifecycle_readiness")
+            reason = reason or ("local_ready" if ready else "local_degraded")
+            self._transition("running" if ready else "degraded", reason)
+            self.accepting = True
+
+    def admit(self):
+        with self.condition:
+            if not self.accepting or self._admission_held or self.stage not in {"running", "degraded"}:
+                return False
+            self.active += 1
+            return True
+
+    def release(self):
+        with self.condition:
+            if self.active <= 0:
+                raise RuntimeError("unbalanced_lifecycle_release")
+            self.active -= 1
+            self.condition.notify_all()
+
+    def begin_drain(self, *, fault=None):
+        with self.condition:
+            _validate_fault(fault)
+            # Illegal transitions must not change even in-memory admission state.
+            self._require_transition("draining")
+            try:
+                self._transition("draining", fault or "shutdown_requested")
+            except (OSError, sqlite3.Error, RuntimeError):
+                # A genuine drain persistence failure is not an illegal request:
+                # refuse new admissions until a valid drain can be recorded.
+                self._admission_held = True
+                self.accepting = False
+                raise
+            self._drain_fault = fault
+            self._admission_held = False
+            self.accepting = False
+
+    def finish(self, *, worker_stopped, timeout=2.0, fault=None):
+        with self.condition:
+            if self.stage != "draining":
+                raise RuntimeError("lifecycle_not_draining")
+            _validate_fault(fault)
+            if type(worker_stopped) is not bool:
+                raise ValueError("invalid_worker_stop_evidence")
+            if (type(timeout) not in (int, float) or not 0 <= timeout <= MAX_DRAIN_SECONDS
+                    or not math.isfinite(timeout)):
+                raise ValueError("invalid_lifecycle_drain_timeout")
+            # Another waiter can finish while this caller releases the lock.
+            self.condition.wait_for(lambda: self.active == 0 or self.stage != "draining",
+                                    timeout=timeout)
+            if self.stage != "draining":
+                raise RuntimeError("lifecycle_not_draining")
+            drained = self.active == 0
+            fault = self._drain_fault or fault
+            if fault is not None:
+                reason = fault
+            elif not drained and not worker_stopped:
+                reason = "request_and_worker_timeout"
+            elif not drained:
+                reason = "request_drain_timeout"
+            elif not worker_stopped:
+                reason = "worker_stop_timeout"
+            else:
+                reason = "clean_shutdown"
+            self._transition("stopped" if reason == "clean_shutdown" else "interrupted", reason)
+
+    def _timeline(self):
+        # Never create or modify a database from an inspection path.
+        try:
+            with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=.25)) as con:
+                con.row_factory = sqlite3.Row
+                rows = con.execute("""SELECT receipt_id,generation,entrypoint,stage,reason,
+                    recorded_ms,active_requests,recovered_stage FROM master_lifecycle_journal
+                    ORDER BY receipt_id DESC LIMIT ?""", (TIMELINE_LIMIT + 1,)).fetchall()
+                return {"status": "available", "newest_first": True,
+                        "receipts": [dict(row) for row in rows[:TIMELINE_LIMIT]],
+                        "more_retained": len(rows) > TIMELINE_LIMIT,
+                        "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
+                        "complete_history": False}
+        except (OSError, sqlite3.Error):
+            return {"status": "unavailable", "receipts": [], "more_retained": None,
+                    "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
+                    "complete_history": False}
+
+    def snapshot(self):
+        with self.condition:
+            return {"schema": SCHEMA, "entrypoint": self.entrypoint,
+                    "generation": self.generation, "stage": self.stage,
+                    "recovered_stage": self.recovered_stage, "active_requests": self.active,
+                    "accepting_requests": self.accepting, "admission_held": self._admission_held,
+                    "grants_authority": False,
+                    "automatic_replay": False, "drain_is_cooperative": True,
+                    "timeline": self._timeline()}
+
+
+def unmanaged_lifecycle(entrypoint):
+    return {"schema": SCHEMA, "entrypoint": entrypoint, "stage": "unmanaged",
+            "generation": None, "grants_authority": False,
+            "timeline": {"status": "unmanaged", "receipts": [], "complete_history": False}}

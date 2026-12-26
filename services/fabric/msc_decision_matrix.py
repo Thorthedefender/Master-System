@@ -17,6 +17,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_reasoning_uncertainty import decision_bound
+from services.fabric.msc_priority_policy import priority, ordered, fair_queue, SCHEMA as PRIORITY_SCHEMA
+from services.fabric.msc_decision_scoring import score as score_candidate, verify_row as verify_scoring_row, SCHEMA as SCORING_SCHEMA
+from services.fabric.msc_decision_outcomes import review_outcome, verify_review_row, SCHEMA as OUTCOME_SCHEMA
+from services.fabric import msc_decision_registry as registry
+from services.fabric.msc_context_manifest import explicit_scope
 from typing import Any
 
 
@@ -32,10 +38,11 @@ def _clamp(value: float) -> float:
 
 
 class DecisionEvidenceStore:
-    def __init__(self, db_path: str | Path, fabric: Any | None = None):
+    def __init__(self, db_path: str | Path, fabric: Any | None = None, *, cycle_engine=None):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.fabric = fabric
+        self.cycle_engine = cycle_engine
         self._lock = threading.RLock()
         self._init_db()
 
@@ -82,6 +89,9 @@ class DecisionEvidenceStore:
                 """
             )
 
+            con.execute(registry.DDL)
+            con.execute(registry.INDEX)
+
     def _pulse(self, strength: float, payload: dict[str, Any]) -> None:
         if self.fabric is None:
             return
@@ -116,6 +126,9 @@ class DecisionEvidenceStore:
         logic = cycle.get("logic") or {}
         base_plan = list(cycle.get("candidate_plan") or [])
         confidence = _clamp(cycle.get("confidence") or 0.0)
+        native_bound=decision_bound(cycle)
+        if native_bound is not None:
+            confidence=native_bound
         memory_count = int(memory.get("count") or 0)
         world_entities = len(world.get("relevant_entities") or [])
         world_error = _clamp((world.get("summary") or {}).get("average_prediction_error") or 0.0)
@@ -124,7 +137,22 @@ class DecisionEvidenceStore:
         unresolved = list(attention.get("unresolved") or [])
         open_questions = [x for x in (curiosity.get("items") or []) if x.get("status") == "open"]
         fired_rules = int(logic.get("fired_rules") or 0)
+        information=(cycle.get("evidence") or {}).get("missing_information") or {}
+        information_hold=information.get("prerequisites_unresolved") is True
+        constraint_receipt=(cycle.get("evidence") or {}).get("constraint_verification")
+        constraint_hold=constraint_receipt is not None and (type(constraint_receipt) is not dict or constraint_receipt.get("review_hold") is not False)
+        numerical_receipt=(cycle.get("evidence") or {}).get("numerical_verification")
+        numerical_hold=numerical_receipt is not None and (type(numerical_receipt) is not dict or numerical_receipt.get("review_hold") is not False)
+        temporal_receipt=(cycle.get("evidence") or {}).get("temporal_verification")
+        temporal_hold=temporal_receipt is not None and (type(temporal_receipt) is not dict or temporal_receipt.get("review_hold") is not False)
+        abstention=(cycle.get("evidence") or {}).get("abstention")
+        abstention_hold=abstention is not None and (type(abstention) is not dict or abstention.get("candidate_review_permitted") is not True)
 
+        sufficiency=(cycle.get("evidence") or {}).get("evidence_sufficiency")
+        sufficiency_hold=(sufficiency is not None and (type(sufficiency) is not dict or sufficiency.get("review_hold") is not False)) or (native_bound is not None and sufficiency is None)
+        safety_hold=bool(sufficiency_hold or high_conflicts or information_hold or constraint_hold or numerical_hold or temporal_hold or abstention_hold)
+        normalized=(cycle.get("evidence") or {}).get("normalized_goal") or {}
+        explicit_objective=normalized.get("explicit") is True and normalized.get("scope_admission_checked") is True
         candidates = [
             self._candidate(
                 "bounded_plan",
@@ -133,13 +161,13 @@ class DecisionEvidenceStore:
                 base_plan,
             )
         ]
-        if unresolved or open_questions or confidence < 0.55:
+        if sufficiency_hold or temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or unresolved or open_questions or confidence < 0.55:
             questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
             candidates.append(self._candidate(
                 "evidence_first",
                 "Gather evidence before elevating the plan",
                 "Reduce uncertainty and close the most decision-relevant information gaps before owner review.",
-                questions or unresolved[:6] or ["Collect additional observations relevant to the active goal."],
+                ([x["request"] for x in information["checklist"]] if information_hold else questions or unresolved[:6] or ["Collect additional observations relevant to the active goal."]),
             ))
         if open_conflicts:
             candidates.append(self._candidate(
@@ -162,6 +190,10 @@ class DecisionEvidenceStore:
 
         evidence_strength = _clamp(0.35 * confidence + 0.20 * min(1.0, memory_count / 5.0) + 0.15 * min(1.0, world_entities / 4.0) + 0.15 * min(1.0, fired_rules / 3.0) + 0.15 * (1.0 - world_error))
         uncertainty = _clamp((1.0 - confidence) * 0.45 + min(1.0, len(unresolved) / 6.0) * 0.30 + min(1.0, len(open_questions) / 6.0) * 0.25)
+        if native_bound is not None:
+            # No count-based evidence strength or calibration boost for possibly dependent records.
+            evidence_strength=native_bound
+            uncertainty=max(uncertainty,1-native_bound)
         conflict_penalty = _clamp(len(open_conflicts) * 0.18 + len(high_conflicts) * 0.35)
         calibration = _clamp(1.0 - world_error)
 
@@ -191,32 +223,56 @@ class DecisionEvidenceStore:
             for candidate in candidates:
                 ctype = candidate["candidate_type"]
                 if ctype == "bounded_plan":
-                    score = _clamp(0.58 * evidence_strength + 0.22 * calibration + 0.20 * (1.0 - uncertainty) - 0.55 * conflict_penalty)
+                    scoring=score_candidate(ctype,{"evidence_strength":evidence_strength,"world_calibration":calibration,"certainty":1.0-uncertainty,"conflict_penalty":conflict_penalty},native_bound)
+                    score=scoring["score"]
                     blockers = []
+                    if native_bound is not None and (cycle.get("uncertainty") or {}).get("status")=="unresolved":
+                        blockers.append("Unresolved competing claims require explicit adjudication.")
+                    if (cycle.get("evidence") or {}).get("claim_verification",{}).get("unsupported_applied_keys"):
+                        blockers.append("Unsupported material derivations require evidence review.")
+                    if sufficiency_hold:
+                        blockers.append("Independent evidence sufficiency gate withheld escalation.")
+                    if abstention_hold:
+                        blockers.append("Abstention policy withheld substantive candidate review.")
+                    if temporal_hold:
+                        blockers.append("Temporal checks remain mismatched or unverified.")
+                    if numerical_hold:
+                        blockers.append("Numerical checks remain mismatched or unverified.")
+                    if constraint_hold:
+                        blockers.append("Hard constraints remain violated or unverified.")
+                    if information_hold:
+                        blockers.append("Required evidence checklist remains unresolved.")
                     if high_conflicts:
                         blockers.append("High-severity evidence conflict requires explicit adjudication.")
                     if confidence < 0.35:
                         blockers.append("Confidence is too low for plan escalation.")
                     review_state = "blocked" if blockers else ("review_ready" if score >= 0.55 else "evidence_needed")
                 elif ctype == "resolve_conflicts":
-                    score = _clamp(0.60 + min(0.30, 0.08 * len(open_conflicts) + 0.12 * len(high_conflicts)))
+                    scoring=score_candidate(ctype,{"conflict_review_pressure":min(.30,.08*len(open_conflicts)+.12*len(high_conflicts))})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
                 elif ctype == "evidence_first":
-                    score = _clamp(0.45 + uncertainty * 0.45 + conflict_penalty * 0.10)
+                    scoring=score_candidate(ctype,{"uncertainty":uncertainty,"conflict_penalty":conflict_penalty})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
                 else:
-                    score = _clamp(0.40 + world_error * 0.45 + (0.15 if int((world.get("summary") or {}).get("open_predictions") or 0) else 0.0))
+                    scoring=score_candidate(ctype,{"world_error":world_error,"open_predictions":1 if int((world.get("summary") or {}).get("open_predictions") or 0) else 0})
+                    score=scoring["score"]
                     blockers = []
                     review_state = "review_ready"
 
                 metrics = {
+                    "decision_outcome": review_outcome({"candidate_type":ctype,"review_state":review_state,"blockers":blockers}),
+                    "decision_scoring": scoring,
+                    "review_priority": priority(ctype,review_state,safety_hold=safety_hold,explicit_objective=explicit_objective),
                     "evidence_strength": evidence_strength,
                     "uncertainty": uncertainty,
                     "conflict_penalty": conflict_penalty,
                     "world_calibration": calibration,
                     "cycle_confidence": confidence,
+                    **({"planning_score_ceiling":native_bound,"calibrated_probability":False,"source_count_credit":False} if native_bound is not None else {}),
                 }
                 evidence = {
                     "memory_matches": memory_count,
@@ -246,8 +302,11 @@ class DecisionEvidenceStore:
                     "created_at": now,
                 })
 
-            stored.sort(key=lambda x: x["review_score"], reverse=True)
-            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if confidence < 0.35 else "reviewable")
+            for row in stored:
+                verify_scoring_row(row)
+                verify_review_row(row)
+            stored=ordered(stored)
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if sufficiency_hold or temporal_hold or numerical_hold or constraint_hold or abstention_hold or information_hold or confidence < 0.35 else "reviewable")
             summary = {
                 "candidate_count": len(stored),
                 "open_conflicts": len(open_conflicts),
@@ -255,15 +314,23 @@ class DecisionEvidenceStore:
                 "unresolved_attention": len(unresolved),
                 "open_curiosity_questions": len(open_questions),
                 "automatic_authorization": False,
-                "top_review_candidate_id": stored[0]["candidate_id"] if stored else None,
+                "priority_policy": PRIORITY_SCHEMA,
+                "scoring_policy": SCORING_SCHEMA,
+                "outcome_policy": OUTCOME_SCHEMA,
+                "top_review_candidate_id": next((x["candidate_id"] for x in stored if x["review_state"]!="blocked"),None),
             }
+            native_evidence=cycle.get("evidence") or {}
+            if "plan_revision" in native_evidence and "decision_outcome" in native_evidence:
+                journal_receipt=registry.build(cycle,matrix_id,stored)
+                registry.append(con,journal_receipt,now)
+                summary["decision_registry_sha256"]=journal_receipt["registry_sha256"]
             con.execute(
                 "UPDATE decision_matrices SET status=?,summary_json=? WHERE matrix_id=?",
                 (status, json.dumps(summary, sort_keys=True), matrix_id),
             )
             con.execute("INSERT INTO decision_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "MATRIX_BUILT", matrix_id, json.dumps({"cycle_id": cycle_id, **summary}, sort_keys=True), now))
 
-        top_score = stored[0]["review_score"] if stored else 0.0
+        top_score = max((x["review_score"] for x in stored),default=0.0)
         self._pulse(top_score, {"matrix_id": matrix_id, "cycle_id": cycle_id, "candidates": len(stored), "high_conflicts": len(high_conflicts)})
         return {
             "ok": True,
@@ -283,10 +350,20 @@ class DecisionEvidenceStore:
             },
         }
 
+    def registry_page(self, cycle_id, *, after=0, limit=20):
+        """Internal legacy-scoped inspection; no new public endpoint."""
+        if not explicit_scope():
+            raise PermissionError("explicit_reasoning_scope_required")
+        from contextlib import closing
+        with closing(sqlite3.connect(self.db_path.resolve().as_uri()+"?mode=ro",uri=True,timeout=1)) as con:
+            con.execute("BEGIN")
+            return registry.page(con,cycle_id,after,limit)
+
     def state(self, limit: int = 20) -> dict[str, Any]:
         limit = max(1, min(100, int(limit)))
         with self._lock, self._connect() as con:
-            rows = con.execute("SELECT * FROM decision_matrices ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            con.execute("BEGIN")
+            rows = con.execute("SELECT * FROM decision_matrices ORDER BY created_at DESC,matrix_id LIMIT ?", (limit,)).fetchall()
             matrices = []
             for row in rows:
                 candidates = con.execute("SELECT * FROM decision_candidates WHERE matrix_id=? ORDER BY review_score DESC", (row["matrix_id"],)).fetchall()
@@ -297,7 +374,7 @@ class DecisionEvidenceStore:
                     "status": row["status"],
                     "summary": json.loads(row["summary_json"] or "{}"),
                     "created_at": row["created_at"],
-                    "candidates": [{
+                    "candidates": ordered([{
                         "candidate_id": c["candidate_id"],
                         "candidate_type": c["candidate_type"],
                         "title": c["title"],
@@ -309,14 +386,52 @@ class DecisionEvidenceStore:
                         "review_score": float(c["review_score"]),
                         "review_state": c["review_state"],
                         "created_at": c["created_at"],
-                    } for c in candidates],
+                    } for c in candidates]),
                 })
+            for matrix in matrices:
+                for candidate in matrix["candidates"]:
+                    verify_scoring_row(candidate)
+                    verify_review_row(candidate)
+                if "decision_registry_sha256" in matrix["summary"]:
+                    saved=con.execute("SELECT receipt_json FROM decision_evidence_registry WHERE matrix_id=?",
+                                      (matrix["matrix_id"],)).fetchone()
+                    if saved is None:
+                        raise ValueError("decision_registry_receipt_missing")
+                    receipt=registry.verify_record(json.loads(saved[0]),matrix["candidates"],
+                        matrix_id=matrix["matrix_id"],cycle_id=matrix["cycle_id"])
+                    if receipt["registry_sha256"]!=matrix["summary"]["decision_registry_sha256"]:
+                        raise ValueError("decision_registry_summary_mismatch")
             total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
             blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
+        # Historical scores/receipts stay immutable. Current core denial state
+        # is an overlay, and denied/unavailable matrices cannot be nominated.
+        checked=self.cycle_engine is not None
+        if checked:
+            try:
+                statuses=self.cycle_engine.decision_rejection_inventory([m["cycle_id"] for m in matrices])
+            except (ValueError,TypeError,KeyError,AttributeError,PermissionError,OverflowError,sqlite3.Error):
+                statuses={}
+            if type(statuses) is not dict:
+                statuses={}
+            for matrix in matrices:
+                state=statuses.get(matrix["cycle_id"],"unavailable")
+                matrix["current_decision_status"]=state if state in ("corrected","denied","not_rejected","not_applicable") else "unavailable"
+                matrix["current_rejection_status"]="not_applicable" if state=="corrected" else matrix["current_decision_status"]
+            eligible=[m for m in matrices[:32] if m["current_decision_status"] in ("not_rejected","not_applicable")]
+        else:
+            for matrix in matrices:
+                matrix["current_rejection_status"]="not_checked"
+                matrix["current_decision_status"]="not_checked"
+            eligible=[]
+        queue=fair_queue(eligible,limit=16)
+        queue["core_rejection_overlay_checked"]=checked
+        queue["corrected_matrices_excluded"]=sum(m["current_decision_status"]=="corrected" for m in matrices[:32])
+        queue["denied_or_unavailable_matrices_excluded"]=len(matrices[:32])-len(eligible)-queue["corrected_matrices_excluded"]
         return {
             "ok": True,
             "schema": SCHEMA,
             "summary": {"matrices": int(total), "blocked": int(blocked)},
             "recent": matrices,
+            "bounded_review_queue":queue,
             "safety": {"external_execution": False, "self_approval": False, "review_score_is_authorization": False},
         }

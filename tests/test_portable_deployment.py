@@ -53,7 +53,7 @@ class PortableDeploymentTests(unittest.TestCase):
         env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
         self.assertIn("X-MSC-Remote-Edge public-https", caddy)
         self.assertIn("X-Forwarded-For {http.request.remote.host}", caddy)
-        self.assertIn("@internal path /internal/*", caddy)
+        self.assertIn("@internal path /internal /internal/*", caddy)
         self.assertIn("respond @internal 404", caddy)
         self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)
         self.assertNotIn("reverse_proxy master-system:8000", caddy)
@@ -66,8 +66,18 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn("443", config["TCP"])
         self.assertTrue(config["TCP"]["443"]["HTTPS"])
         key = "${TS_CERT_DOMAIN}:443"
-        self.assertEqual(config["Web"][key]["Handlers"]["/"]["Proxy"], "http://msc-secure-connector:8443")
+        self.assertEqual(config["Web"][key]["Handlers"]["/"]["Proxy"], "http://127.0.0.1:8080")
         self.assertFalse(config["AllowFunnel"][key])
+        compose = (ROOT / "deploy/unraid/compose.yml").read_text()
+        gateway = compose.split("  msc-private-edge:",1)[1].split("  msc-remote-access:",1)[0]
+        self.assertIn('network_mode: "service:msc-remote-access"',gateway)
+        self.assertNotIn("ports:",gateway)
+        private = (ROOT / "deploy/unraid/caddy/PrivateCaddyfile").read_text()
+        self.assertIn("bind 127.0.0.1",private)
+        self.assertIn("X-MSC-Remote-Edge private-overlay",private)
+        self.assertIn("header_up -X-MSC-Internal-Token",private)
+        self.assertIn("reverse_proxy msc-secure-connector:8443",private)
+        self.assertNotIn("reverse_proxy master-system",private)
 
     def test_unraid_compose_keeps_core_private_and_connector_at_edge(self):
         text = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")

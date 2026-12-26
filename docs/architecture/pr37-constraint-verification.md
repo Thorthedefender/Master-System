@@ -1,0 +1,3 @@
+# PR37-077 Constraint verification
+
+Existing constraint string API retained. Explicit machine-checkable format hard:{"fact":"cost","op":"lte","value":100}. Independent comparison against admitted candidate fact projection, not self-attestation; deny recognized certification flags, exclude conflicts/invalidated claims, hold unknown, violated, malformed and free-text constraints. All original strings remain intact. Receipt replay in core and executive, explicit decision block. Projection checks do not prove that a proposed plan or real-world execution satisfies a constraint. Six regression methods; no schema migration.

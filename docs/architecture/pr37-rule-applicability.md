@@ -1,0 +1,3 @@
+# PR37-074 Rule applicability
+
+Typed three-valued condition evaluation shared across native guarded rounds, legacy direct evaluation, counterexample search and provenance recheck. Missing/null and incompatible operands do not pass, numeric coercion removed, typed membership, optional kind=scope/unless stored in existing when_json (all scopes must hold; exceptions must be known false), at least one ordinary premise required. No auth grants from scope labels; legacy rule behavior becomes stricter, especially negative exists/missing and numeric strings. Six regression methods, no schema migration.

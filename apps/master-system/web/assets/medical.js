@@ -30,23 +30,62 @@
     document.querySelectorAll('[data-correct]').forEach(b=>b.onclick=()=>correctEvent(b.dataset.correct));
     $('grants').innerHTML=(t.access_grants||[]).length?(t.access_grants||[]).map(g=>`<div class="grant"><strong>${esc(g.grantee_person_id)} · ${esc(g.scope)}</strong><span>${esc((g.permissions||[]).join(', '))}</span><small>${esc(g.provenance)} · ${esc(g.status)}</small></div>`).join(''):'<div class="notice">No cross-person medical grants recorded.</div>';
   }
+  let readRevision=0;
+  function clearTimeline(message){
+    state.timeline=null;
+    const person=(state.identity.people||[]).find(p=>p.person_id===state.personId);
+    $('timeline-title').textContent=person?.display_name||state.personId||'Select a person';
+    for(const id of ['timeline','grants']) $(id).innerHTML='<div class="notice">'+esc(message)+'</div>';
+    $('add-event').disabled=true;
+    $('grant-access').disabled=true;
+  }
   async function refresh(){
+    const revision=++readRevision;
+    clearTimeline('Loading medical timeline…');
+    $('mode').textContent='LOADING';
     $('status').textContent='Refreshing Medical Node…';
     try{
       const [medical,identity]=await Promise.all([req('/api/medical/state'),req('/api/identity/state')]);
+      if(revision!==readRevision)return;
       state.medical=medical;state.identity=identity;
       if(state.personId&&!identity.people.some(p=>p.person_id===state.personId)){state.personId=null;state.timeline=null}
       if(!state.personId&&identity.people.length)state.personId=identity.people[0].person_id;
       renderState();
-      if(state.personId)await loadTimeline(false);else renderTimeline();
+      if(state.personId){
+        if(!await loadTimeline(false,revision))return;
+      }else renderTimeline();
+      if(revision!==readRevision)return;
       $('mode').textContent='LIVE · PRIVATE';$('status').textContent='Medical Node live. Records remain source-attributed and identity-scoped.';
-    }catch(e){$('mode').textContent='ERROR';$('status').textContent='Medical Node unavailable: '+e.message}
+    }catch(e){
+      if(revision!==readRevision)return;
+      clearTimeline('Selected medical timeline unavailable.');
+      $('mode').textContent='ERROR';$('status').textContent='Medical Node unavailable: '+e.message;
+    }
   }
-  async function loadTimeline(report=true){
-    const personId=$('person').value||state.personId;if(!personId)return;
+  async function loadTimeline(report=true,existingRevision=null){
+    const revision=existingRevision===null?++readRevision:existingRevision;
+    if(revision!==readRevision)return false;
+    const personId=$('person').value||state.personId;
+    state.personId=personId||null;
+    clearTimeline(personId?'Loading the selected timeline…':'No person selected.');
+    if(!personId)return false;
+    const current=()=>revision===readRevision&&state.personId===personId;
+    $('mode').textContent='LOADING';
+    if(report)$('status').textContent='Loading selected medical timeline…';
     try{
-      state.personId=personId;state.timeline=await req('/api/medical/timeline?person_id='+encodeURIComponent(personId)+'&limit=500');renderState();renderTimeline();if(report)$('status').textContent='Loaded medical timeline for '+personId+'.';
-    }catch(e){$('status').textContent='Timeline load failed: '+e.message}
+      const timeline=await req('/api/medical/timeline?person_id='+encodeURIComponent(personId)+'&limit=500');
+      if(!current())return false;
+      state.timeline=timeline;renderState();renderTimeline();
+      $('mode').textContent='LIVE · PRIVATE';
+      if(report)$('status').textContent='Loaded medical timeline for '+personId+'.';
+      return true;
+    }catch(e){
+      if(!current())return false;
+      clearTimeline('Selected medical timeline unavailable.');
+      $('mode').textContent='ERROR';
+      $('status').textContent='Timeline load failed: '+e.message;
+      return false;
+    }
   }
   async function addEvent(){
     if(!state.personId)return;

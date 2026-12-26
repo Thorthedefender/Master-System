@@ -864,9 +864,12 @@ class Enrollment:
                         blocked+=1
                     continue
                 try:
-                    if row["source_consent_digest"]!=digest(source["consent_ref"]):
+                    if row["role"] not in {"subject","participant"} or row["source_consent_digest"]!=digest(source["consent_ref"]):
                         raise PermissionError()
                     person=self._confirmed(c,scope,row["identity_id"])
+                    if person["existing_person_id"] is not None and c.execute(
+                        "SELECT 1 FROM people WHERE person_id=? AND status='active'",(person["existing_person_id"],)).fetchone() is None:
+                        raise PermissionError()
                     allowed={source["subject_key"]} if row["role"]=="subject" else set(source["participant_subject_keys"])
                     if person["subject_key"] not in allowed:
                         raise PermissionError()
@@ -879,7 +882,8 @@ class Enrollment:
                 return {"state":"held","reason":"revoked_or_unverified_reference","subjects":[],"participants":[]}
             return {"state":"confirmed" if active else "unresolved","subjects":subjects,"participants":participants,
                 "primary_subject":subjects[0] if len(subjects)==1 else None,"fallback_used":False,
-                "legacy_projection_permitted":False}
+                "legacy_projection_permitted":False,"confirmed_scoped_binding":bool(active),
+                "grants_authority":False,"scope":{"project":scope.project,"source_id":source_id}}
 
     def reconciliation(self,scope):
         scope.require("view")

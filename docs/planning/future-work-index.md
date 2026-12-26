@@ -1,13 +1,11 @@
 # Future Work Index
 
-Status: v010-p0-s5 baseline
+Historical planning snapshot: v010-p0-s5 baseline. See [planning entry](README.md) for current planning navigation.
 
 Future work is tracked in:
 
-```text
-docs/planning/missing-deferred-v0.2-plus.md
-docs/planning/missing-deferred-v0.2-plus.json
-```
+- [Deferred backlog (Markdown)](missing-deferred-v0.2-plus.md)
+- [Deferred backlog (JSON)](missing-deferred-v0.2-plus.json)
 
 ## Future Work Categories
 

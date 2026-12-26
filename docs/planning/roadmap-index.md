@@ -1,15 +1,13 @@
 # Roadmap Index
 
-Status: v010-p0-s4 baseline
+Historical planning snapshot: v010-p0-s4 baseline. See [planning entry](README.md) and the primary roadmap files below; the historical slice position is not live project status.
 
 This file explains where roadmap information lives and how it should be used.
 
 ## Primary Roadmap Files
 
-```text
-full-roadmap.md
-full-roadmap.json
-```
+- [Human-readable roadmap](../../full-roadmap.md)
+- [Machine-readable roadmap](../../full-roadmap.json)
 
 ## Supporting Planning Files
 
@@ -38,7 +36,7 @@ full-roadmap.json
 
 The future Dev Dashboard should read, summarize, or link roadmap state from the machine-trackable roadmap.
 
-## Current Linear Development Position
+## Recorded linear development position at the v010-p0-s4 baseline
 
 ```text
 Last approved slice: v010-p0-s3
@@ -46,13 +44,13 @@ Current slice: v010-p0-s4
 Next slice: v010-p0-s5
 ```
 
-## Roadmap Planning Rule
+## Planning rule recorded for this baseline
 
 Roadmap/planning docs are allowed in v0.1.
 
 Runtime feature work is not allowed in this slice.
 
-## Current Planning Horizon
+## Planning horizon recorded at this baseline
 
 ```text
 v2.0.0 — Mature Platform Command System

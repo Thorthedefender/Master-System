@@ -1,5 +1,6 @@
 """Strict HTTP adapter for the consent-scoped enrollment extension."""
 import json
+import re
 import sqlite3
 from urllib.parse import parse_qs
 from .msc_identity_enrollment import authorize, fields
@@ -16,14 +17,35 @@ PREFIX="/api/identity/enrollment/"
 MAX_BODY=256*1024
 
 
+def _header_values(headers, key):
+    # Real HTTPMessage preserves duplicate fields; older fixture dicts do not.
+    if hasattr(headers,"get_all"):
+        return headers.get_all(key,[])
+    value=headers.get(key)
+    return [] if value is None else [value]
+
+
+def _route_guard(handler,route):
+    if type(route) is not str or not route.startswith(PREFIX) or len(route)>256:
+        raise ValueError("invalid_enrollment_route")
+    auth=_header_values(handler.headers,"Authorization")
+    if len(auth)!=1 or type(auth[0]) is not str or not auth[0].startswith("Bearer "):
+        raise PermissionError("enrollment_scope_denied")
+
+
 def post(handler,store,route):
     try:
-        if handler.headers.get("Transfer-Encoding"):
+        _route_guard(handler,route)
+        if _header_values(handler.headers,"Transfer-Encoding"):
             raise ValueError("unsupported_transfer_encoding")
-        length=int(handler.headers.get("Content-Length","0"))
+        lengths=_header_values(handler.headers,"Content-Length")
+        if len(lengths)!=1 or type(lengths[0]) is not str or not re.fullmatch(r"[0-9]{1,6}",lengths[0]):
+            raise ValueError("invalid_body_size")
+        length=int(lengths[0])
         if not 1<=length<=MAX_BODY:
             raise ValueError("invalid_body_size")
-        if handler.headers.get("Content-Type","").split(";")[0].strip().lower()!="application/json":
+        types=_header_values(handler.headers,"Content-Type")
+        if len(types)!=1 or types[0].split(";")[0].strip().lower()!="application/json":
             raise ValueError("json_required")
         raw=handler.rfile.read(length)
         if len(raw)!=length:
@@ -189,7 +211,10 @@ def post(handler,store,route):
 
 def get(handler,store,route,query_string):
     try:
-        query=parse_qs(query_string,keep_blank_values=True,max_num_fields=6)
+        _route_guard(handler,route)
+        if type(query_string) is not str or len(query_string)>4096:
+            raise ValueError("invalid_query")
+        query=parse_qs(query_string,keep_blank_values=True,strict_parsing=True,max_num_fields=6)
         if any(len(x)!=1 for x in query.values()):
             raise ValueError("invalid_query")
         action=route[len(PREFIX):]

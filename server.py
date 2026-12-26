@@ -9,69 +9,76 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
+from contextlib import closing
+from contextvars import ContextVar
+from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
+from services.system.msc_master_state_export import EXPORT_PATH, export_http
+from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
+from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
+from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
+from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
+from services.system.msc_master_lab_result import LAB_RESULT_PATH, result_http
+from services.system.msc_master_coverage import COVERAGE_PATH, coverage_report
+from services.system.msc_master_pr36_integration import PATH as PR36_MAP_PATH, integration_report
+from services.system.msc_master_architecture_acceptance import ARCHITECTURE_PATH, acceptance_report
+
+from services.system.msc_master_ownership import claim_entrypoint, owned_path, state_root, OwnershipError
+from services.system.msc_master_startup_migrations import BASE, apply_startup_migrations
+from services.system.msc_master_config import startup_value, startup_snapshot
+from services.system.msc_master_feature_matrix import FEATURE_PATH, MATRIX, enabled_features
+from services.system.msc_component_contracts import CATALOG_PATH as COMPONENT_CONTRACT_PATH, contract_report
+from services.system.msc_master_config_provenance import PROVENANCE_PATH, configuration_provenance
+from services.system.msc_master_config_rollout import ROLLOUT_PATH
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+from services.system.msc_master_inventory import INVENTORY_PATH, component_inventory
+from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
+from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
+from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
+from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
+from services.system.msc_master_lifecycle import LIFECYCLE_PATH, unmanaged_lifecycle
+from services.system.msc_capability_health import HEALTH_MATRIX_PATH, capability_health
+from services.system.msc_master_degraded_policy import POLICY_PATH, WORLD_READ, degraded_policy, independent_world_read
 
 ROOT = Path(__file__).resolve().parent
+if __name__ == "__main__":
+    claim_entrypoint("server", ROOT)
 WEB = ROOT / "apps" / "master-system" / "web"
 ASSETS = WEB / "assets"
 DOCS = ROOT / "docs"
 CONTRACTS = ROOT / "apps" / "master-system" / "route-contracts"
 DEV_DATA = ROOT / "apps" / "master-system" / "dev-data"
-STATE_DIR = Path(os.environ.get("MASTER_DATA_DIR", str(ROOT / ".master-runtime")))
+STATE_DIR = state_root(ROOT)
 STATE_DIR.mkdir(parents=True, exist_ok=True)
-DB = STATE_DIR / "master.db"
+DB = owned_path(STATE_DIR, "server", "master.db")
 MAX_BODY = 2_000_000
 
 
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
+_INSPECTION_READ = ContextVar('master_inspection_read', default=False)
+
 def db():
-    c = sqlite3.connect(DB)
+    if _INSPECTION_READ.get():
+        c = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True, timeout=.5)
+        c.execute('PRAGMA query_only=ON')
+    else:
+        c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
 
 def init_db():
-    c=db(); c.executescript('''
-    CREATE TABLE IF NOT EXISTS decisions(id TEXT PRIMARY KEY, created_at TEXT, action TEXT, target TEXT, note TEXT);
-    CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY, created_at TEXT, title TEXT, summary TEXT, status TEXT, risk TEXT, target TEXT);
-    CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, created_at TEXT, area TEXT, title TEXT, body TEXT);
-    CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, created_at TEXT, title TEXT, area TEXT, status TEXT, priority TEXT, source TEXT);
-    CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, created_at TEXT, kind TEXT, target TEXT, status TEXT, result TEXT);
-    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
-    CREATE TABLE IF NOT EXISTS scans(
-        id TEXT PRIMARY KEY, created_at TEXT, root TEXT, file_count INTEGER,
-        dir_count INTEGER, total_bytes INTEGER, manifest_hash TEXT, status TEXT
-    );
-    CREATE TABLE IF NOT EXISTS project_items(
-        path TEXT PRIMARY KEY, kind TEXT, size INTEGER, mtime REAL, sha256 TEXT,
-        extension TEXT, category TEXT, scanned_at TEXT
-    );
-    CREATE TABLE IF NOT EXISTS scan_issues(
-        id TEXT PRIMARY KEY, scan_id TEXT, severity TEXT, code TEXT, path TEXT, message TEXT
-    );
-    CREATE TABLE IF NOT EXISTS health_runs(
-        id TEXT PRIMARY KEY, created_at TEXT, status TEXT, summary TEXT, duration_ms INTEGER
-    );
-    CREATE TABLE IF NOT EXISTS health_checks(
-        id TEXT PRIMARY KEY, run_id TEXT, created_at TEXT, name TEXT, status TEXT, severity TEXT, target TEXT, message TEXT, evidence TEXT
-    );
-    CREATE TABLE IF NOT EXISTS issues(
-        id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, severity TEXT, status TEXT, source TEXT, code TEXT, title TEXT, target TEXT, message TEXT, evidence TEXT
-    );
-    CREATE TABLE IF NOT EXISTS capabilities(
-        route TEXT PRIMARY KEY, title TEXT, contract_status TEXT, contract_file TEXT, page_file TEXT,
-        page_role TEXT, implementation_status TEXT, health_status TEXT, classification TEXT, scope TEXT,
-        evidence TEXT, scanned_at TEXT
-    );
-    '''); c.commit(); c.close()
+    return apply_startup_migrations(DB, (BASE,), allow_create=True)
 init_db()
 
 
 def q(sql,args=()):
-    c=db(); rows=c.execute(sql,args).fetchall(); c.close(); return [dict(r) for r in rows]
+    with closing(db()) as c:
+        return [dict(r) for r in c.execute(sql,args).fetchall()]
 def one(sql,args=()):
     r=q(sql,args); return r[0] if r else None
 def write(sql,args=()):
-    c=db(); c.execute(sql,args); c.commit(); c.close()
+    with closing(db()) as c, c:
+        c.execute(sql,args)
 
 # The first scan is created lazily after the DB helpers are defined.
 def load_json(p, default=None):
@@ -136,7 +143,7 @@ def scan_capabilities():
     rows=capability_registry(); ts=now()
     # Enrich with latest health observations where the target is the route.
     latest=latest_health() or {}; checks=latest.get('checks',[])
-    health_by_target={x.get('target'):x.get('status') for x in checks}
+    health_by_target={x.get('target'):x.get('status') for x in checks if x.get('integrity_status') == 'validated'}
     for r in rows:
         r['health_status']=health_by_target.get(r['route'],'unknown')
     c=db()
@@ -149,13 +156,9 @@ def scan_capabilities():
     c.commit(); c.close()
     return rows
 
-def latest_capabilities():
-    rows=q('SELECT * FROM capabilities ORDER BY route')
-    if not rows: return scan_capabilities()
-    for r in rows:
-        try:r['evidence']=json.loads(r['evidence'])
-        except Exception:pass
-    return rows
+def latest_capabilities(*, limit=None):
+    rows=q('SELECT * FROM capabilities ORDER BY route' + (' LIMIT ?' if limit is not None else ''), (limit,) if limit is not None else ())
+    return [inspect_record('capabilities', r) for r in rows]
 
 def roadmap_snapshot():
     r=load_json(ROOT/'full-roadmap.json',{}) or {}
@@ -295,10 +298,15 @@ def run_health():
             'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY status DESC,name',(rid,)),
             'overall':overall}
 
-def latest_health():
+def latest_health(*, limit=None):
     run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
     if not run: return None
-    return {'run':run,'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name',(run['id'],))}
+    checked_run = inspect_record('health_runs', run)
+    if checked_run['integrity_status'] != 'validated':
+        return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
+                'refresh_required':True}
+    checks = q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))
+    return {'run':checked_run,'checks':[inspect_record('health_checks', row) for row in checks]}
 
 
 def sync_work():
@@ -308,6 +316,7 @@ def sync_work():
     # Capability gaps -> issues. Keep existing manually-created issues intact.
     caps=latest_capabilities()
     for c in caps:
+        if c.get('integrity_status') != 'validated': continue
         impl=c.get('implementation_status','unknown')
         contract=c.get('contract_status','')
         if impl in {'implemented','healthy'} and contract not in {'placeholder_contract','planned_structure_only','deferred_roadmap_drift'}:
@@ -324,6 +333,7 @@ def sync_work():
     lh=latest_health()
     if lh:
         for h in lh['checks']:
+            if h.get('integrity_status') != 'validated': continue
             if h.get('status') in {'warn','fail'}:
                 code='health_'+h.get('name','unknown').replace(':','_').replace('/','_')
                 create_issue('critical' if h.get('status')=='fail' and h.get('severity')=='critical' else 'warning',
@@ -368,7 +378,7 @@ def snapshot():
             'runtime':'docker/local','safe_mode':True,
             'current_slice':roadmap_snapshot()['current_slice'],'current_version':roadmap_snapshot()['current_version'],
             'next_version':'v0.2.x','route_count':len(route_registry()),'contract_count':len(all_contracts()),
-            'project_file_count':file_count,'docs_count':sum(1 for x in q("SELECT path FROM project_items WHERE category='documentation'")) if scan else 0,
+            'project_file_count':file_count,'docs_count':one("SELECT COUNT(*) n FROM project_items WHERE category='documentation'")['n'] if scan else 0,
             'do_not_touch_count':len(dnt.get('initial_entries',[])),'ai_mode':'proposal_only',
             'ai_flow':ai.get('ai_flow'),'decisions':one('SELECT COUNT(*) n FROM decisions')['n'],
             'proposals':one('SELECT COUNT(*) n FROM proposals')['n'],
@@ -380,7 +390,54 @@ def safe_path(rel):
     p=(ROOT/rel).resolve()
     return p if p==ROOT or ROOT in p.parents else None
 
-def api(method,path,body):
+def api(method,path,body,query=""):
+    if path == ARCHITECTURE_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'architecture_acceptance_read_only'}
+        if query: return 400, {'ok':False,'error':'invalid_architecture_query'}
+        return 200, acceptance_report('server',ROOT)
+    if path == PR36_MAP_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'integration_map_read_only'}
+        if query: return 400, {'ok':False,'error':'invalid_integration_map_query'}
+        return 200, integration_report(ROOT,'server')
+    if path == COVERAGE_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'coverage_read_only'}
+        try: return 200, coverage_report('server', ROOT, query)
+        except ValueError: return 400, {'ok':False,'error':'invalid_coverage_query'}
+    if path == LAB_RESULT_PATH:
+        return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_result_review_http_only'}
+    if path == LAB_REQUEST_PATH:
+        return (403 if method == 'POST' else 405), {'ok':False,'error':'lab_request_preview_http_only'}
+    if path == LAB_REGISTRY_PATH:
+        if method != 'GET': return 405, {'ok':False,'error':'lab_registry_read_only'}
+        if query: return 400, {'ok':False,'error':'invalid_lab_registry_query'}
+        return 200, registry_report()
+    if path == INTEGRITY_PATH and method != 'GET':
+        return 405, {'ok':False,'error':'integrity_preview_read_only'}
+    if path == RECONSTRUCTION_PATH:
+        return (403 if method == 'GET' else 405), {'ok':False,'error':'reconstruction_preview_only'}
+    if path == EXPORT_PATH:
+        return 403 if method == 'GET' else 405, {'ok':False,'error':'export_http_authorization_required' if method == 'GET' else 'export_read_only'}
+    if method != 'GET':
+        if path == INSPECTION_PATH:
+            return 405, {'ok':False,'error':'inspection_read_only'}
+        return _api(method,path,body)
+    token = _INSPECTION_READ.set(True)
+    try:
+        if path == INTEGRITY_PATH:
+            return 200, repair_preview(DB, query)
+        if path == INSPECTION_PATH:
+            return 200, inspect_status(DB, query)
+        return _api(method,path,body)
+    except ValueError:
+        return 400, {'ok':False,'error':'invalid_inspection_query'}
+    except (sqlite3.Error, OSError, OwnershipError):
+        return 503, {'ok':False,'error':'inspection_unavailable'}
+    finally:
+        _INSPECTION_READ.reset(token)
+
+def _api(method,path,body):
+    if method not in {'GET','POST'}:
+        return 405,{'error':'GET or POST required'}
     if path=='/api/health': return 200, {'ok':True,'service':'master-system','time':now(),'safe_mode':True,'storage':'sqlite'}
     if path=='/api/master/status': return 200,snapshot()
     if path=='/api/master/routes': return 200,{'items':route_registry(),'count':len(route_registry())}
@@ -391,21 +448,21 @@ def api(method,path,body):
         items=[f for f in project_files() if f['path'].startswith('docs/')]
         return 200,{'items':items,'count':len(items)}
     if path=='/api/master/health':
-        if method=='GET': return 200, latest_health() or run_health()
+        if method=='GET': return 200, latest_health(limit=200) or {'run':None,'checks':[],'status':'not_observed','refresh_required':True}
         if method=='POST': return 201, run_health()
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/issues':
-        if method=='GET': return 200,{'items':q('SELECT * FROM issues ORDER BY CASE severity WHEN \'critical\' THEN 0 WHEN \'error\' THEN 1 ELSE 2 END, updated_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM issues ORDER BY CASE severity WHEN \'critical\' THEN 0 WHEN \'error\' THEN 1 ELSE 2 END, updated_at DESC,id LIMIT 200')}
         if method=='POST':
             sev=str(body.get('severity','warning')); title=str(body.get('title','')).strip(); msg=str(body.get('message','')).strip()
             if not title or not msg:return 400,{'error':'title and message are required'}
             i=create_issue(sev,str(body.get('source','manual')),str(body.get('code','manual'))[:80],title,str(body.get('target',''))[:240],msg,body.get('evidence',{})); return 201,{'ok':True,'item':one('SELECT * FROM issues WHERE id=?',(i,))}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/operations':
-        h=latest_health() or run_health(); issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
-        return 200,{'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
+        h=latest_health(limit=200) or {'run':None,'checks':[],'status':'not_observed','refresh_required':True}; issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC,id LIMIT 200"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
+        return 200,{'issue_limit':200,'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
     if path=='/api/master/state/scan':
-        if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path')}
+        if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path,id LIMIT 200')}
         if method=='POST': return 201,{'scan':scan_project()}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/state/files':
@@ -419,31 +476,33 @@ def api(method,path,body):
         return 200,{'scan':scan,'categories':cats,'extensions':exts,'issues':issues}
     if path=='/api/master/capabilities':
         if method=='GET':
-            rows=latest_capabilities(); return 200,{'items':rows,'count':len(rows),'summary':{k:sum(1 for r in rows if r.get('implementation_status')==k) for k in sorted({r.get('implementation_status') for r in rows})}}
+            rows=latest_capabilities(limit=200); total=one('SELECT COUNT(*) n FROM capabilities')['n']; return 200,{'items':rows,'count':len(rows),'total_count':total,'truncated':total>len(rows),'refresh_requires_post':True,'summary_integrity_verified':False,'summary':{r['implementation_status']:r['count'] for r in q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status')}}
         if method=='POST':
             rows=scan_capabilities(); return 201,{'items':rows,'count':len(rows)}
         return 405,{'error':'GET or POST required'}
     if path=='/api/master/capabilities/summary':
-        rows=latest_capabilities();
-        return 200,{'count':len(rows),'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
+        return 200,{'summary_integrity_verified':False,'count':one('SELECT COUNT(*) n FROM capabilities')['n'],'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
     if path=='/api/master/work':
         if method=='POST':
             return 201,{'ok':True,'summary':sync_work()}
-        sync_work()
-        return 200,{'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC"),
-                     'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC"),
-                     'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+        return 200,{'refresh_requires_post':True,'list_limit':200,'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200"),
+                     'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200"),
+                     'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/issues':
-        sync_work(); return 200,{'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'limit':200,'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC,id LIMIT 200")}
     if path=='/api/master/work/tasks':
-        sync_work(); return 200,{'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'limit':200,'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/proposals':
-        sync_work(); return 200,{'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,{'limit':200,'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC,id LIMIT 200")}
     if path=='/api/master/work/summary':
-        sync_work(); return 200,work_summary()
+        if method!='GET': return 405,{'error':'GET required; POST /api/master/work to synchronize'}
+        return 200,work_summary()
     if path=='/api/master/dnt': return 200,load_json(DEV_DATA/'do-not-touch-yet.json',{})
     if path=='/api/master/ai':
-        return 200,{'mode':'proposal_only','execution_enabled':False,'flow':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('ai_flow'),'handoffs':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('handoff_steps',[]),'queue':load_json(DEV_DATA/'ai-review-queue.json',{}),'proposals':q('SELECT * FROM proposals ORDER BY created_at DESC')}
+        return 200,{'mode':'proposal_only','execution_enabled':False,'flow':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('ai_flow'),'handoffs':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('handoff_steps',[]),'queue':load_json(DEV_DATA/'ai-review-queue.json',{}),'proposals':q('SELECT * FROM proposals ORDER BY created_at DESC,id LIMIT 200')}
     if path=='/api/master/decisions':
         if method=='GET': return 200,{'items':q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 200')}
         if method=='POST':
@@ -475,22 +534,22 @@ def api(method,path,body):
             'execution_performed':False
         }
     if path=='/api/master/proposals':
-        if method=='GET': return 200,{'items':q('SELECT * FROM proposals ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM proposals ORDER BY created_at DESC,id LIMIT 200')}
         if method=='POST':
             title=str(body.get('title','')).strip(); summary=str(body.get('summary','')).strip()
             if not title or not summary:return 400,{'error':'title and summary are required'}
             i=str(uuid.uuid4()); write('INSERT INTO proposals VALUES (?,?,?,?,?,?,?)',(i,now(),title[:200],summary[:5000],'draft',str(body.get('risk','unknown'))[:40],str(body.get('target',''))[:240])); return 201,{'ok':True,'item':one('SELECT * FROM proposals WHERE id=?',(i,))}
     if path=='/api/master/tasks':
-        if method=='GET': return 200,{'items':q('SELECT * FROM tasks ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM tasks ORDER BY created_at DESC,id LIMIT 200')}
         title=str(body.get('title','')).strip()
         if not title:return 400,{'error':'title required'}
         i=str(uuid.uuid4()); write('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(i,now(),title[:240],str(body.get('area','general'))[:80],str(body.get('status','todo'))[:40],str(body.get('priority','normal'))[:30],str(body.get('source','manual'))[:80])); return 201,{'ok':True,'item':one('SELECT * FROM tasks WHERE id=?',(i,))}
     if path=='/api/master/notes':
-        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC,id')}
         if not body.get('title') or not body.get('body'):return 400,{'error':'title and body required'}
         i=str(uuid.uuid4()); write('INSERT INTO notes VALUES (?,?,?,?,?)',(i,now(),str(body.get('area','general'))[:80],str(body['title'])[:200],str(body['body'])[:10000])); return 201,{'ok':True,'item':one('SELECT * FROM notes WHERE id=?',(i,))}
     if path=='/api/master/runs':
-        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC')}
+        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC,id')}
         return 403,{'ok':False,'error':'execution is disabled; use proposals and owner decisions'}
     if path=='/api/master/settings':
         if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key')}
@@ -512,15 +571,108 @@ def api_payload(path, method, body=None):
 HTML='''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Master System</title><link rel="stylesheet" href="/assets/master.css"></head><body><div id="app"></div><script src="/assets/master.js"></script></body></html>'''
 
 class H(BaseHTTPRequestHandler):
+    runtime_entrypoint = "server"
     def log_message(self,fmt,*args): print('[master]',fmt%args)
     def json(self,status,obj):
         raw=json.dumps(obj,indent=2,default=str).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
     def page(self):
         raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def handle_one_request(self):
+        lifecycle = getattr(self.server, 'master_lifecycle', None)
+        if lifecycle is None:
+            return super().handle_one_request()
+        if not lifecycle.admit():
+            self.close_connection = True
+            return
+        try:
+            return super().handle_one_request()
+        finally:
+            lifecycle.release()
+    def _boot_snapshot(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        return readiness.snapshot() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)
+    def _boot_write_held(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        if readiness is not None and not readiness.allows_local_mutation():
+            self.close_connection = True
+            self.json(503, {'ok': False, 'error': 'boot_write_unavailable', 'readiness': readiness.snapshot()})
+            return True
+        return False
+    def _boot_read_held(self):
+        readiness = getattr(self.server, 'master_readiness', None)
+        if readiness is None or readiness.allows_local_mutation():
+            return False
+        # Only explicitly approved read-only diagnostics remain available in degraded boot.
+        safe = {'/api/health', CONTRACT_PATH, INVENTORY_PATH, TOPOLOGY_PATH,
+                CATALOG_PATH, COMPATIBILITY_PATH, READINESS_PATH, LIFECYCLE_PATH, HEALTH_MATRIX_PATH, POLICY_PATH, PROVENANCE_PATH, ROLLOUT_PATH, FEATURE_PATH, COMPONENT_CONTRACT_PATH, INSPECTION_PATH, INTEGRITY_PATH, LAB_REGISTRY_PATH, COVERAGE_PATH, PR36_MAP_PATH, ARCHITECTURE_PATH}
+        route = urlparse(self.path).path
+        if route in safe:
+            return False
+        if route == WORLD_READ and independent_world_read(self.runtime_entrypoint, STATE_DIR, readiness.snapshot()):
+            return False
+        self.json(503, {'ok': False, 'error': 'boot_diagnostic_only', 'readiness': readiness.snapshot()})
+        return True
     def do_GET(self):
+        if self._boot_read_held(): return
         u=urlparse(self.path)
+        if u.path == ARCHITECTURE_PATH:
+            if u.query: return self.json(400, {'ok':False,'error':'invalid_architecture_query'})
+            return self.json(200, acceptance_report(self.runtime_entrypoint,ROOT))
+        if u.path == PR36_MAP_PATH:
+            if u.query: return self.json(400, {'ok':False,'error':'invalid_integration_map_query'})
+            return self.json(200, integration_report(ROOT,self.runtime_entrypoint))
+        if u.path == COVERAGE_PATH:
+            try: return self.json(200, coverage_report(self.runtime_entrypoint, ROOT, u.query))
+            except ValueError: return self.json(400, {'ok':False,'error':'invalid_coverage_query'})
+        if u.path == RECONSTRUCTION_PATH:
+            return reconstruction_http(self, DB, u.query)
+        if u.path == EXPORT_PATH:
+            return export_http(self, DB, u.query)
+        if u.path == COMPONENT_CONTRACT_PATH:
+            return self.json(200, contract_report(self.runtime_entrypoint))
+        if u.path == FEATURE_PATH:
+            config, _ = startup_snapshot()
+            if config is None or config.entrypoint != self.runtime_entrypoint:
+                return self.json(200, {'status': 'unmanaged', 'grants_authority': False})
+            return self.json(200, MATRIX.report(enabled_features(config.values), self._boot_snapshot(),
+                               component_inventory(self.runtime_entrypoint, STATE_DIR)))
+        if u.path == ROLLOUT_PATH:
+            rollout = getattr(self.server, 'master_config_rollout', None)
+            if rollout is None:
+                return self.json(503 if getattr(self.server, 'master_config_rollout_required', False) else 200,
+                                 {'ok': False, 'status': 'unavailable_or_unmanaged', 'grants_authority': False})
+            try:
+                return self.json(200, rollout.snapshot())
+            except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                return self.json(503, {'ok': False, 'error': 'rollout_envelope_unavailable'})
+        if u.path == PROVENANCE_PATH:
+            return self.json(200, configuration_provenance(self.runtime_entrypoint, ROOT))
+        if u.path == POLICY_PATH:
+            return self.json(200, degraded_policy(self.runtime_entrypoint, STATE_DIR, self._boot_snapshot()))
+        if u.path == HEALTH_MATRIX_PATH:
+            return self.json(200, capability_health(self.runtime_entrypoint, STATE_DIR, self._boot_snapshot()))
+        if u.path == LIFECYCLE_PATH:
+            lifecycle = getattr(self.server, 'master_lifecycle', None)
+            return self.json(200, lifecycle.snapshot() if lifecycle else unmanaged_lifecycle(self.runtime_entrypoint))
+        if u.path == READINESS_PATH:
+            readiness = getattr(self.server, 'master_readiness', None)
+            result = readiness.report() if readiness is not None else unmanaged_snapshot(self.runtime_entrypoint)
+            return self.json(200, result)
+        if u.path == COMPATIBILITY_PATH:
+            return self.json(200, compatibility_report(self.runtime_entrypoint))
+        if u.path == CATALOG_PATH:
+            return self.json(200, REGISTRY.report(self.runtime_entrypoint))
+        if u.path == TOPOLOGY_PATH:
+            return self.json(200, topology_report(self.runtime_entrypoint, STATE_DIR))
+        if u.path == INVENTORY_PATH:
+            return self.json(200, component_inventory(self.runtime_entrypoint, STATE_DIR))
+        if u.path == CONTRACT_PATH:
+            return self.json(200, runtime_contract(self.runtime_entrypoint))
+        if u.path == '/api/health':
+            status, payload = api('GET', u.path, {})
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot(), 'health_is_liveness': True})
         if u.path.startswith('/api/'):
-            status,p=api('GET',u.path,{}); return self.json(status,p)
+            status,p=api('GET',u.path,{},query=u.query); return self.json(status,p)
         if u.path.startswith('/assets/'):
             # Serve only the known Master web asset directory. Do not resolve the
             # request against a relative string because Docker/runtime cwd changes
@@ -537,11 +689,17 @@ class H(BaseHTTPRequestHandler):
         if u.path=='/' or u.path.startswith('/master'): return self.page()
         self.send_error(404)
     def do_POST(self):
-        u=urlparse(self.path); n=int(self.headers.get('Content-Length','0'))
+        if self._boot_write_held(): return
+        u=urlparse(self.path)
+        if u.path == LAB_RESULT_PATH:
+            return result_http(self, u.query)
+        if u.path == LAB_REQUEST_PATH:
+            return request_http(self, u.query)
+        n=int(self.headers.get('Content-Length','0'))
         if n>MAX_BODY:return self.json(413,{'error':'payload too large'})
         try: body=json.loads(self.rfile.read(n) or b'{}')
         except Exception:return self.json(400,{'error':'invalid JSON'})
         status,p=api('POST',u.path,body); self.json(status,p)
 
 if __name__=='__main__':
-    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); ThreadingHTTPServer((host,port),H).serve_forever()
+    host=startup_value('MASTER_HOST', lambda: os.environ.get('MASTER_HOST','0.0.0.0')); port=startup_value('MASTER_PORT', lambda: int(os.environ.get('MASTER_PORT','8000'))); print(f'Master System: http://{host}:{port}/master'); serve_master(host, port, H, server_factory=ThreadingHTTPServer, state_dir=STATE_DIR)

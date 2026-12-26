@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.projects.msc_project_namespace import install as install_namespace
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -218,6 +219,7 @@ class ProjectRegistry:
                     ON project_events(project_id,event_id DESC);
                 """
             )
+            install_namespace(c)
         ensure_ingest_candidate_schema(self.connect)
 
     def _event(

@@ -24,12 +24,22 @@
   }
 
   function loadLayout(){
+    // Layout is a local display preference, not graph data. Keep good
+    // entries even if a different entry is damaged; absent positions are
+    // assigned by the ordinary automatic layout.
+    const restored=new Map();
+    const coordinate=value=>Number.isFinite(value)&&Math.abs(value)<=1e6;
     try{
       const raw=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'{}');
-      positions=new Map(Object.entries(raw).map(([id,p])=>[
-        id,{x:Number(p.x)||0,y:Number(p.y)||0}
-      ]));
-    }catch(_){positions=new Map()}
+      if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+        for(const [id,p] of Object.entries(raw)){
+          if(!id.trim()||!p||typeof p!=='object'||Array.isArray(p))continue;
+          if(!coordinate(p.x)||!coordinate(p.y))continue;
+          restored.set(id,{x:p.x,y:p.y});
+        }
+      }
+    }catch(_){}
+    positions=restored;
   }
   function saveLayout(){
     try{localStorage.setItem(LAYOUT_KEY,JSON.stringify(Object.fromEntries(positions)))}catch(_){}

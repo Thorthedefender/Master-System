@@ -1,0 +1,3 @@
+# PR37-076 Rule revision replay
+
+Persist exact canonical ordered rule revision, seed, max rounds, protection/blocked output policy and engine identifier in existing evaluation JSON. Compute and verify structured result against snapshot; no current mutable rule read during replay. Read-only store replay method, rejects historical rows without snapshot or engine mismatch; core/executive independently verify retained replay receipt. Snapshot cap 1.25 MiB; full rule projection retained in raw logic, only compact replay receipt compressed in evidence. No schema change, no historical backfill or promise of replay with future incompatible engine. Six regression methods.

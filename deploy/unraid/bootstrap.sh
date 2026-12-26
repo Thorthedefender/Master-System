@@ -10,8 +10,8 @@ VALIDATE_ONLY=false
 
 for arg in "$@"; do
   case "$arg" in
-    --remote) ENABLE_TAILSCALE=true ;;
-    --public-edge) ENABLE_PUBLIC_EDGE=true ;;
+    --remote|--public-edge) ENABLE_PUBLIC_EDGE=true ;;
+    --private-overlay) ENABLE_TAILSCALE=true ;;
     --validate-only) VALIDATE_ONLY=true ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
@@ -53,6 +53,21 @@ MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
 MSC_LAN_URL="${MSC_LAN_URL:-}"
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
+
+if $ENABLE_TAILSCALE && ! $VALIDATE_ONLY; then
+  if $ENABLE_PUBLIC_EDGE || [[ "${MSC_REMOTE_PUBLIC:-false}" != false || "${MSC_REMOTE_ACCESS_MODE:-}" != tailscale ]]; then
+    echo "Private remote requires MSC_REMOTE_ACCESS_MODE=tailscale and MSC_REMOTE_PUBLIC=false; do not combine with --public-edge." >&2
+    exit 1
+  fi
+  if [[ "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}" != false ]]; then
+    echo "Keep remote enrollment disabled for private access." >&2; exit 1
+  fi
+fi
+
+if $ENABLE_PUBLIC_EDGE && ! $VALIDATE_ONLY; then
+  source "${SCRIPT_DIR}/direct-common.sh"
+  direct_config
+fi
 
 if $VALIDATE_ONLY; then
   "${compose[@]}" config >/dev/null
@@ -153,17 +168,7 @@ if [[ "$master_healthy" != true || "$connector_healthy" != true ]]; then
 fi
 
 if $ENABLE_PUBLIC_EDGE; then
-  if [[ "${MSC_REMOTE_PUBLIC:-false}" != "true" ]]; then
-    echo "Refusing public edge: set MSC_REMOTE_PUBLIC=true explicitly after LAN device enrollment is proven." >&2
-    exit 1
-  fi
-  if [[ -z "${MSC_PUBLIC_HOSTNAME:-}" || "${MSC_PUBLIC_HOSTNAME}" == "msc.example.com" ]]; then
-    echo "Set MSC_PUBLIC_HOSTNAME to the real DNS name before enabling the public HTTPS edge." >&2
-    exit 1
-  fi
-  "${compose[@]}" --profile public-edge up -d msc-public-edge
-  echo "Direct HTTPS edge started for ${MSC_PUBLIC_HOSTNAME}."
-  echo "DNS and router/NAT forwarding are intentionally not modified by this script."
+  MSC_ENV_FILE="$ENV_FILE" bash "${SCRIPT_DIR}/remote-enable.sh"
 fi
 
 if $ENABLE_TAILSCALE; then
@@ -171,8 +176,8 @@ if $ENABLE_TAILSCALE; then
     echo "Tailscale profile needs a first-join TS_AUTHKEY or existing persisted state." >&2
     exit 1
   fi
-  "${compose[@]}" --profile remote up -d msc-remote-access
-  echo "Optional Tailscale profile started."
+  "${compose[@]}" --profile remote up -d msc-remote-access msc-private-edge
+  echo "Private overlay containers started; run bash private-remote-check.sh to verify the local route and discover its HTTPS URL."
 fi
 
 if [[ -n "$MSC_LAN_URL" && "$MSC_LAN_URL" != *"YOUR-"* ]]; then

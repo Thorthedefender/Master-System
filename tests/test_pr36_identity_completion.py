@@ -11,7 +11,7 @@ from services.identity.msc_identity_store import HumanIdentityStore
 from services.identity.msc_identity_enrollment import authorize
 from services.identity.msc_identity_enrollment_api import post, get
 from ops.maintenance.msc_identity_enrollment_audit import audit
-from test_pr36_identity_enrollment import TOKEN, ALL, Handler, grant, source, registration
+from tests.test_pr36_identity_enrollment import TOKEN, ALL, Handler, grant, source, registration
 
 
 class IdentityCompletionTests(unittest.TestCase):

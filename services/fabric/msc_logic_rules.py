@@ -8,6 +8,7 @@ chaining over a flat fact map and records a trace for every evaluation.
 from __future__ import annotations
 
 import json
+import hashlib
 import sqlite3
 import threading
 import uuid
@@ -15,6 +16,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_contradiction_graph import guarded_rounds
+from services.fabric.msc_counterexample_search import search as search_counterexamples
+from services.fabric.msc_rule_applicability import check_condition, applicable, KINDS
+from services.fabric.msc_rule_precedence import ordered_rules, receipt as precedence_receipt
+from services.fabric.msc_rule_revision_replay import pin, compute, verify as verify_replay
 from typing import Any
 
 
@@ -147,7 +153,14 @@ class LogicRuleStore:
                 raise ValueError("condition fact is required")
             if op not in ALLOWED_OPS:
                 raise ValueError(f"unsupported operator: {op}")
-            out.append({"fact": fact, "op": op, "value": _json_value(raw.get("value"))})
+            kind=raw.get("kind","premise")
+            if type(kind) is not str or kind not in KINDS:
+                raise ValueError("invalid rule condition kind")
+            if op=="exists" and type(raw.get("value")) is not bool:
+                raise ValueError("exists requires a boolean operand")
+            out.append({"fact": fact, "op": op, "value": _json_value(raw.get("value")), **({"kind":kind} if kind!="premise" else {})})
+        if not any(x.get("kind","premise")=="premise" for x in out):
+            raise ValueError("rule requires at least one positive premise")
         return out
 
     def _validate_conclusions(self, conclusions: Any) -> dict[str, Any]:
@@ -202,64 +215,69 @@ class LogicRuleStore:
                 "SELECT * FROM logic_rules ORDER BY enabled DESC, priority DESC, created_at ASC"
             ).fetchall()]
 
-    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8) -> dict[str, Any]:
+    def evaluate(self, facts: dict[str, Any], *, max_rounds: int = 8, protected_keys=(), blocked_key=None, preserve_conflicts=False) -> dict[str, Any]:
         if not isinstance(facts, dict):
             raise ValueError("facts must be an object")
         max_rounds = max(1, min(16, int(max_rounds)))
-        current = {str(k)[:120]: _json_value(v) for k, v in list(facts.items())[:300]}
+        # Canonical input order also makes legacy truncation replayable from SQLite.
+        original=json.loads(json.dumps(facts,sort_keys=True,ensure_ascii=True,allow_nan=False))
+        current = {str(k)[:120]: _json_value(v) for k, v in list(original.items())[:300]}
+        protected = frozenset(protected_keys)
         trace: list[dict[str, Any]] = []
         fired: set[str] = set()
-        rules = self.rules()
+        rules = ordered_rules(self.rules())
+        # Hash the actual evaluated rule projection, not a separate later read.
+        rule_projection = {"complete":False,"sha256":None,"count":len(rules)}
+        if len(rules)<=1000:
+            try:
+                raw = json.dumps(rules,sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
+                if len(raw)<=1048576:
+                    rule_projection.update(complete=True,sha256=hashlib.sha256(raw).hexdigest())
+            except (TypeError,ValueError,RecursionError,OverflowError):
+                pass
 
-        for round_no in range(1, max_rounds + 1):
-            changed = False
-            for rule in rules:
-                if not rule["enabled"] or rule["rule_id"] in fired:
-                    continue
-                checks = []
-                matched = True
-                for condition in rule["when"]:
-                    actual = current.get(condition["fact"])
-                    passed = _compare(actual, condition["op"], condition.get("value"))
-                    checks.append({**condition, "actual": actual, "passed": passed})
-                    if not passed:
-                        matched = False
-                if not matched:
-                    continue
-                derived = {}
-                for key, value in rule["then"].items():
-                    if current.get(key) != value:
-                        current[key] = value
-                        derived[key] = value
-                        changed = True
-                fired.add(rule["rule_id"])
-                trace.append({
-                    "round": round_no,
-                    "rule_id": rule["rule_id"],
-                    "name": rule["name"],
-                    "priority": rule["priority"],
-                    "checks": checks,
-                    "derived": derived,
-                })
-            if not changed:
-                break
-
+        # The legacy flag is retained for API compatibility, not permission
+        # to overwrite competing facts. All evaluations use frozen rounds.
+        if len(facts)>300 or not rule_projection["complete"]:
+            raise ValueError("native_rule_input_budget_exceeded")
+        seed=original if preserve_conflicts else current
+        from services.fabric.msc_reasoning_deadline import checkpoint
+        checkpoint()
+        snapshot=pin(seed,rules,max_rounds,protected,blocked_key,bool(preserve_conflicts))
+        from services.fabric.msc_replay_cache import prepare_native_snapshot,initial_outcome
+        prepare_native_snapshot(snapshot)
+        outcome=initial_outcome(snapshot,compute)
         evaluation_id = str(uuid.uuid4())
         result = {
             "schema": SCHEMA,
             "evaluation_id": evaluation_id,
-            "facts": current,
-            "trace": trace,
-            "fired_rules": len(trace),
+            **outcome,
+            "rule_replay_snapshot":snapshot,
             "bounded": True,
             "external_execution": False,
         }
+        verify_replay(result,seed)
+        checkpoint()
         with self._lock, self._connect() as con:
+            checkpoint()
             con.execute(
                 "INSERT INTO logic_evaluations VALUES(?,?,?,?)",
                 (evaluation_id, json.dumps(facts, sort_keys=True), json.dumps(result, sort_keys=True), _now()),
             )
         return result
+
+    def replay_evaluation(self, evaluation_id: str) -> dict[str, Any]:
+        # Read the exact historical evaluation, never current rules or a new write.
+        with self._lock, self._connect() as con:
+            row=con.execute("SELECT facts_json,result_json FROM logic_evaluations WHERE evaluation_id=?", (str(evaluation_id),)).fetchone()
+        if row is None:
+            raise ValueError("logic_evaluation_not_found")
+        logical=json.loads(row["result_json"])
+        if logical.get("evaluation_id")!=evaluation_id or "rule_replay_snapshot" not in logical:
+            raise ValueError("historical_rule_revision_unavailable")
+        original=json.loads(row["facts_json"])
+        seed=original if logical["rule_replay_snapshot"]["native"] else {str(k)[:120]:_json_value(v) for k,v in list(original.items())[:300]}
+        return verify_replay(logical,seed)
 
     def state(self) -> dict[str, Any]:
         rules = self.rules()

@@ -19,6 +19,14 @@ import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+from pathlib import Path
+from services.system.msc_master_ownership import claim_entrypoint, owned_path
+from services.system.msc_master_config import startup_value
+from services.system.msc_master_entrypoint import CONTRACT_PATH, runtime_contract, serve_master
+
+if __name__ == "__main__":
+    claim_entrypoint("server_runtime", Path(__file__).resolve().parent)
+
 import server_attention_integrated as cognitive
 from services.fabric.msc_uncertainty_preservation import (
     UncertaintyPreservationStore,
@@ -425,6 +433,7 @@ from services.relational.msc_frozen_long_range_forecast import (
     FrozenLongRangeForecastEngine,
 )
 from services.projects.msc_project_registry import ProjectRegistry
+from services.projects.msc_project_namespace import PREFIX as PROJECT_SCOPE_PREFIX, scoped_http
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -490,18 +499,18 @@ CANONICAL_PAGES = {
     "/master/calendar": (CALENDAR_PAGE, []),
     "/master/relational": (RELATIONAL_PAGE, []),
 }
-IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
-LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
-MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
-GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
-MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
-INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
-SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
-PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(cognitive.integrated.master.STATE_DIR / "repair-pending-live-validation.sqlite3")
-MIGRATION_FREEZE_DEFECTS = MigrationFreezeDefectRegister(cognitive.integrated.master.STATE_DIR / "repair-migration-freeze-defects.sqlite3")
-FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
-CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
-RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
+IDENTITY_STORE = HumanIdentityStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "human-identity.sqlite3"))
+LEARNING_STORE = LearningFabricStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "learning-fabric.sqlite3"))
+MEDICAL_STORE = MedicalStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "medical-node.sqlite3"))
+GENERATION_STORE = GenerationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "generation-jobs.sqlite3"))
+MIGRATION_STORE = MigrationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "migration-plans.sqlite3"))
+INGEST_PROJECTION_STORE = IngestProjectionStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "ingest-projections.sqlite3"))
+SYSTEM_REGISTRY = SystemRegistry(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "system-registry.sqlite3"))
+PENDING_LIVE_VALIDATIONS = PendingLiveValidationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "repair-pending-live-validation.sqlite3"))
+MIGRATION_FREEZE_DEFECTS = MigrationFreezeDefectRegister(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "repair-migration-freeze-defects.sqlite3"))
+FINANCIAL_STORE = FinancialStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "financial-node.sqlite3"))
+CALENDAR_STORE = CalendarStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "calendar-node.sqlite3"))
+RELATIONAL_STORE = RelationalCalibrationStore(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "relational-calibration.sqlite3"))
 RELATIONAL_CONTEXT_MANUAL = ContextManualEngine(RELATIONAL_STORE)
 RELATIONAL_COMMUNICATION_STYLE = CommunicationStylePriorEngine(RELATIONAL_STORE)
 RELATIONAL_AUTONOMY_PREFERENCE = AutonomyPreferencePriorEngine(RELATIONAL_STORE)
@@ -638,7 +647,7 @@ RELATIONAL_DISTRESS_DISCUSSION_BOUNDARY_GUARD = DistressDiscussionBoundaryGuard(
 RELATIONAL_BOUNDARY_RESPECT_CONTINUITY = BoundaryRespectContinuityEngine(
     RELATIONAL_STORE
 )
-PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
+PROJECT_REGISTRY = ProjectRegistry(owned_path(cognitive.integrated.master.STATE_DIR, "server_runtime", "projects.sqlite3"))
 RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_CAP191_PREDICTIONS = PredictionRegisterEngine(
     RELATIONAL_STORE
@@ -904,14 +913,18 @@ def storage_health_state() -> dict:
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    def legacy():
+        value = os.environ.get(name)
+        if value is None:
+            return default
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    if name in {"MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", "MSC_REQUIRE_PERSON_AUTH", "MSC_REMOTE_PUBLIC"}:
+        return startup_value(name, legacy)
+    return legacy()
 
 
 def remote_status() -> dict:
-    mode = os.environ.get("MSC_REMOTE_ACCESS_MODE", "disabled").strip().lower() or "disabled"
+    mode = startup_value("MSC_REMOTE_ACCESS_MODE", lambda: os.environ.get("MSC_REMOTE_ACCESS_MODE", "disabled").strip().lower() or "disabled")
     remote_url = os.environ.get("MSC_REMOTE_ACCESS_URL", "").strip()
     lan_url = os.environ.get("MSC_LAN_URL", "").strip()
     hostname = os.environ.get("MSC_REMOTE_HOSTNAME", "").strip()
@@ -919,7 +932,7 @@ def remote_status() -> dict:
     direct_modes = {"secure-connector", "connector", "direct-https", "https-device-key"}
     public_enabled = _bool_env("MSC_REMOTE_PUBLIC", False) and mode in direct_modes
     private_overlay = mode in {"tailscale", "tailnet"}
-    connector_configured = bool(os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip())
+    connector_configured = bool(startup_value("MSC_CONNECTOR_INTERNAL_URL", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "")).strip())
     configured = public_enabled if mode in direct_modes else (private_overlay and bool(remote_url))
     return {
         "ok": True,
@@ -935,7 +948,9 @@ def remote_status() -> dict:
             "private_overlay_required": private_overlay,
             "public_exposure": public_enabled,
             "public_component": "https-edge-to-secure-connector" if public_enabled else None,
-            "device_bound_authentication": mode in direct_modes,
+            "device_bound_authentication": mode in direct_modes or private_overlay,
+            "reachability_verified": False,
+            "configuration_only": True,
             "new_device_enrollment_remote": _bool_env("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", False),
             "vpn_required": False if mode in direct_modes else private_overlay,
         },
@@ -3359,8 +3374,8 @@ def learning_thor_migration_reconcile(
 
 
 def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
-    base = os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip().rstrip("/")
-    token = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")
+    base = startup_value("MSC_CONNECTOR_INTERNAL_URL", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "")).strip().rstrip("/")
+    token = startup_value("MSC_CONNECTOR_INTERNAL_TOKEN", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", ""))
     if not base or not token:
         return 503, {"ok": False, "error": "connector_admin_not_configured"}
     url = base + path
@@ -7924,7 +7939,7 @@ def _system_runtime_item(
     item: dict,
     *,
     adapter_status: dict[str, dict] | None = None,
-    adapter_inventory_available: bool = True,
+    adapter_inventory_available: bool = False,
 ) -> dict:
     result = dict(item or {})
     active = str(result.get("activation_status") or "") == "active"
@@ -7948,10 +7963,15 @@ def _system_runtime_item(
         result["runtime_status"] = "runtime_verification_unavailable"
     elif (
         isinstance(adapter, dict)
-        and bool(adapter.get("enabled"))
-        and bool(adapter.get("configured"))
+        and adapter.get("enabled") is True
+        and adapter.get("configured") is True
     ):
-        result["runtime_status"] = "running"
+        # Configured/enabled is not proof that the reviewed target is the
+        # same as the peer's current route. Report mismatch as failed
+        # registration rather than claim the intended integration is running.
+        result["runtime_status"] = (
+            "running" if adapter.get("endpoint") == endpoint else "ingest_registration_failed"
+        )
     elif isinstance(adapter, dict):
         result["runtime_status"] = "ingest_adapter_unconfigured"
     else:
@@ -7959,31 +7979,56 @@ def _system_runtime_item(
     return result
 
 
+def _system_requires_ingest_inventory(item: dict) -> bool:
+    """Only an active executable Ingest integration needs peer inventory."""
+    return (
+        str(item.get("activation_status") or "") == "active"
+        and "ingest" in {
+            str(value or "").strip().lower()
+            for value in (item.get("activation_targets") or [])
+        }
+        and bool(str(item.get("executable_endpoint") or "").strip())
+    )
+
+
+def _verified_ingest_adapter_inventory(status: int, payload: dict) -> tuple[bool, dict]:
+    """Do not turn an incomplete or ambiguous peer reply into running evidence."""
+    if status != 200 or not isinstance(payload, dict) or payload.get("ok") is not True:
+        return False, {}
+    adapters = payload.get("adapters")
+    if not isinstance(adapters, list):
+        return False, {}
+    adapter_map = {}
+    for item in adapters:
+        if not isinstance(item, dict):
+            return False, {}
+        adapter_id = item.get("adapter_id")
+        if not isinstance(adapter_id, str) or not adapter_id.strip() or adapter_id in adapter_map:
+            return False, {}
+        adapter_map[adapter_id] = item
+    return True, adapter_map
+
+
 def _system_registry_runtime_state(limit: int = 200) -> dict:
     state = SYSTEM_REGISTRY.state(limit=limit)
-    status, payload = _json_get(
-        cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
-        timeout=5.0,
-    )
-    adapters = (
-        payload.get("adapters")
-        if status == 200 and isinstance(payload, dict)
-        and isinstance(payload.get("adapters"), list)
-        else []
-    )
-    adapter_map = {
-        str(item.get("adapter_id") or ""): item
-        for item in adapters
-        if isinstance(item, dict) and str(item.get("adapter_id") or "")
-    }
+    items = [item for item in (state.get("systems") or []) if isinstance(item, dict)]
+    # Local/inactive definitions are observable without waiting on an unrelated
+    # unavailable peer. The peer read is a bounded enrichment, not authorization.
+    checked = any(_system_requires_ingest_inventory(item) for item in items)
+    status, payload = (0, {})
+    if checked:
+        status, payload = _json_get(
+            cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
+            timeout=2.0,
+        )
+    verified, adapter_map = _verified_ingest_adapter_inventory(status, payload)
     systems = [
         _system_runtime_item(
             item,
             adapter_status=adapter_map,
-            adapter_inventory_available=status == 200,
+            adapter_inventory_available=verified,
         )
-        for item in (state.get("systems") or [])
-        if isinstance(item, dict)
+        for item in items
     ]
     summary = dict(state.get("summary") or {})
     summary["running"] = sum(
@@ -8004,7 +8049,8 @@ def _system_registry_runtime_state(limit: int = 200) -> dict:
         **state,
         "systems": systems,
         "summary": summary,
-        "ingest_adapter_inventory_available": status == 200,
+        "ingest_adapter_inventory_checked": checked,
+        "ingest_adapter_inventory_available": verified,
     }
 
 
@@ -8856,6 +8902,7 @@ def _host_notification_monitor(stop: threading.Event) -> None:
 
 
 class H(cognitive.H):
+    runtime_entrypoint = "server_runtime"
     server_version = "MasterSystem/portable-runtime"
 
     def _send_augmented_page(self, path, scripts: list[str]) -> None:
@@ -8979,8 +9026,8 @@ class H(cognitive.H):
 
     def _ingest_callback_allowed(self) -> bool:
         expected = (
-            os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "").strip()
-            or os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "").strip()
+            startup_value("MSC_INGEST_MASTER_CALLBACK_TOKEN", lambda: os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "")).strip()
+            or startup_value("MSC_CONNECTOR_INTERNAL_TOKEN", lambda: os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")).strip()
         )
         supplied = self.headers.get("X-MSC-Internal-Token", "")
         return bool(expected) and bool(supplied) and hmac.compare_digest(
@@ -13842,7 +13889,9 @@ class H(cognitive.H):
             return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
 
     def _project_post(self, route: str) -> None:
-        if not self._connector_admin_allowed():
+        if route.startswith(PROJECT_SCOPE_PREFIX):
+            return scoped_http(self, PROJECT_REGISTRY, route, "POST")
+        if self.headers.get("Authorization", "").startswith("Bearer ") or not self._connector_admin_allowed():
             return self._connector_admin_denied()
         try:
             body = self._body_json()
@@ -14189,6 +14238,8 @@ class H(cognitive.H):
         return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:
+        if self._boot_read_held():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
 
@@ -14264,6 +14315,10 @@ class H(cognitive.H):
                 learning_thor_adapter_state()
             )
             return self.json(200, migration_state)
+        if route.startswith(PROJECT_SCOPE_PREFIX):
+            return scoped_http(self, PROJECT_REGISTRY, route, "GET")
+        if route.startswith("/api/projects/") and (self.headers.get("Authorization", "").startswith("Bearer ") or not self._connector_admin_allowed()):
+            return self._connector_admin_denied()
         if parsed.path == "/api/projects/state":
             return self.json(200, PROJECT_REGISTRY.state())
         if route.startswith("/api/projects/"):
@@ -22677,6 +22732,8 @@ class H(cognitive.H):
         return super().do_GET()
 
     def do_POST(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/connector-admin/"):
@@ -22833,6 +22890,8 @@ class H(cognitive.H):
         return super().do_POST()
 
     def do_DELETE(self) -> None:
+        if self._boot_write_held():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/ingest"):
@@ -22849,17 +22908,11 @@ class H(cognitive.H):
 
 
 if __name__ == "__main__":
-    host = os.environ.get("MASTER_HOST", "0.0.0.0")
-    port = int(os.environ.get("MASTER_PORT", "8000"))
+    host = startup_value("MASTER_HOST", lambda: os.environ.get("MASTER_HOST", "0.0.0.0"))
+    port = startup_value("MASTER_PORT", lambda: int(os.environ.get("MASTER_PORT", "8000")))
     print(f"MSC portable runtime: http://{host}:{port}/msc")
     print(f"Dashboard: http://{host}:{port}/master/dashboard")
     print(f"Remote access: http://{host}:{port}/master/remote")
     print(f"Secure Connector admin: http://{host}:{port}/master/connector")
     print(f"Notifications: http://{host}:{port}/master/notifications")
-    stop = threading.Event()
-    monitor = threading.Thread(target=_host_notification_monitor, args=(stop,), name="msc-host-notification-monitor", daemon=True)
-    monitor.start()
-    try:
-        ThreadingHTTPServer((host, port), H).serve_forever()
-    finally:
-        stop.set()
+    serve_master(host, port, H, server_factory=ThreadingHTTPServer, monitor=_host_notification_monitor, state_dir=cognitive.integrated.master.STATE_DIR)

@@ -195,7 +195,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],11)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],18)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]

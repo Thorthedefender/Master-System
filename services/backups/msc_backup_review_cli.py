@@ -7,6 +7,7 @@ Only Master-owned stores within the explicitly selected profile are reviewed.
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import gzip
 import hashlib
 import io
@@ -14,6 +15,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import sqlite3
 import tarfile
 import zlib
 
@@ -29,6 +31,8 @@ MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
 MAX_TAR_BYTES = 128 * 1024 * 1024
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_MEMBERS = 20000
+SQLITE_PROGRESS_INTERVAL = 1000
+SQLITE_PROGRESS_BUDGET = 10000
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 _ROOT = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 
@@ -128,6 +132,54 @@ def _review_archive(archive, expected_sha, root, profile):
     return _canonical(manifest) + b"\n", stores, tuple(logical.values()), byte_manifest
 
 
+def _review_sqlite_integrity(stores, required):
+    """Review exact pinned standalone database copies; never write or extract.
+
+    Full SQLite integrity_check and foreign_key_check are separate checks.
+    Bound total VM work across the archive and redact SQLite diagnostic text.
+    Missing/unreadable/exhausted checks are held, not successful.
+    """
+    remaining = SQLITE_PROGRESS_BUDGET
+
+    def progress():
+        nonlocal remaining
+        remaining -= 1
+        return int(remaining <= 0)
+
+    rows = []
+    for name in required:
+        row = {"store": name, "integrity_check": "not_checked",
+               "foreign_key_check": "not_checked", "status": "held"}
+        try:
+            data = stores[name]
+            if not data.startswith(b"SQLite format 3\x00"):
+                row["reason"] = "invalid_sqlite_header"
+            elif remaining <= 0:
+                row["reason"] = "sqlite_review_budget_exceeded"
+            else:
+                with closing(sqlite3.connect(":memory:")) as con:
+                    con.deserialize(data)
+                    con.execute("PRAGMA trusted_schema=OFF")
+                    con.execute("PRAGMA query_only=ON")
+                    con.set_progress_handler(progress, SQLITE_PROGRESS_INTERVAL)
+                    check = con.execute("PRAGMA integrity_check(1)").fetchall()
+                    row["integrity_check"] = "ok" if check == [("ok",)] else "violation"
+                    if row["integrity_check"] == "ok":
+                        violation = con.execute("PRAGMA foreign_key_check").fetchone()
+                        row["foreign_key_check"] = "ok" if violation is None else "violation"
+                    if row["integrity_check"] == row["foreign_key_check"] == "ok":
+                        row["status"] = "passed"
+                    else:
+                        row["reason"] = "sqlite_integrity_violation"
+        except (sqlite3.Error, AttributeError, ValueError, OverflowError):
+            row["reason"] = ("sqlite_review_budget_exceeded" if remaining <= 0
+                             else "sqlite_review_unavailable")
+        rows.append(row)
+    return {"status": "passed" if all(r["status"] == "passed" for r in rows) else "held",
+            "stores": rows, "supplied_snapshot_only": True, "read_only": True,
+            "live_host_verified": False, "writes_authorized": False}
+
+
 def _receipt(status, reason=None, **extra):
     return {"schema": SCHEMA, "status": status, "reason": reason,
             "scope": "declared_master_stores_only", "restore_authorized": False,
@@ -147,13 +199,15 @@ def main(argv=None, *, stdout=None):
     parser.add_argument("--manifest-sha256", help="independently retained manifest digest including final newline")
     parser.add_argument("--migration-target", action="append", choices=tuple(_CATALOG),
                         help="optional read-only historical Master schema review after exact byte verification")
+    parser.add_argument("--sqlite-integrity", action="store_true",
+                        help="check full SQLite and foreign-key integrity of all selected archive stores")
     args = parser.parse_args(argv)
     def emit(receipt, code):
         stdout.write(_canonical(receipt).decode("ascii") + "\n")
         return code
     try:
         if args.operation == "prepare":
-            if args.manifest or args.manifest_sha256 or args.migration_target:
+            if args.manifest or args.manifest_sha256 or args.migration_target or args.sqlite_integrity:
                 raise ReviewError("prepare_does_not_verify_or_migrate")
         elif (not args.manifest or not args.manifest_sha256
               or not _SHA.fullmatch(args.manifest_sha256)):
@@ -174,6 +228,12 @@ def main(argv=None, *, stdout=None):
             raise ReviewError("store_integrity_held")
         result = _receipt("verified_supplied_archive", checked_store_count=len(required),
                           bytes_verified=True, authenticity_verified=False)
+        if args.sqlite_integrity:
+            integrity = _review_sqlite_integrity(stores, required)
+            result["sqlite_integrity"] = integrity
+            if integrity["status"] != "passed":
+                result.update(status="held", reason="sqlite_integrity_held")
+                return emit(result, 2)
         if args.migration_target:
             preview = review_historical_snapshot(stores["master_db"], tuple(args.migration_target))
             result["migration_preflight"] = preview

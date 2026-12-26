@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_31.md": "e7eed0b1491d4ce14a00cc89d67f79a2e62949d0",
     "FUNCTIONAL_DELIVERABLE_BATCH_30.md": "2c76b7b23390df349a20fc535a7808d026e0aa39",
     "PARTIAL_EVIDENCE_BATCH_29.md": "37013eca83ac0fbed8181f46fab462847e71a1b3",
     "PARTIAL_EVIDENCE_BATCH_28.md": "87eea1bfc6425bdcd64d96546f203e95042eaa96",
@@ -76,6 +77,11 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
 FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_31.md": {
+        "ids": ("PR37-372",), "new_selected_methods": 7,
+        "prior_methods_rerun": 11, "status": "MANUAL_LOCAL_COMMAND_COMPLETE",
+        "remaining_gate": "Native live write-preflight admission, contention and host acceptance pending",
+    },
     "FUNCTIONAL_DELIVERABLE_BATCH_30.md": {
         "ids": ("PR37-382", "PR37-385"), "new_selected_methods": 11,
         "prior_methods_rerun": 18, "status": "MANUAL_LOCAL_COMMAND_COMPLETE",

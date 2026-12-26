@@ -100,3 +100,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 29 topology display partial repair](PARTIAL_EVIDENCE_BATCH_29.md): PR37-039, six initial fixture failures repaired; 12/12 isolated display and expiry checks. Actual browser/native observation remains pending.
 
 - [Batch 30 working backup archive and migration-review command](FUNCTIONAL_DELIVERABLE_BATCH_30.md): PR37-382/385 integrated manual functionality, exact archive/manifest verification and optional schema review. Actual CLI exercised; 29/29 selected fixture checks (11 new, 18 rerun). See linked usage. No live restore or migration admission.
+
+- [Batch 31 working SQLite integrity review](FUNCTIONAL_DELIVERABLE_BATCH_31.md): PR37-372, exact archive review can now check every selected database for structural and foreign-key integrity; 18/18 command fixtures (seven new, eleven rerun). Actual good archive passed and matching-hash orphaned archive was held. Native live write admission remains pending.

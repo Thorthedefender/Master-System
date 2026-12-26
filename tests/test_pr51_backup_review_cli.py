@@ -84,6 +84,82 @@ class BackupReviewCLITests(unittest.TestCase):
         self.assertFalse(preview["migration_performed"])
         self.assertEqual(self.manifest.read_bytes(),self.invoke("prepare")[1])
 
+    def test_sqlite_integrity_and_schema_in_one_review(self):
+        pin=self.prepare()
+        before=self.db.read_bytes()
+        code,result=self.verify(pin,"--sqlite-integrity","--migration-target",PROXY)
+        self.assertEqual(code,0)
+        self.assertEqual(result["sqlite_integrity"]["status"],"passed")
+        self.assertEqual(result["sqlite_integrity"]["stores"],[
+            {"store":"master_db","status":"passed","integrity_check":"ok","foreign_key_check":"ok"}])
+        self.assertFalse(result["sqlite_integrity"]["writes_authorized"])
+        self.assertEqual(result["migration_preflight"]["status"],"inventory_reviewed")
+        self.assertEqual(self.db.read_bytes(),before)
+
+    def test_sqlite_foreign_key_violation_holds_review(self):
+        with closing(sqlite3.connect(self.db)) as con,con:
+            con.execute("CREATE TABLE fixture_parent(id INTEGER PRIMARY KEY)")
+            con.execute("CREATE TABLE fixture_child(parent_id INTEGER REFERENCES fixture_parent(id))")
+            con.execute("INSERT INTO fixture_child VALUES(7)")
+        self.make_archive()
+        pin=self.prepare()
+        code,result=self.verify(pin,"--sqlite-integrity","--migration-target",BASE)
+        self.assertEqual(code,2)
+        self.assertTrue(result["bytes_verified"])
+        self.assertEqual(result["reason"],"sqlite_integrity_held")
+        self.assertNotIn("migration_preflight",result)
+        self.assertEqual(result["sqlite_integrity"]["stores"][0]["foreign_key_check"],"violation")
+        self.assertNotIn("fixture_child",json.dumps(result))
+
+    def test_invalid_database_bytes_hold_even_with_matching_manifest(self):
+        self.db.write_bytes(b"not a database")
+        self.make_archive()
+        pin=self.prepare()
+        code,result=self.verify(pin,"--sqlite-integrity")
+        self.assertEqual(code,2)
+        self.assertTrue(result["bytes_verified"])
+        self.assertEqual(result["sqlite_integrity"]["stores"][0]["reason"],"invalid_sqlite_header")
+
+    def test_structurally_damaged_copy_holds_review(self):
+        data=self.db.read_bytes()
+        self.db.write_bytes(data[:4096])
+        self.make_archive()
+        pin=self.prepare()
+        code,result=self.verify(pin,"--sqlite-integrity")
+        self.assertEqual(code,2)
+        self.assertTrue(result["bytes_verified"])
+        self.assertEqual(result["sqlite_integrity"]["stores"][0]["status"],"held")
+        self.assertNotEqual(result["sqlite_integrity"]["stores"][0]["integrity_check"],"ok")
+
+    def test_sqlite_check_covers_every_declared_store(self):
+        extras=[("msc/master/"+name,self.db.read_bytes()) for name in STORES["server_integrated"]]
+        extras[-1]=(extras[-1][0],b"bad secondary copy")
+        self.make_archive(extras)
+        code,raw=self.invoke("prepare", profile="server_integrated")
+        self.assertEqual(code,0)
+        self.manifest.write_bytes(raw)
+        code,receipt=self.invoke("verify","--manifest",str(self.manifest),
+            "--manifest-sha256",sha(raw),"--sqlite-integrity",profile="server_integrated")
+        self.assertEqual(code,2)
+        result=json.loads(receipt)["sqlite_integrity"]
+        self.assertEqual(len(result["stores"]),6)
+        self.assertEqual(sum(row["status"]=="passed" for row in result["stores"]),5)
+        self.assertEqual(result["stores"][-1]["status"],"held")
+
+    def test_prepare_cannot_claim_sqlite_review(self):
+        code,raw=self.invoke("prepare","--sqlite-integrity")
+        self.assertEqual(code,2)
+        self.assertFalse(json.loads(raw)["bytes_verified"])
+
+    def test_sqlite_budget_exhaustion_cannot_pass(self):
+        from unittest.mock import patch
+        pin=self.prepare()
+        with patch("services.backups.msc_backup_review_cli.SQLITE_PROGRESS_BUDGET",0):
+            code,result=self.verify(pin,"--sqlite-integrity")
+        self.assertEqual(code,2)
+        self.assertEqual(result["sqlite_integrity"]["stores"][0]["reason"],
+                         "sqlite_review_budget_exceeded")
+
     def test_wrong_archive_pin_held(self):
         code,raw=self.invoke("prepare",archive_pin="0"*64)
         self.assertEqual(code,2)

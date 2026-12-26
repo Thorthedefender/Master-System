@@ -88,3 +88,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 23 diagnostic fixture closure](TRANSACTION_CLOSURES_BATCH_23.md): PR37-026 locally engineering-closed for declared diagnostic harness; 9/9 synthetic checks (seven new, two rerun). Nineteen local closures total.
 
 - [Batch 24 local boot readiness closure](TRANSACTION_CLOSURES_BATCH_24.md): PR37-009 locally engineering-closed for declared boot state machine; 9/9 synthetic checks (six new, three rerun). Twenty local closures total.
+
+- [Batch 25 partial inspection and corruption evidence](PARTIAL_EVIDENCE_BATCH_25.md): PR37-035/037, 11/11 local checks (five new, six rerun); corrected malformed-row quarantine and explicit pagination ceiling. Both remain partial; native guard/sync acceptance pending.

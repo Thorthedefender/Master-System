@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "PARTIAL_EVIDENCE_BATCH_25.md": "7e137c66f81206c78c4799829f2e299a4aece755",
     "VALIDATION_BATCH_01.md": "c7b859762ba890de650bfae23dbd603ce72f0aca",
     "VALIDATION_BATCH_02.md": "85700807e3f393c7c3212fe2fa71bcaafd618307",
     "BATCH_01_SOURCE_PINS.json": "27083243a855e3cba0c36b7998dd8f2cade15a3d",
@@ -60,6 +61,10 @@ RELATED_REPAIRS = {
     "PR37-479": ("REPAIR_BATCH_03.md", "PARTIAL_IMPLEMENTATION_REPAIR"),
     "PR37-449": ("REPAIR_BATCH_04.md", "RELATED_PRESENTATION_REPAIR"),
 }
+SUPPLEMENTAL_PARTIAL = {
+    "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
+    "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
+}
 LOCAL_CLOSURES = {
     "PR37-009": ("TRANSACTION_CLOSURES_BATCH_24.md", 6, 3, "Declared local boot readiness state machine; actual startup, migrations, native HTTP and peer/host pending"),
     "PR37-026": ("TRANSACTION_CLOSURES_BATCH_23.md", 7, 2, "Declared disposable diagnostic fixture isolation; full application/OS/native HTTP and external identity pending"),
@@ -98,6 +103,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
+    names += sorted({entry[0] for entry in SUPPLEMENTAL_PARTIAL.values()})
     names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md", "TRANSACTION_CLOSURES_BATCH_21.md", "TRANSACTION_CLOSURES_BATCH_22.md", "TRANSACTION_CLOSURES_BATCH_23.md", "TRANSACTION_CLOSURES_BATCH_24.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
@@ -216,6 +222,14 @@ def build_index(inputs: dict[str, bytes]) -> dict:
     for id_, item in inventory.items():
         item["follow_up_evidence"] = selected.get(id_, {"evidence_state": "NO_INDEXED_BATCH_EVIDENCE"})
         item["local_engineering_status"] = "NOT_CLOSED_IN_PR51"
+        if id_ in SUPPLEMENTAL_PARTIAL:
+            report, new_checks, old_checks, scope = SUPPLEMENTAL_PARTIAL[id_]
+            if (item["follow_up_evidence"]["evidence_state"] != PARTIAL or id_ in LOCAL_CLOSURES
+                    or id_ not in inputs[report].decode("utf-8")):
+                raise ValueError(f"Missing or inconsistent supplemental partial evidence: {id_}")
+            item["supplemental_partial"] = {"report": report, "new_selected_methods": new_checks,
+                                            "previous_methods_rerun": old_checks, "remaining_gate": scope}
+
         if id_ in LOCAL_CLOSURES:
             report, new_checks, old_checks, scope = LOCAL_CLOSURES[id_]
             prior_state = item["follow_up_evidence"]["evidence_state"]
@@ -239,6 +253,7 @@ def build_index(inputs: dict[str, bytes]) -> dict:
         "local_engineering_closed": len(LOCAL_CLOSURES),
         "local_engineering_not_closed": len(inventory) - len(LOCAL_CLOSURES),
         "additional_distinct_closure_checks": sum(entry[1] for entry in LOCAL_CLOSURES.values()),
+        "additional_distinct_partial_checks": sum(entry[1] for entry in SUPPLEMENTAL_PARTIAL.values()),
         "formal_verified": 0,
         "batches": batches,
         "note": "Recorded evidence only; no tests rerun, input source files read, formal status promoted, or deployment authorized.",

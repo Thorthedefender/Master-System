@@ -146,6 +146,21 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_changed_subscription_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_18.md", b"PR37-019", b"PR37-999"))
 
+    def test_supplemental_partial_does_not_promote_or_double_count(self):
+        report = INDEX.build_index(self.inputs)
+        self.assertEqual(report["additional_distinct_partial_checks"],5)
+        self.assertEqual(report["local_engineering_closed"],20)
+        for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
+            row=report["transactions"][id_]
+            self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
+            self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+            self.assertEqual((row["supplemental_partial"]["new_selected_methods"],
+                              row["supplemental_partial"]["previous_methods_rerun"]),(new,old))
+            self.assertNotIn("closure",row)
+
+    def test_changed_partial_evidence_rejected(self):
+        self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_25.md", b"PR37-035", b"PR37-999"))
+
     def test_boot_readiness_counts_and_pending_native_scope(self):
         c = INDEX.build_index(self.inputs)["transactions"]["PR37-009"]["closure"]
         self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 3))

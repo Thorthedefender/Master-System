@@ -72,3 +72,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 15 reconstruction preview closure](TRANSACTION_CLOSURES_BATCH_15.md): PR37-038 locally engineering-closed; 11/11 synthetic checks (six new, five rerun); no reconstruction or repair. Nine local closures total.
 
 - [Batch 16 environment separation closure](TRANSACTION_CLOSURES_BATCH_16.md): PR37-041 locally engineering-closed for declared application root guard; 11/11 isolated checks (six new, five rerun). Ten local closures total.
+
+- [Batch 17 lifecycle invariant closure](TRANSACTION_CLOSURES_BATCH_17.md): PR37-033 locally engineering-closed; 11/11 disposable state checks (five new, six rerun), no live worker execution. Eleven local closures total.

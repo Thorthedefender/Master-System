@@ -25,7 +25,8 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "ed7894be603eb7e459a45843cf47e196c6f9ee6d",
+    "TRANSACTION_CLOSURES.md": "356434e6415cc87c76b86880afb6b68c72462ea3",
+    "TRANSACTION_CLOSURES_BATCH_21.md": "bdbf27e0e0f685353d73fddd8ce5594abd2acde8",
     "TRANSACTION_CLOSURES_BATCH_20.md": "4e446a4c1d0c651f470a0a39844136953a084d8d",
     "TRANSACTION_CLOSURES_BATCH_19.md": "d9ef1c20338a5da4728e41a4df63565747824931",
     "TRANSACTION_CLOSURES_BATCH_18.md": "d45e23016212a1988d4da2064967eb28578b1a05",
@@ -57,6 +58,7 @@ RELATED_REPAIRS = {
     "PR37-449": ("REPAIR_BATCH_04.md", "RELATED_PRESENTATION_REPAIR"),
 }
 LOCAL_CLOSURES = {
+    "PR37-017": ("TRANSACTION_CLOSURES_BATCH_21.md", 6, 1, "Declared operation health diagnostic projection; actual native/peer/host and authenticated permission review pending"),
     "PR37-011": ("TRANSACTION_CLOSURES_BATCH_20.md", 5, 2, "Declared local committed snapshot persistence; actual managed startup, power-loss/host and historical acceptance pending"),
     "PR37-016": ("TRANSACTION_CLOSURES_BATCH_19.md", 5, 2, "Declared local expected-version persistence; actual native/host, cross-store and deployed historical acceptance pending"),
     "PR37-019": ("TRANSACTION_CLOSURES_BATCH_18.md", 4, 3, "Declared local audit metadata checkpoint; actual native/host, caller authorization and historical migration pending"),
@@ -89,7 +91,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
-    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md"]
+    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md", "TRANSACTION_CLOSURES_BATCH_21.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
 

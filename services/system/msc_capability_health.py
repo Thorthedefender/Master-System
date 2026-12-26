@@ -40,7 +40,7 @@ def capability_health(entrypoint, root, boot, *, inventory=None):
             readiness = "not_wired"
         elif missing:
             readiness = "dependency_unavailable"
-        elif descriptor.method == "POST" and not boot.get("local_mutation_boot_gate_open"):
+        elif descriptor.method == "POST" and boot.get("local_mutation_boot_gate_open") is not True:
             readiness = "write_held"
         elif not verified_at_boot:
             readiness = "unverified"

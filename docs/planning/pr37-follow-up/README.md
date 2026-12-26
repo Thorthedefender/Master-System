@@ -1,10 +1,10 @@
 # PR37 unfinished deliverables — follow-up draft
 
-**Source:** [PR #37](https://github.com/Thorthedefender/Master-System/pull/37), exact reviewed head [`dd6b27737d76ff595b8ec5a594ae86164de7c750`](https://github.com/Thorthedefender/Master-System/commit/dd6b27737d76ff595b8ec5a594ae86164de7c750), 2026-12-26. **Status: draft scope handoff only.** No implementation, validation status, release or owner acceptance is changed by this handoff.
+**Source:** [PR #37](https://github.com/Thorthedefender/Master-System/pull/37), exact reviewed head [`dd6b27737d76ff595b8ec5a594ae86164de7c750`](https://github.com/Thorthedefender/Master-System/commit/dd6b27737d76ff595b8ec5a594ae86164de7c750), 2026-12-26. **Status: draft follow-up implementation started.** Original handoff statuses remain pinned; record new repairs and distinct validation evidence separately. No release or owner acceptance is implied.
 
 ## Scope at handoff
 
-PR37 has accumulated substantial submitted implementation and supporting evidence. The owner requested one follow-up draft capturing every unfinished deliverable, rather than continuing to expand the existing PR. This follow-up is stacked on the exact PR37 source so its diff contains only the handoff documents; it does not duplicate or move the existing implementation. PR37 remains open and unchanged. PR38–42 are not modified or reordered. Any later retargeting, merge, changes to transaction statuses, CI run or deployment requires the appropriate separate review.
+PR37 has accumulated substantial submitted implementation and supporting evidence. The owner requested one follow-up draft capturing every unfinished deliverable, rather than continuing to expand the existing PR. This follow-up originated stacked on the exact PR37 source to avoid duplicating the existing implementation. The owner subsequently directed the PR37 merge; main is now at `3956215032997cd2d79ab5b1a5444a77c57fb964`. The automatic deployment workflow is manually disabled and the deployment-approved ref remains on PR36. PR38–42 are not modified or reordered. Retargeting, any merge, changes to transaction statuses, CI run or deployment require appropriate separate review.
 
 The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) is the source of truth. All 500 canonical entries and all 500 detailed rows match exactly by transaction ID, title and status. The full [unfinished-deliverable index](UNFINISHED_DELIVERABLES.md) carries the original IDs and statuses; the [additional open evidence and blockers register](OPEN_EVIDENCE_AND_BLOCKERS.md) retains the non-numbered gates. No entry is silently reclassified. The original detailed criteria, repair/upgrade/adverse-scenario packages and historical evidence remain in the original documents.
 
@@ -30,7 +30,7 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - Keep 64 partial entries separate from 316 untouched/open entries; preserve the original IDs, dependency relationships, and workstream scope. The first open numbered entry remains PR37-185. Do not skip actual prerequisites or assume prior passes apply to changed source.
 - The draft is an inventory and review handoff, not authorization for automation, production access, wider permissions, release, or deployment. Existing owner review and safety gates remain intact. Scope requiring additional review remains pending.
 - Subsequent engineering batches should record the exact affected entries, source revisions, evidence, results, remaining limits and blockers. Keep validation evidence distinct from implementation and owner acceptance.
-- Keep PR38–42's reservations and scopes intact until the owner determines the sequence following this split. This draft has no new runtime code or workflows.
+- Keep PR38–42's reservations and scopes intact until the owner determines the sequence following this split. The initial handoff contained documentation only. The first follow-up changes test evidence, not runtime behavior or workflows.
 
 ## Source references
 

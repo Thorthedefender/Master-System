@@ -108,7 +108,13 @@ class CanonicalNavigationContractTests(unittest.TestCase):
         self.assertIn("msc-safe-nav-history-v1", text)
         self.assertIn('data-msc-back="1"', text)
         self.assertIn("ArrowLeft", text)
-        self.assertIn("location.assign(target)", text)
+        # Navigation must consume persisted history before following it; if
+        # persistence fails, the existing Dashboard fallback must be retained.
+        # Match the contract independent of whitespace/quote formatting.
+        self.assertRegex(
+            text,
+            r"""location\.assign\(\s*saveHistory\(items\)\s*\?\s*target\s*:\s*['"]/master/dashboard['"]\s*\)""",
+        )
 
     def test_runtime_strips_stale_embedded_nav_before_serving_page(self):
         status, body = self.get("/master/dashboard")

@@ -108,3 +108,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-286 Calendar capability inventory closure](TRANSACTION_CLOSURES.md#pr37-286--calendar-capability-inventory-single-transaction-closure): actual Calendar Node and client implementation; 32/32 local acceptance and regression checks, 12 new. Original OPEN preserved in frozen handoff; local engineering closed, formal host/owner acceptance pending. Twenty-one local closures total.
 
 - [PR37-373 SQLite contention closure](TRANSACTION_CLOSURES.md#pr37-373--database-contention-single-transaction-closure): actual shared SQLite helper and native health report, 20/20 checks; competing writer held without loss of committed rows. Twenty-two local closures total; native host acceptance pending.
+
+- [PR37-457 measured calendar index closure](TRANSACTION_CLOSURES.md#pr37-457--measured-index-optimization-single-transaction-closure): additive timeline index, identical query results, 58.9% fewer fixture VM instructions and explicit insert cost; 11/11 local checks. Twenty-three local closures total; actual host acceptance remains pending.

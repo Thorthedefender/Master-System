@@ -126,6 +126,12 @@ class CalendarStore:
                     WHERE status!='superseded';
                 CREATE INDEX IF NOT EXISTS idx_calendar_event_time
                     ON events(person_id,start_at,status);
+                -- The selected timeline orders active rows by start_at and
+                -- event_id, including equal timestamps. Keep the existing
+                -- general-purpose index for other query shapes.
+                CREATE INDEX IF NOT EXISTS idx_calendar_active_timeline
+                    ON events(person_id,start_at,event_id)
+                    WHERE status!='superseded';
 
                 CREATE TABLE IF NOT EXISTS event_participants (
                     event_id TEXT NOT NULL,

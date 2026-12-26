@@ -8,12 +8,14 @@ Use these records to distinguish work submitted, tests run, and acceptance still
 
 | Review area | Evidence | Limit |
 |---|---|---|
+| Open blockers and prerequisites | [PR37 blocker register](pr37/BLOCKER_REGISTER.md) | Pending scope and evidence; not acceptance. |
 | Transaction status and scope | [Canonical ledger](pr37/README.md), [read-only ledger report and snapshot rules](pr37/LEDGER_REPORT.md) | Document agreement, not functionality. |
 | Historical local validation | [December 23 local validation record](pr37/LOCAL_VALIDATION_2026-12-23.md), [December 25 registry readiness record](pr37/LOCAL_REGISTRY_READINESS_REPAIR_2026-12-25.md) | Results attach to their recorded input revisions; not a new full-suite result. |
 | Brain Center decision/history display | [Decision timeline evidence](../architecture/pr37-decision-timeline.md) | 30 isolated presentation checks; actual browser and independent effects remain unverified. |
 | Audit records display | [Audit view evidence](../architecture/pr37-audit-view-evidence.md) | 8 isolated presentation checks, not an audit-store or live-system verification. |
 | Dashboard readiness display | [Readiness view evidence](../architecture/pr37-readiness-view-evidence.md) | 7 isolated presentation checks, not host health evidence. |
 | Saved local graph layout | [Lineage layout evidence](../architecture/pr37-lineage-layout-evidence.md) | 6 isolated synthetic-storage checks, not a live graph or user-device validation. |
+| Shared navigation | [Navigation storage evidence](../architecture/pr37-navigation-storage-evidence.md) | 6 isolated synthetic checks, not actual browser navigation. |
 
 ### Review disposition
 

@@ -25,7 +25,8 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "f734921ab4ad6453f8f4ca3ef98c356ad615fd11",
+    "TRANSACTION_CLOSURES.md": "c95a77bd12a1ef3e68d0386b26a57927cea29e39",
+    "TRANSACTION_CLOSURES_BATCH_15.md": "2c101dcd30acfcd8a6d581447b687e74acaf5fdd",
     "TRANSACTION_CLOSURES_BATCH_14.md": "c34cab697b557fb469763911ac9b98082d6254f0",
     "TRANSACTION_CLOSURES_BATCH_13.md": "ee9adb2de47a1c81723c85874ff4ae36b5e9aae7",
     "TRANSACTION_CLOSURES_BATCH_12.md": "4f04348958104d1a3300ac495aa18175e0168db5",
@@ -59,6 +60,7 @@ LOCAL_CLOSURES = {
     "PR37-031": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 3, "Declared composite per-store observations; actual HTTP/host and broader stores pending"),
     "PR37-034": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 7, "Declared master.db migration registry; deployed historical-volume/rollback acceptance pending"),
     "PR37-036": ("TRANSACTION_CLOSURES_BATCH_14.md", 6, 6, "Declared redacted state export schema; actual HTTPS/host/native authorization acceptance pending"),
+    "PR37-038": ("TRANSACTION_CLOSURES_BATCH_15.md", 6, 5, "Declared evidence-only reconstruction preview; actual native/host/owner and independent provenance pending"),
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
 STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
@@ -76,7 +78,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
-    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md"]
+    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
 

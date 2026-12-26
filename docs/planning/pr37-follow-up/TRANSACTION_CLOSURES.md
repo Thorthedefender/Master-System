@@ -1,4 +1,4 @@
-# PR51 numbered transaction closure register — batches 10–14
+# PR51 numbered transaction closure register — batches 10–15
 
 Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift to finishing and closing numbered transactions. This is the active follow-up **local engineering closure** record; the original 500-row handoff remains immutable. A closure means the originally declared implementation slice has passed its targeted local acceptance and adverse checks, and actual native source wiring has been reviewed. It does not certify an untested deployment, full runtime integration, or owner/product acceptance; those gates remain visible. If later source drift or contrary evidence invalidates a closure, reopen the affected local engineering item instead of silently retaining success.
 
@@ -12,8 +12,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 | PR37-031 | LOCAL_ENGINEERING_CLOSED — composite per-store observation subset | Actual HTTP/host integration, broader stores and cross-service acceptance pending. |
 | PR37-034 | LOCAL_ENGINEERING_CLOSED — dependency-ordered master.db migration registry | Deployed historical-volume and rollback acceptance; independent other store migrations pending. |
 | PR37-036 | LOCAL_ENGINEERING_CLOSED — bounded redacted state export schema | Actual HTTPS, owner grant provisioning/rotation, host and native integration acceptance pending. |
+| PR37-038 | LOCAL_ENGINEERING_CLOSED — declared evidence-only reconstruction preview | Actual native/host/owner acceptance and independent historical provenance pending; no restoration. |
 
-**Local engineering closures: 8/500. Formal VERIFIED: 0/500.** These eight were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+**Local engineering closures: 9/500. Formal VERIFIED: 0/500.** These nine were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -71,3 +72,7 @@ See [PR37-023 and PR37-024 evidence](TRANSACTION_CLOSURES_BATCH_13.md). 10/10 ch
 ## Batch 14 state export closure
 
 See [PR37-036 evidence](TRANSACTION_CLOSURES_BATCH_14.md). 12/12 isolated checks: six new and six prior rerun. Eight local closures total, formal acceptance pending.
+
+## Batch 15 reconstruction preview closure
+
+See [PR37-038 evidence](TRANSACTION_CLOSURES_BATCH_15.md). 11/11 local checks (six new, five rerun). Nine local closures total; formal acceptance pending.

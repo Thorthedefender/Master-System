@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "PARTIAL_EVIDENCE_BATCH_26.md": "01d807aa15afac34d80c120137a0b05cd951e33e",
     "PARTIAL_EVIDENCE_BATCH_25.md": "7e137c66f81206c78c4799829f2e299a4aece755",
     "VALIDATION_BATCH_01.md": "c7b859762ba890de650bfae23dbd603ce72f0aca",
     "VALIDATION_BATCH_02.md": "85700807e3f393c7c3212fe2fa71bcaafd618307",
@@ -61,7 +62,9 @@ RELATED_REPAIRS = {
     "PR37-479": ("REPAIR_BATCH_03.md", "PARTIAL_IMPLEMENTATION_REPAIR"),
     "PR37-449": ("REPAIR_BATCH_04.md", "RELATED_PRESENTATION_REPAIR"),
 }
+STANDALONE_PARTIAL = {"PR37-372": "PARTIAL_EVIDENCE_BATCH_26.md"}
 SUPPLEMENTAL_PARTIAL = {
+    "PR37-372": ("PARTIAL_EVIDENCE_BATCH_26.md", 5, 0, "SQLite read-only integrity diagnostic; actual write preflight, locked store and host pending"),
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
@@ -224,7 +227,11 @@ def build_index(inputs: dict[str, bytes]) -> dict:
         item["local_engineering_status"] = "NOT_CLOSED_IN_PR51"
         if id_ in SUPPLEMENTAL_PARTIAL:
             report, new_checks, old_checks, scope = SUPPLEMENTAL_PARTIAL[id_]
-            if (item["follow_up_evidence"]["evidence_state"] != PARTIAL or id_ in LOCAL_CLOSURES
+            prior_state = item["follow_up_evidence"]["evidence_state"]
+            prior_or_standalone = (prior_state == PARTIAL or
+                (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks == 0 and new_checks > 0
+                 and STANDALONE_PARTIAL.get(id_) == report))
+            if (not prior_or_standalone or id_ in LOCAL_CLOSURES
                     or id_ not in inputs[report].decode("utf-8")):
                 raise ValueError(f"Missing or inconsistent supplemental partial evidence: {id_}")
             item["supplemental_partial"] = {"report": report, "new_selected_methods": new_checks,

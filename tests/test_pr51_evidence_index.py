@@ -148,7 +148,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["additional_distinct_partial_checks"],5)
+        self.assertEqual(report["additional_distinct_partial_checks"],10)
         self.assertEqual(report["local_engineering_closed"],20)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
@@ -157,6 +157,19 @@ class EvidenceIndexTests(unittest.TestCase):
             self.assertEqual((row["supplemental_partial"]["new_selected_methods"],
                               row["supplemental_partial"]["previous_methods_rerun"]),(new,old))
             self.assertNotIn("closure",row)
+
+    def test_new_open_integrity_partial_does_not_promote_frozen_status(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-372"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["follow_up_evidence"]["evidence_state"],"NO_INDEXED_BATCH_EVIDENCE")
+        self.assertEqual(row["supplemental_partial"]["new_selected_methods"],5)
+        self.assertEqual(row["supplemental_partial"]["previous_methods_rerun"],0)
+        self.assertNotIn("closure",row)
+
+    def test_changed_standalone_partial_evidence_rejected(self):
+        self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_26.md", b"PR37-372", b"PR37-999"))
 
     def test_changed_partial_evidence_rejected(self):
         self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_25.md", b"PR37-035", b"PR37-999"))

@@ -90,3 +90,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 24 local boot readiness closure](TRANSACTION_CLOSURES_BATCH_24.md): PR37-009 locally engineering-closed for declared boot state machine; 9/9 synthetic checks (six new, three rerun). Twenty local closures total.
 
 - [Batch 25 partial inspection and corruption evidence](PARTIAL_EVIDENCE_BATCH_25.md): PR37-035/037, 11/11 local checks (five new, six rerun); corrected malformed-row quarantine and explicit pagination ceiling. Both remain partial; native guard/sync acceptance pending.
+
+- [Batch 26 database integrity partial implementation](PARTIAL_EVIDENCE_BATCH_26.md): PR37-372, fixed local SQLite diagnostic false-positive FK integrity and exact-path handling; 5/5 new checks, 23/23 prior regression reruns. Native mutation preflight, lock timing and host acceptance pending; original OPEN remains frozen.

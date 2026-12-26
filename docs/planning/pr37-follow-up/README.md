@@ -78,3 +78,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 18 audit metadata closures](TRANSACTION_CLOSURES_BATCH_18.md): PR37-019 and PR37-020 locally engineering-closed; 13/13 disposable ledger checks (eight new, five rerun); no external subscriber or authoritative repair. Thirteen local closures total.
 
 - [Batch 19 revision fence closure](TRANSACTION_CLOSURES_BATCH_19.md): PR37-016 locally engineering-closed for declared expected-version persistence; 7/7 disposable store checks (five new, two rerun). Fourteen local closures total.
+
+- [Batch 20 snapshot persistence closure](TRANSACTION_CLOSURES_BATCH_20.md): PR37-011 locally engineering-closed for declared bounded committed snapshot restoration; 7/7 disposable checks (five new, two rerun). Fifteen local closures total.

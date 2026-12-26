@@ -120,3 +120,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-393 local evidence labels closure](TRANSACTION_CLOSURES.md#pr37-393--livesynthetic-evidence-labels-single-transaction-closure): actual manual profiler, backup verifier and health receipts have typed evidence classification; local receipts cannot certify a live host. 37/37 checks; 27 local closures total, formal host acceptance pending.
 
 - [PR37-489 reproducibility closure](TRANSACTION_CLOSURES.md#pr37-489--benchmark-reproducibility-single-transaction-closure): actual manual profiler pinned source/recipe manifest and bounded independently repeated results; 12/12 checks. Twenty-eight local closures total; wider benchmarks and host acceptance pending.
+
+- [PR37-386 separate persistent fixture restore closure](TRANSACTION_CLOSURES.md#pr37-386--isolated-restore-drill-single-transaction-closure): synthetic-only manual drill, exact source preservation and independent persistent target parity, 33/33 checks. Twenty-nine local closures; real owner data/host/target acceptance still pending.

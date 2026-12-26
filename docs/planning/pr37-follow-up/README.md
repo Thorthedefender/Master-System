@@ -86,3 +86,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 22 inventory and topology closures](TRANSACTION_CLOSURES_BATCH_22.md): PR37-004 and PR37-006 locally engineering-closed within declared local diagnostic projections; 13/13 synthetic checks (eight new, five rerun). Eighteen local closures total.
 
 - [Batch 23 diagnostic fixture closure](TRANSACTION_CLOSURES_BATCH_23.md): PR37-026 locally engineering-closed for declared diagnostic harness; 9/9 synthetic checks (seven new, two rerun). Nineteen local closures total.
+
+- [Batch 24 local boot readiness closure](TRANSACTION_CLOSURES_BATCH_24.md): PR37-009 locally engineering-closed for declared boot state machine; 9/9 synthetic checks (six new, three rerun). Twenty local closures total.

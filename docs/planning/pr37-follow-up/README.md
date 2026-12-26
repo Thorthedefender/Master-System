@@ -44,6 +44,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Repair batch 05](REPAIR_BATCH_05.md): calendar scope/summary presentation, eight reproduced failures fixed; 16/16 isolated checks. No formal numbered promotion.
 
+- [Repair batch 06](REPAIR_BATCH_06.md): Medical Node aggregate count presentation; nine reproduced failures fixed, 12/12 synthetic checks. No clinical, access-control or numbered acceptance claim.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

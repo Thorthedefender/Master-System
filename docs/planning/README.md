@@ -2,6 +2,26 @@
 
 Start here for draft PR37: [scope and workstreams](PR37-master-ai-hardening.md) and [canonical status ledger](pr37/README.md). Implementation and validation remain separate; no formal acceptance is implied.
 
+## PR37 review evidence navigation
+
+Use these records to distinguish work submitted, tests run, and acceptance still outstanding. These are links to separate evidence, not additive test totals or a release decision.
+
+| Review area | Evidence | Limit |
+|---|---|---|
+| Transaction status and scope | [Canonical ledger](pr37/README.md), [read-only ledger report and snapshot rules](pr37/LEDGER_REPORT.md) | Document agreement, not functionality. |
+| Historical local validation | [December 23 local validation record](pr37/LOCAL_VALIDATION_2026-12-23.md), [December 25 registry readiness record](pr37/LOCAL_REGISTRY_READINESS_REPAIR_2026-12-25.md) | Results attach to their recorded input revisions; not a new full-suite result. |
+| Brain Center decision/history display | [Decision timeline evidence](../architecture/pr37-decision-timeline.md) | 30 isolated presentation checks; actual browser and independent effects remain unverified. |
+| Audit records display | [Audit view evidence](../architecture/pr37-audit-view-evidence.md) | 8 isolated presentation checks, not an audit-store or live-system verification. |
+| Dashboard readiness display | [Readiness view evidence](../architecture/pr37-readiness-view-evidence.md) | 7 isolated presentation checks, not host health evidence. |
+| Saved local graph layout | [Lineage layout evidence](../architecture/pr37-lineage-layout-evidence.md) | 6 isolated synthetic-storage checks, not a live graph or user-device validation. |
+
+### Review disposition
+
+- The canonical ledger and detailed workstream tables are the authority for submitted and accepted transaction status. Do not infer acceptance from a test total, a commit count or a historical report.
+- The browser witness is deferred by the owner; the missing browser executable and unsuccessful approved download are recorded in the decision timeline evidence. No browser checks ran.
+- A full current integration run, actual host acceptance and release approval are separate gates. Historical results do not establish the current branch's readiness.
+- Keep PR37 review evidence on this existing PR. Subsequent PRs, hosted Actions, production deployment and owner acceptance remain separately gated.
+
 Purpose: Deferred items, future versions, missing features, roadmap notes, and not-approved-yet work.
 
 ## Required Content

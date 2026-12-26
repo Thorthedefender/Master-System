@@ -30,3 +30,9 @@ Any follow-up work requires a distinct justified scope, evidence, dependencies a
 ## Follow-up batch 1 — navigation contract repair (December 26, 2026)
 
 The source merge of PR37 into main at `3956215032997cd2d79ab5b1a5444a77c57fb964` was owner-directed with automatic deployment held; this is not release acceptance. The first PR51 repair is the failed navigation test above. The revised static assertion enforces the intentional conditional history persistence / Dashboard fallback, rather than the old unconditional assignment. No production JavaScript, service, permission, or workflow changed. The existing isolated Node VM fixture was extended with a write failure after initial success and with successful keyboard Back; eight of eight passed. The exact original failing Python assertion was reproduced without importing the server runtime, the revised assertion passed on the exact source, and two adverse fixture variants (unconditional assignment; wrong fallback destination) were rejected. Full CI / current integration and actual browser verification remain pending; no numbered transaction has been accepted or promoted.
+
+## Batch-01 hosted CI result (December 26, 2026)
+
+Owner-approved automatic PR51 Ingest Node Tests [run #51965287762](https://github.com/Thorthedefender/Master-System/actions/runs/51965287762) passed on exact `10eefe9c2598c5fb362c72dab4b79ba0ff185f0b` (attempt 1). The job logs report 1,022 passed, one skipped and no failures; the former navigation test passed. The old main merge still has the recorded failed run and no production acceptance. This fixes the observed CI failure on the follow-up, not outstanding broader validation. Auto-deployment remains disabled; no rerun or deployment.
+
+See [validation batch 02](VALIDATION_BATCH_02.md) for 49 additional local fixture passes across 17 original IDs.

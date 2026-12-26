@@ -18,9 +18,16 @@
     const p=state.people.find(item=>item.person_id===id);
     return p?.display_name||id||'unassigned';
   }
+  function validMinor(value,currency){
+    return Number.isSafeInteger(value)&&typeof currency==='string'&&/^[A-Z]{3}$/.test(currency);
+  }
   function minor(value,currency){
-    if(value===null||value===undefined)return'—';
-    return `${esc(currency||'')} ${Number(value).toLocaleString()} minor units`;
+    if(!validMinor(value,currency))return'—';
+    return `${esc(currency)} ${value.toLocaleString()} minor units`;
+  }
+  function amountClass(value,currency){
+    if(!validMinor(value,currency)||value===0)return '';
+    return value>0?'positive':'negative';
   }
   function sourceLine(item){
     return `${esc(item.source_kind||'unknown')} · ${esc(item.source_ref||'no source ref')}`;
@@ -49,7 +56,7 @@
     ).join(''):'<div class="notice">No active bills/subscriptions in this scope.</div>';
 
     $('transactions').innerHTML=(data.transactions||[]).length?(data.transactions||[]).map(t=>{
-      const cls=Number(t.amount_minor)>=0?'positive':'negative';
+      const cls=amountClass(t.amount_minor,t.currency);
       return `<div class="fin-item"><strong>${esc(t.description)}</strong><span class="fin-money ${cls}">${minor(t.amount_minor,t.currency)}</span><span>${esc(t.transaction_type)} · ${esc(t.account_name)} · ${esc(t.occurred_at)}</span><small class="source">${sourceLine(t)} · confidence ${esc(t.confidence)}</small></div>`;
     }).join(''):'<div class="notice">No active transactions in this scope.</div>';
 

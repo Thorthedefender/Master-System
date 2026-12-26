@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "PARTIAL_EVIDENCE_BATCH_29.md": "37013eca83ac0fbed8181f46fab462847e71a1b3",
     "PARTIAL_EVIDENCE_BATCH_28.md": "87eea1bfc6425bdcd64d96546f203e95042eaa96",
     "PARTIAL_EVIDENCE_BATCH_27.md": "53582922667cd2ad0f2e62ffbc72cc41bfd02a1a",
     "PARTIAL_EVIDENCE_BATCH_26.md": "01d807aa15afac34d80c120137a0b05cd951e33e",
@@ -66,6 +67,7 @@ RELATED_REPAIRS = {
 }
 STANDALONE_PARTIAL = {"PR37-382": "PARTIAL_EVIDENCE_BATCH_28.md", "PR37-372": "PARTIAL_EVIDENCE_BATCH_26.md", "PR37-385": "PARTIAL_EVIDENCE_BATCH_27.md"}
 SUPPLEMENTAL_PARTIAL = {
+    "PR37-039": ("PARTIAL_EVIDENCE_BATCH_29.md", 12, 0, "Isolated topology renderer/expiry tick repair; actual browser and native health/host acceptance pending"),
     "PR37-382": ("PARTIAL_EVIDENCE_BATCH_28.md", 8, 0, "Offline historical schema review; consistent native snapshot, actual migration admission and host pending"),
     "PR37-385": ("PARTIAL_EVIDENCE_BATCH_27.md", 10, 0, "Independent supplied backup-byte review; native archive, actual restore admission and host pending"),
     "PR37-372": ("PARTIAL_EVIDENCE_BATCH_26.md", 5, 0, "SQLite read-only integrity diagnostic; actual write preflight, locked store and host pending"),

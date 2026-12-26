@@ -148,7 +148,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["additional_distinct_partial_checks"],28)
+        self.assertEqual(report["additional_distinct_partial_checks"],40)
         self.assertEqual(report["local_engineering_closed"],20)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
@@ -183,6 +183,18 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["supplemental_partial"]["new_selected_methods"],8)
         self.assertEqual(row["supplemental_partial"]["previous_methods_rerun"],0)
         self.assertNotIn("closure",row)
+
+    def test_topology_display_partial_does_not_promote_or_recount(self):
+        row = INDEX.build_index(self.inputs)["transactions"]["PR37-039"]
+        self.assertEqual(row["original_status"],"IMPLEMENTED_VALIDATION_PENDING")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
+        self.assertEqual(row["supplemental_partial"]["new_selected_methods"],12)
+        self.assertEqual(row["supplemental_partial"]["previous_methods_rerun"],0)
+        self.assertNotIn("closure",row)
+
+    def test_changed_topology_display_evidence_rejected(self):
+        self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_29.md", b"PR37-039", b"PR37-999"))
 
     def test_changed_migration_preflight_evidence_rejected(self):
         self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_28.md", b"PR37-382", b"PR37-999"))

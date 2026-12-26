@@ -108,3 +108,7 @@ The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 an
 ## Batch 28 partial evidence layer
 
 [PR37-382](PARTIAL_EVIDENCE_BATCH_28.md) adds eight distinct new synthetic snapshot review methods and five prior PR37-034 registry methods rerun (not newly counted). Twenty-eight distinct supplemental partial checks; 105 distinct additional closure checks and twenty local closures unchanged. Expanded index contract 54/54.
+
+## Batch 29 partial evidence layer
+
+[PR37-039](PARTIAL_EVIDENCE_BATCH_29.md) adds twelve distinct new isolated topology display and expiry tests, with six initial renderer method failures reproduced. Forty supplemental partial checks; 105 additional distinct closure checks and twenty local closures unchanged. Expanded index contract 56/56.

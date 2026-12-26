@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import sqlite3
 import math
+import hashlib
+import json
 from time import monotonic
 from pathlib import Path
 from typing import Any
@@ -16,6 +18,7 @@ DURABILITY_SCHEMA = "MSC-SQLITE-DURABILITY-1.0"
 DEFAULT_BUSY_TIMEOUT_MS = 30_000
 MAX_BUSY_TIMEOUT_MS = 30_000
 HEALTH_BUSY_TIMEOUT_MS = 500
+MAX_REDACTED_TABLE_MARKERS = 100
 
 
 def _busy_limit(value: int) -> int:
@@ -76,6 +79,17 @@ def durable_connect(
         raise
 
 
+def _redacted_health_report(data: dict[str, Any]) -> dict[str, Any]:
+    # This hash applies to only the emitted diagnostic, not source data or
+    # raw error messages. It is an evidence identifier, not authentication.
+    report = {"schema": DURABILITY_SCHEMA, "path": "<redacted>",
+              "diagnostic_redacted": True, **data}
+    raw = json.dumps(report, sort_keys=True, separators=(",", ":"),
+                     ensure_ascii=True, allow_nan=False).encode("ascii")
+    report["diagnostic_sha256"] = hashlib.sha256(raw).hexdigest()
+    return report
+
+
 def sqlite_health(db_path: str | Path, *, busy_timeout_ms: int = HEALTH_BUSY_TIMEOUT_MS) -> dict[str, Any]:
     """Return a read-only integrity/durability report for one SQLite database."""
     busy_ms = _busy_limit(busy_timeout_ms)
@@ -86,25 +100,22 @@ def sqlite_health(db_path: str | Path, *, busy_timeout_ms: int = HEALTH_BUSY_TIM
                 "elapsed_ms": round((monotonic() - started) * 1000, 3),
                 "retry_attempts": 0, "write_lock_checked": False}
     path = Path(db_path)
-    if not path.is_file():
-        return {
-            "ok": False,
-            "schema": DURABILITY_SCHEMA,
-            "path": str(path),
-            "exists": False,
-            "error": "database_missing",
-            "contention": pressure("unknown"),
-        }
-
     con = None
+    exists = None
     try:
+        exists = path.is_file()
+        if not exists:
+            return _redacted_health_report({
+                "ok": False, "exists": False, "error": "database_missing",
+                "contention": pressure("unknown"),
+            })
         con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=busy_ms / 1000)
         con.row_factory = sqlite3.Row
         con.execute(f"PRAGMA busy_timeout={busy_ms}")
         con.execute("PRAGMA foreign_keys=ON")
         con.execute("PRAGMA query_only=ON")
         con.execute("BEGIN")
-        quick = [str(row[0]) for row in con.execute("PRAGMA quick_check").fetchall()]
+        quick_ok = [tuple(row) for row in con.execute("PRAGMA quick_check(1)").fetchall()] == [("ok",)]
         # One violating row is sufficient to hold the integrity result. Do not expose raw row IDs.
         fk_ok = con.execute("PRAGMA foreign_key_check").fetchone() is None
         journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
@@ -114,41 +125,29 @@ def sqlite_health(db_path: str | Path, *, busy_timeout_ms: int = HEALTH_BUSY_TIM
         freelist_count = int(con.execute("PRAGMA freelist_count").fetchone()[0])
         user_version = int(con.execute("PRAGMA user_version").fetchone()[0])
         application_id = int(con.execute("PRAGMA application_id").fetchone()[0])
-        tables = [
-            str(row["name"])
-            for row in con.execute(
-                """
-                SELECT name FROM sqlite_master
-                WHERE type='table' AND name NOT LIKE 'sqlite_%'
-                ORDER BY name
-                """
-            ).fetchall()
-        ]
-    except sqlite3.Error as exc:
-        contention = sqlite_contention_code(exc)
-        return {
-            "ok": False,
-            "schema": DURABILITY_SCHEMA,
-            "path": str(path),
-            "exists": True,
+        table_count = int(con.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchone()[0])
+        size_bytes = int(path.stat().st_size)
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        contention = sqlite_contention_code(exc) if isinstance(exc, sqlite3.Error) else None
+        return _redacted_health_report({
+            "ok": False, "exists": exists,
             "error": contention or "sqlite_health_failed",
             "detail": "database contention observed" if contention else "database inspection unavailable",
             "contention": pressure("observed" if contention else "unknown"),
-        }
+        })
     finally:
         if con is not None:
             con.close()
 
-    quick_ok = quick == ["ok"]
-    return {
+    return _redacted_health_report({
         "ok": quick_ok and fk_ok,
-        "schema": DURABILITY_SCHEMA,
-        "path": str(path),
         "exists": True,
-        "size_bytes": int(path.stat().st_size),
-        "quick_check": quick,
+        "size_bytes": size_bytes,
+        "quick_check": ["ok"] if quick_ok else ["violation"],
         "foreign_key_check": "ok" if fk_ok else "violation",
-        "journal_mode": journal_mode,
+        "journal_mode": journal_mode if journal_mode in {"delete", "truncate", "persist", "memory", "wal", "off"} else "unknown",
         "synchronous": synchronous,
         "foreign_keys": bool(foreign_keys),
         "busy_timeout_ms": busy_ms,
@@ -157,13 +156,17 @@ def sqlite_health(db_path: str | Path, *, busy_timeout_ms: int = HEALTH_BUSY_TIM
         "freelist_count": freelist_count,
         "user_version": user_version,
         "application_id": application_id,
-        "tables": tables,
+        # Retain the legacy list shape with bounded placeholders. The exact
+        # table count is numeric; no identifier or row is returned.
+        "tables": ["<redacted>"] * min(table_count, MAX_REDACTED_TABLE_MARKERS),
+        "table_count": table_count,
+        "table_list_truncated": table_count > MAX_REDACTED_TABLE_MARKERS,
         "durability_policy": {
             "expected_journal_mode": "wal",
             "expected_synchronous": 2,
             "expected_foreign_keys": True,
         },
-    }
+    })
 
 
 def verify_connection_policy(con: sqlite3.Connection) -> dict[str, Any]:

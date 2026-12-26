@@ -112,3 +112,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-457 measured calendar index closure](TRANSACTION_CLOSURES.md#pr37-457--measured-index-optimization-single-transaction-closure): additive timeline index, identical query results, 58.9% fewer fixture VM instructions and explicit insert cost; 11/11 local checks. Twenty-three local closures total; actual host acceptance remains pending.
 
 - [PR37-460 connection management closure](TRANSACTION_CLOSURES.md#pr37-460--connection-management-single-transaction-closure): actual CalendarStore managed connection cap, deterministic close/rollback and native-state telemetry, 16/16 checks. Twenty-four local closures total; broader store/host acceptance pending.
+
+- [PR37-392 shared storage diagnostic redaction closure](TRANSACTION_CLOSURES.md#pr37-392--diagnostic-redaction-single-transaction-closure): fixed redacted health reports, bounded identifiers and canonical diagnostic hash; 18/18 checks, 6 new. Twenty-five local closures total; wider runner/host acceptance pending.

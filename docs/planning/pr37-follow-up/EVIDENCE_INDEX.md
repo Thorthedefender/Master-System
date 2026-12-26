@@ -36,3 +36,7 @@ The index and its 15 local documentation-contract tests passed; malformed, dupli
 ## Batch 10 closure layer
 
 The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 and PR37-022 as locally engineering-closed for their declared configuration slices, with formal integration/host/owner acceptance pending. The index adds separate local closure fields and totals; original statuses and batch01/02 fixture counts are unchanged. Twelve distinct new closure checks passed, plus four previously counted methods rerun. The expanded index contract passed 17/17 tests. No original or formal acceptance promotion.
+
+## Batch 11 closure layer
+
+[PR37-031 and PR37-034](TRANSACTION_CLOSURES_BATCH_11.md) are locally engineering-closed for their declared storage slices. Four local engineering closures total, 22 distinct additional closure checks beyond the 126 prior selected methods (ten new batch 11 and ten rerun). Expanded index contract 19/19; formal status unchanged.

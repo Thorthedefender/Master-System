@@ -54,6 +54,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Batch 10 numbered closure register](TRANSACTION_CLOSURES.md): PR37-021 and PR37-022 locally engineering-closed within their declared scope, 16/16 targeted methods passed including 12 new; formal integration and owner acceptance pending.
 
+- [Batch 11 storage closures](TRANSACTION_CLOSURES_BATCH_11.md): PR37-031 and PR37-034 locally engineering-closed within declared scope, 20/20 targeted checks including 10 new; four total local closures, formal acceptance pending.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

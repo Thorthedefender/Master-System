@@ -94,3 +94,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 26 database integrity partial implementation](PARTIAL_EVIDENCE_BATCH_26.md): PR37-372, fixed local SQLite diagnostic false-positive FK integrity and exact-path handling; 5/5 new checks, 23/23 prior regression reruns. Native mutation preflight, lock timing and host acceptance pending; original OPEN remains frozen.
 
 - [Batch 27 backup integrity partial implementation](PARTIAL_EVIDENCE_BATCH_27.md): PR37-385 independently pinned synthetic backup-byte review, 10/10 new checks. Exact store inclusion and bytes checked; native archive/restore integration pending, no restore capability added.
+
+- [Batch 28 historical migration preflight partial implementation](PARTIAL_EVIDENCE_BATCH_28.md): PR37-382 supplied standalone SQLite snapshot schema and count review; 8/8 new checks, 5/5 prior registry reruns. Native acquisition/admission, wider stores and host acceptance pending.

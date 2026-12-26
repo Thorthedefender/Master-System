@@ -193,6 +193,19 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["supplemental_partial"]["previous_methods_rerun"],0)
         self.assertNotIn("closure",row)
 
+    def test_functional_command_shared_evidence_counted_once(self):
+        report=INDEX.build_index(self.inputs)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],11)
+        self.assertEqual(report["additional_distinct_partial_checks"],40)
+        for id_ in ("PR37-382","PR37-385"):
+            row=report["transactions"][id_]
+            self.assertEqual(row["original_status"],"OPEN")
+            self.assertEqual(row["functional_integration"]["status"],"MANUAL_LOCAL_COMMAND_COMPLETE")
+            self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+
+    def test_changed_functional_integration_evidence_rejected(self):
+        self.assert_rejected(self.modify("FUNCTIONAL_DELIVERABLE_BATCH_30.md", b"PR37-382", b"PR37-999"))
+
     def test_changed_topology_display_evidence_rejected(self):
         self.assert_rejected(self.modify("PARTIAL_EVIDENCE_BATCH_29.md", b"PR37-039", b"PR37-999"))
 

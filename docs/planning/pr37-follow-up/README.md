@@ -98,3 +98,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 28 historical migration preflight partial implementation](PARTIAL_EVIDENCE_BATCH_28.md): PR37-382 supplied standalone SQLite snapshot schema and count review; 8/8 new checks, 5/5 prior registry reruns. Native acquisition/admission, wider stores and host acceptance pending.
 
 - [Batch 29 topology display partial repair](PARTIAL_EVIDENCE_BATCH_29.md): PR37-039, six initial fixture failures repaired; 12/12 isolated display and expiry checks. Actual browser/native observation remains pending.
+
+- [Batch 30 working backup archive and migration-review command](FUNCTIONAL_DELIVERABLE_BATCH_30.md): PR37-382/385 integrated manual functionality, exact archive/manifest verification and optional schema review. Actual CLI exercised; 29/29 selected fixture checks (11 new, 18 rerun). See linked usage. No live restore or migration admission.

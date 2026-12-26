@@ -1,0 +1,15 @@
+# Batch 30 — Working manual backup archive review and migration preflight
+
+PR37-385 / PR37-382: integrated previously isolated reviewers into the actual command `python -m services.backups.msc_backup_review_cli`. The archive layout matches backup.sh's archive-root directory and compose's Master data mount at `master/`. All four profiles use the existing exact Master ownership inventory. The CLI reads a bounded explicitly supplied gzip archive, verifies a separately retained archive digest, reviews exact required regular-file store entries in memory, and prepares a canonical per-store manifest. Verify independently pins the reviewed manifest and recomputes it from the same archive; it then calls the byte verifier and optionally the historical Master schema preflight. Mismatch, missing/extra store, duplicate/aliased member, unresolved nonempty WAL/journal and invalid schema hold with exit 2. No extraction to disk, migration, restore, service control, runtime, raw row disclosure or live-host authorization.
+
+Example for an isolated backup copy and independently retained digest (choose the profile matching its exact contents):
+
+    python -m services.backups.msc_backup_review_cli prepare --archive COPY.tar.gz --archive-sha256 ARCHIVE_SHA256 --root msc --profile server > review.json
+
+Review the manifest and independently record its SHA-256 including the final newline. Then:
+
+    python -m services.backups.msc_backup_review_cli verify --archive COPY.tar.gz --archive-sha256 ARCHIVE_SHA256 --root msc --profile server --manifest review.json --manifest-sha256 REVIEW_SHA256 --migration-target master.proxy-active.v1
+
+The explicit archive scope is Master-owned stores only; unrelated components, provenance, consistent snapshot acquisition, live host and actual restore admission remain unverified. Compressed and expanded archive sizes each capped at 128 MiB, required store bytes at 64 MiB. Larger/unsupported inputs held, not silently skipped. This is complete local functionality for the manual verify/preflight command, not full closure of either original transaction or authorization to restore.
+
+Eleven new end-to-end command-function fixture tests, 18 prior verifier/preflight tests rerun, 29/29 total; zero forbidden socket/subprocess/process events in the Python fixture suite. Separately invoked the actual `python -m` command on a disposable archive: prepare and verify plus historical schema preview exited 0, wrong manifest pin exited 2, input archive and manifest hashes unchanged. All four declared profile inventories exercised with synthetic store bytes. No actual host data or services accessed. New CLI blob 0acdb51516fe2fee062575572065cdd826bd1559; new tests b11ee992d6132c0147c3d15cf70f3232e2c76150; integrated existing byte review b1b8d17f03ddd669862c9fd3357f68ad4400ef6e, historical preflight 5f76e3d0bd5de347faf10ed7d06247baa132c610, ownership inventory 26055814070e978512000929ece40edbcb7ca4b8. Parent 7643cc84cfa5d989ceddf3751a2553bee15c7ba8. Both original statuses remain OPEN pending actual native restore/migration admission and owner/host evidence.

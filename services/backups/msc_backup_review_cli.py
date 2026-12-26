@@ -1,0 +1,191 @@
+"""Manual, offline review of a bounded backup.sh archive and legacy schema.
+
+Usage: python -m services.backups.msc_backup_review_cli --help
+No archive extraction, restore, service control, network or runtime startup.
+Only Master-owned stores within the explicitly selected profile are reviewed.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+import tarfile
+import zlib
+
+from services.backups.msc_backup_manifest_review import (
+    SCHEMA as BYTE_SCHEMA, MAX_TOTAL_BYTES, review_backup_bytes,
+)
+from services.system.msc_master_migration_preflight import review_historical_snapshot
+from services.system.msc_master_ownership import ENTRYPOINTS, STORES
+from services.system.msc_master_startup_migrations import _CATALOG
+
+SCHEMA = "MSC-MASTER-BACKUP-ARCHIVE-REVIEW-1.0"
+MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_TAR_BYTES = 128 * 1024 * 1024
+MAX_MANIFEST_BYTES = 64 * 1024
+MAX_MEMBERS = 20000
+_SHA = re.compile(r"[0-9a-f]{64}\Z")
+_ROOT = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
+
+
+class ReviewError(ValueError):
+    pass
+
+
+def _sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                      allow_nan=False).encode("ascii")
+
+
+def _bounded_file(path, maximum):
+    if not Path(path).is_file():
+        raise ReviewError("input_not_regular_file")
+    with open(path, "rb") as handle:
+        data = handle.read(maximum + 1)
+    if not 1 <= len(data) <= maximum:
+        raise ReviewError("input_size_unavailable")
+    return data
+
+
+def _required(profile):
+    if profile not in ENTRYPOINTS:
+        raise ReviewError("invalid_profile")
+    owners = ENTRYPOINTS[:ENTRYPOINTS.index(profile) + 1]
+    names = tuple(name for owner in owners for name in STORES[owner])
+    logical = {name: name.replace(".", "_") for name in names}
+    if len(set(logical.values())) != len(names):
+        raise ReviewError("ambiguous_store_inventory")
+    return logical
+
+
+def _review_archive(archive, expected_sha, root, profile):
+    if not _SHA.fullmatch(expected_sha):
+        raise ReviewError("invalid_archive_pin")
+    if not _ROOT.fullmatch(root):
+        raise ReviewError("invalid_archive_root")
+    if _sha(archive) != expected_sha:
+        raise ReviewError("archive_pin_mismatch")
+    logical = _required(profile)
+    expected = {f"{root}/master/{name}": store for name, store in logical.items()}
+    stores = {}
+    sidecars = {f"{root}/master/{name}{suffix}" for name in logical for suffix in ("-wal", "-journal")}
+    seen = set()
+    total = 0
+    with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as compressed:
+        raw_tar = compressed.read(MAX_TAR_BYTES + 1)
+    if len(raw_tar) > MAX_TAR_BYTES:
+        raise ReviewError("expanded_archive_too_large")
+    with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:") as bundle:
+        for i, member in enumerate(bundle):
+            if i >= MAX_MEMBERS:
+                raise ReviewError("archive_member_budget_exceeded")
+            name = member.name
+            parts = name.split("/")
+            if (not name or name.startswith("/") or any(p in ("", ".", "..") for p in parts)
+                    or PurePosixPath(name).as_posix() != name or parts[0] != root):
+                raise ReviewError("ambiguous_archive_member")
+            if name in seen:
+                raise ReviewError("duplicate_archive_member")
+            seen.add(name)
+            if name in sidecars and (not member.isfile() or member.size != 0):
+                raise ReviewError("unresolved_sqlite_sidecar")
+            if (len(parts) == 3 and parts[:2] == [root, "master"]
+                    and parts[-1].endswith((".db", ".sqlite3")) and name not in expected):
+                raise ReviewError("unexpected_master_store")
+            if name not in expected:
+                continue
+            if not member.isfile() or member.size < 0:
+                raise ReviewError("invalid_store_member")
+            total += member.size
+            if total > MAX_TOTAL_BYTES:
+                raise ReviewError("store_byte_budget_exceeded")
+            handle = bundle.extractfile(member)
+            if handle is None:
+                raise ReviewError("store_bytes_unavailable")
+            with handle:
+                data = handle.read(member.size + 1)
+            if len(data) != member.size:
+                raise ReviewError("store_bytes_unavailable")
+            stores[expected[name]] = data
+    if set(stores) != set(logical.values()):
+        raise ReviewError("required_master_store_missing")
+    byte_manifest = {"schema": BYTE_SCHEMA, "stores": {
+        name: {"sha256": _sha(data), "byte_length": len(data)}
+        for name, data in stores.items()
+    }}
+    manifest = {"schema": SCHEMA, "archive_sha256": expected_sha, "root": root,
+                "profile": profile, "store_bytes": byte_manifest,
+                "scope": "declared_master_stores_only"}
+    return _canonical(manifest) + b"\n", stores, tuple(logical.values()), byte_manifest
+
+
+def _receipt(status, reason=None, **extra):
+    return {"schema": SCHEMA, "status": status, "reason": reason,
+            "scope": "declared_master_stores_only", "restore_authorized": False,
+            "restore_performed": False, "live_host_verified": False, **extra}
+
+
+def main(argv=None, *, stdout=None):
+    """Command entrypoint: prepare writes a manifest to stdout, verify a receipt."""
+    stdout = sys.stdout if stdout is None else stdout
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("operation", choices=("prepare", "verify"))
+    parser.add_argument("--archive", required=True)
+    parser.add_argument("--archive-sha256", required=True, help="independently retained archive digest")
+    parser.add_argument("--root", required=True, help="exact archive root directory name")
+    parser.add_argument("--profile", choices=ENTRYPOINTS, required=True)
+    parser.add_argument("--manifest", help="independently reviewed manifest file for verify")
+    parser.add_argument("--manifest-sha256", help="independently retained manifest digest including final newline")
+    parser.add_argument("--migration-target", action="append", choices=tuple(_CATALOG),
+                        help="optional read-only historical Master schema review after exact byte verification")
+    args = parser.parse_args(argv)
+    def emit(receipt, code):
+        stdout.write(_canonical(receipt).decode("ascii") + "\n")
+        return code
+    try:
+        if args.operation == "prepare":
+            if args.manifest or args.manifest_sha256 or args.migration_target:
+                raise ReviewError("prepare_does_not_verify_or_migrate")
+        elif (not args.manifest or not args.manifest_sha256
+              or not _SHA.fullmatch(args.manifest_sha256)):
+            raise ReviewError("independent_manifest_pin_required")
+        archive = _bounded_file(args.archive, MAX_ARCHIVE_BYTES)
+        generated, stores, required, byte_manifest = _review_archive(
+            archive, args.archive_sha256, args.root, args.profile)
+        if args.operation == "prepare":
+            stdout.write(generated.decode("ascii"))
+            return 0
+        supplied = _bounded_file(args.manifest, MAX_MANIFEST_BYTES)
+        if _sha(supplied) != args.manifest_sha256 or generated != supplied:
+            raise ReviewError("manifest_or_inventory_mismatch")
+        raw_manifest = _canonical(byte_manifest)
+        checked = review_backup_bytes(raw_manifest, expected_manifest_sha256=_sha(raw_manifest),
+                                      required_stores=required, stores=stores)
+        if checked.get("bytes_verified") is not True:
+            raise ReviewError("store_integrity_held")
+        result = _receipt("verified_supplied_archive", checked_store_count=len(required),
+                          bytes_verified=True, authenticity_verified=False)
+        if args.migration_target:
+            preview = review_historical_snapshot(stores["master_db"], tuple(args.migration_target))
+            result["migration_preflight"] = preview
+            if preview["status"] != "inventory_reviewed":
+                result.update(status="held", reason="historical_schema_review_held")
+                return emit(result, 2)
+        return emit(result, 0)
+    except ReviewError as exc:
+        return emit(_receipt("held", str(exc), bytes_verified=False), 2)
+    except (OSError, EOFError, tarfile.TarError, ValueError, OverflowError, zlib.error):
+        return emit(_receipt("held", "archive_or_review_input_unavailable", bytes_verified=False), 2)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

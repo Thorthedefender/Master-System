@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_30.md": "2c76b7b23390df349a20fc535a7808d026e0aa39",
     "PARTIAL_EVIDENCE_BATCH_29.md": "37013eca83ac0fbed8181f46fab462847e71a1b3",
     "PARTIAL_EVIDENCE_BATCH_28.md": "87eea1bfc6425bdcd64d96546f203e95042eaa96",
     "PARTIAL_EVIDENCE_BATCH_27.md": "53582922667cd2ad0f2e62ffbc72cc41bfd02a1a",
@@ -74,6 +75,13 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
+FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_30.md": {
+        "ids": ("PR37-382", "PR37-385"), "new_selected_methods": 11,
+        "prior_methods_rerun": 18, "status": "MANUAL_LOCAL_COMMAND_COMPLETE",
+        "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
+    },
+}
 LOCAL_CLOSURES = {
     "PR37-009": ("TRANSACTION_CLOSURES_BATCH_24.md", 6, 3, "Declared local boot readiness state machine; actual startup, migrations, native HTTP and peer/host pending"),
     "PR37-026": ("TRANSACTION_CLOSURES_BATCH_23.md", 7, 2, "Declared disposable diagnostic fixture isolation; full application/OS/native HTTP and external identity pending"),
@@ -113,6 +121,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
     names += sorted({entry[0] for entry in SUPPLEMENTAL_PARTIAL.values()})
+    names += list(FUNCTIONAL_INTEGRATIONS)
     names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md", "TRANSACTION_CLOSURES_BATCH_21.md", "TRANSACTION_CLOSURES_BATCH_22.md", "TRANSACTION_CLOSURES_BATCH_23.md", "TRANSACTION_CLOSURES_BATCH_24.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
@@ -257,6 +266,15 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             item["closure"] = {"report": report, "new_selected_methods": new_checks,
                                "previous_methods_rerun": old_checks, "scope_and_remaining_gate": scope,
                                "formal_acceptance": "PENDING"}
+    for report, integration in FUNCTIONAL_INTEGRATIONS.items():
+        for id_ in integration["ids"]:
+            if (id_ not in SUPPLEMENTAL_PARTIAL or id_ not in inventory
+                    or id_ not in inputs[report].decode("utf-8")):
+                raise ValueError(f"Missing functional integration reference: {id_}")
+            inventory[id_]["functional_integration"] = {
+                "report": report, "status": integration["status"],
+                "remaining_gate": integration["remaining_gate"],
+            }
     return {
         "inventory_blob_sha": INVENTORY_PIN,
         "original_status_counts": dict(Counter(r["original_status"] for r in inventory.values())),
@@ -267,6 +285,8 @@ def build_index(inputs: dict[str, bytes]) -> dict:
         "local_engineering_not_closed": len(inventory) - len(LOCAL_CLOSURES),
         "additional_distinct_closure_checks": sum(entry[1] for entry in LOCAL_CLOSURES.values()),
         "additional_distinct_partial_checks": sum(entry[1] for entry in SUPPLEMENTAL_PARTIAL.values()),
+        "functional_integration_distinct_new_checks": sum(i["new_selected_methods"] for i in FUNCTIONAL_INTEGRATIONS.values()),
+        "functional_integrations": FUNCTIONAL_INTEGRATIONS,
         "formal_verified": 0,
         "batches": batches,
         "note": "Recorded evidence only; no tests rerun, input source files read, formal status promoted, or deployment authorized.",

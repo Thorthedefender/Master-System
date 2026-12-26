@@ -50,6 +50,8 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 
 - [Batch 08 evidence index](EVIDENCE_INDEX.md): 500 IDs reconciled, 91 unique previously pinned input paths checked against the current tree, 15/15 documentation-contract checks; no numbered promotion.
 
+- [Repair batch 09](REPAIR_BATCH_09.md): scoped event metric presentation, sample coverage and unavailable percentiles; 13/13 isolated checks, nine reproduced failures fixed. No numbered acceptance claim.
+
 ## Source references
 
 - [Original PR37 ledger](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/README.md) and [ledger report](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/LEDGER_REPORT.md)

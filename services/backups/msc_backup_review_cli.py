@@ -24,6 +24,7 @@ from services.backups.msc_backup_manifest_review import (
 )
 from services.system.msc_master_migration_preflight import review_historical_snapshot
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES
+from services.system.msc_local_evidence_labels import labeled_local_evidence
 from services.system.msc_master_startup_migrations import _CATALOG
 
 SCHEMA = "MSC-MASTER-BACKUP-ARCHIVE-REVIEW-1.0"
@@ -238,6 +239,7 @@ def _rehearse_sqlite_copies(stores, required):
 
 def _receipt(status, reason=None, **extra):
     return {"schema": SCHEMA, "status": status, "reason": reason,
+            **labeled_local_evidence("backup_review"),
             "scope": "declared_master_stores_only", "restore_authorized": False,
             "restore_performed": False, "live_host_verified": False, **extra}
 

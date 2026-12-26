@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "f1ee6134ff5268d94746a4cd52145ec88c371818",
+    "TRANSACTION_CLOSURES.md": "bbdd7dd4e8d1f57165af9bc19ead3fb4a0952a48",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -96,6 +96,7 @@ FUNCTIONAL_INTEGRATIONS = {
     },
 }
 LOCAL_CLOSURES = {
+    "PR37-393": ("TRANSACTION_CLOSURES.md", 4, 33, "Typed local evidence labels and held host gate on actual profiler, backup and SQLite health reports; additional native and reviewed live acceptance pending"),
     "PR37-456": ("TRANSACTION_CLOSURES.md", 3, 16, "Runnable bounded synthetic actual CalendarStore timeline profiling, baseline/candidate parity and measured amplification; other native workloads/host pending"),
     "PR37-392": ("TRANSACTION_CLOSURES.md", 6, 12, "Shared SQLite health report fixed redacted diagnostic with bounded markers and report digest; other native runner/host surfaces pending"),
     "PR37-460": ("TRANSACTION_CLOSURES.md", 5, 11, "CalendarStore managed connection cap and lifetime, stress and cleanup; broader native store/host acceptance pending"),
@@ -125,7 +126,7 @@ LOCAL_CLOSURES = {
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
 STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
-STANDALONE_OPEN_CLOSURES = {"PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md"}
+STANDALONE_OPEN_CLOSURES = {"PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")

@@ -12,6 +12,7 @@ import json
 from time import monotonic
 from pathlib import Path
 from typing import Any
+from services.system.msc_local_evidence_labels import labeled_local_evidence
 
 
 DURABILITY_SCHEMA = "MSC-SQLITE-DURABILITY-1.0"
@@ -83,7 +84,8 @@ def _redacted_health_report(data: dict[str, Any]) -> dict[str, Any]:
     # This hash applies to only the emitted diagnostic, not source data or
     # raw error messages. It is an evidence identifier, not authentication.
     report = {"schema": DURABILITY_SCHEMA, "path": "<redacted>",
-              "diagnostic_redacted": True, **data}
+              "diagnostic_redacted": True, **data,
+              **labeled_local_evidence("sqlite_health")}
     raw = json.dumps(report, sort_keys=True, separators=(",", ":"),
                      ensure_ascii=True, allow_nan=False).encode("ascii")
     report["diagnostic_sha256"] = hashlib.sha256(raw).hexdigest()

@@ -15,6 +15,7 @@ import tempfile
 from time import perf_counter_ns
 
 from services.calendar.msc_calendar_store import CalendarStore
+from services.system.msc_local_evidence_labels import labeled_local_evidence
 
 INDEX = "idx_calendar_active_timeline"
 PROFILE_SCHEMA = "MSC-CALENDAR-QUERY-PROFILE-1.0"
@@ -96,6 +97,7 @@ def profile(events=2400, limit=200):
         parity = (baseline["rows_returned"],baseline["ordered_id_sha256"]) == (
             candidate["rows_returned"],candidate["ordered_id_sha256"])
         return {"schema":PROFILE_SCHEMA, "evidence_class":"synthetic_fixture",
+                **labeled_local_evidence("calendar_profile"),
                 "live_host_verified":False, "host_acceptance_verified":False,
                 "fixture_events":events,"limit":limit,"fixture_recipe_revision":1,
                 "sqlite_version":sqlite3.sqlite_version,"baseline":baseline,"candidate":candidate,

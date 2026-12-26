@@ -1,4 +1,4 @@
-# PR51 numbered transaction closure register — batches 10–11
+# PR51 numbered transaction closure register — batches 10–12
 
 Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift to finishing and closing numbered transactions. This is the active follow-up **local engineering closure** record; the original 500-row handoff remains immutable. A closure means the originally declared implementation slice has passed its targeted local acceptance and adverse checks, and actual native source wiring has been reviewed. It does not certify an untested deployment, full runtime integration, or owner/product acceptance; those gates remain visible. If later source drift or contrary evidence invalidates a closure, reopen the affected local engineering item instead of silently retaining success.
 
@@ -6,10 +6,11 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 |---|---|---|
 | PR37-021 | LOCAL_ENGINEERING_CLOSED — strict versioned Master bootstrap configuration subset | Actual managed boot/host deployment review; other service/domain environment parsers are outside this declared slice. |
 | PR37-022 | LOCAL_ENGINEERING_CLOSED — redacted startup configuration provenance subset | Actual HTTP/host and independent caller-authorization verification; process-local activation ID is not a durable rollout revision (separate rollout scope). |
+| PR37-025 | LOCAL_ENGINEERING_CLOSED — declared feature dependency matrix | Native integration, actual peer/host acceptance pending; no expanded permission or exposure. |
 | PR37-031 | LOCAL_ENGINEERING_CLOSED — composite per-store observation subset | Actual HTTP/host integration, broader stores and cross-service acceptance pending. |
 | PR37-034 | LOCAL_ENGINEERING_CLOSED — dependency-ordered master.db migration registry | Deployed historical-volume and rollback acceptance; independent other store migrations pending. |
 
-**Local engineering closures: 4/500. Formal VERIFIED: 0/500.** These four were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+**Local engineering closures: 5/500. Formal VERIFIED: 0/500.** These five were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -55,3 +56,7 @@ Previous PR51 batches recorded 126 distinct selected fixture methods. The twelve
 ## Batch 11 storage closure detail
 
 See [PR37-031 and PR37-034 evidence](TRANSACTION_CLOSURES_BATCH_11.md). 20/20 isolated checks passed, including ten distinct new methods and ten previously selected methods rerun. Both declared scopes locally engineering-closed; no formal promotion.
+
+## Batch 12 feature dependency closure
+
+See [PR37-025 evidence](TRANSACTION_CLOSURES_BATCH_12.md). 9/9 selected checks (seven new, two prior rerun), plus 16/16 regression checks for PR37-021/022 after diagnostic correction; five local closures total, formal acceptance pending.

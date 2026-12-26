@@ -40,3 +40,7 @@ The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 an
 ## Batch 11 closure layer
 
 [PR37-031 and PR37-034](TRANSACTION_CLOSURES_BATCH_11.md) are locally engineering-closed for their declared storage slices. Four local engineering closures total, 22 distinct additional closure checks beyond the 126 prior selected methods (ten new batch 11 and ten rerun). Expanded index contract 19/19; formal status unchanged.
+
+## Batch 12 closure layer
+
+[PR37-025](TRANSACTION_CLOSURES_BATCH_12.md) adds seven distinct new methods and two prior methods rerun; 16 PR37-021/022 checks rerun without double counting. Five local engineering closures, 29 additional distinct closure checks beyond 126 prior; formal status unchanged. Expanded documentation index contract: 21 checks.

@@ -25,7 +25,8 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "a3ac86efd95f3242f7f5a612320feca706ae5b37",
+    "TRANSACTION_CLOSURES.md": "67f58b24bb318a2123b6e08c2bfbbc05a02fcdda",
+    "TRANSACTION_CLOSURES_BATCH_12.md": "4f04348958104d1a3300ac495aa18175e0168db5",
     "TRANSACTION_CLOSURES_BATCH_11.md": "8076a4e65f4467e0c05b449090bdaf074cae043b",
 }
 
@@ -50,6 +51,7 @@ RELATED_REPAIRS = {
 LOCAL_CLOSURES = {
     "PR37-021": ("TRANSACTION_CLOSURES.md", 6, 2, "Declared strict startup parser; native managed boot/host acceptance pending"),
     "PR37-022": ("TRANSACTION_CLOSURES.md", 6, 2, "Declared redacted startup provenance; actual HTTP/host acceptance pending"),
+    "PR37-025": ("TRANSACTION_CLOSURES_BATCH_12.md", 7, 2, "Declared feature dependency matrix; native integration and actual peer/host acceptance pending"),
     "PR37-031": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 3, "Declared composite per-store observations; actual HTTP/host and broader stores pending"),
     "PR37-034": ("TRANSACTION_CLOSURES_BATCH_11.md", 5, 7, "Declared master.db migration registry; deployed historical-volume/rollback acceptance pending"),
 }
@@ -67,7 +69,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     for batch in BATCHES:
         names += [f"VALIDATION_BATCH_{batch}.md", f"BATCH_{batch}_SOURCE_PINS.json"]
     names += [path for path, _ in RELATED_REPAIRS.values()]
-    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md"]
+    names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md"]
     return {name: (docs / name).read_bytes() for name in names}
 
 

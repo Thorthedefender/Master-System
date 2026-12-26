@@ -64,11 +64,11 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 4)
-        self.assertEqual(report["local_engineering_not_closed"], 496)
-        self.assertEqual(report["additional_distinct_closure_checks"], 22)
+        self.assertEqual(report["local_engineering_closed"], 5)
+        self.assertEqual(report["local_engineering_not_closed"], 495)
+        self.assertEqual(report["additional_distinct_closure_checks"], 29)
         self.assertEqual(report["formal_verified"], 0)
-        for id_ in ("PR37-021", "PR37-022", "PR37-031", "PR37-034"):
+        for id_ in ("PR37-021", "PR37-022", "PR37-025", "PR37-031", "PR37-034"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
@@ -82,6 +82,16 @@ class EvidenceIndexTests(unittest.TestCase):
             self.assertEqual(closure["new_selected_methods"], 5)
             self.assertEqual(closure["previous_methods_rerun"], prior)
             self.assertEqual(closure["report"], "TRANSACTION_CLOSURES_BATCH_11.md")
+
+    def test_feature_matrix_closure_counts_and_pending_acceptance(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        closure = rows["PR37-025"]["closure"]
+        self.assertEqual((closure["new_selected_methods"], closure["previous_methods_rerun"]), (7, 2))
+        self.assertEqual(closure["report"], "TRANSACTION_CLOSURES_BATCH_12.md")
+        self.assertEqual(rows["PR37-037"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_feature_matrix_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_12.md", b"PR37-025", b"PR37-999"))
 
     def test_missing_storage_closure_reference_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_11.md", b"PR37-034", b"PR37-999"))

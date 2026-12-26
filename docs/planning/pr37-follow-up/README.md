@@ -62,3 +62,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Original blocker register](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/pr37/BLOCKER_REGISTER.md)
 - [Original PR37 proposal](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/planning/PR37-master-ai-hardening.md)
 - [Latest ordinary notification-inbox evidence](https://github.com/Thorthedefender/Master-System/blob/dd6b27737d76ff595b8ec5a594ae86164de7c750/docs/architecture/pr37-notification-inbox-evidence.md) — independently tested, not a numbered status promotion
+
+- [Batch 12 feature dependency closure](TRANSACTION_CLOSURES_BATCH_12.md): PR37-025 locally engineering-closed; inherited incompatible diagnostic corrected; 9/9 targeted methods plus 16/16 local configuration/provenance regression checks. Five local closures total.

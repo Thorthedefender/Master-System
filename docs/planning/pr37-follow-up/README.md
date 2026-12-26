@@ -66,3 +66,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 12 feature dependency closure](TRANSACTION_CLOSURES_BATCH_12.md): PR37-025 locally engineering-closed; inherited incompatible diagnostic corrected; 9/9 targeted methods plus 16/16 local configuration/provenance regression checks. Five local closures total.
 
 - [Batch 13 configuration rollout closures](TRANSACTION_CLOSURES_BATCH_13.md): PR37-023 and PR37-024 locally engineering-closed; 10/10 targeted pure and disposable SQLite checks, eight newly counted. Seven local closures total. No formal acceptance.
+
+- [Batch 14 state export closure](TRANSACTION_CLOSURES_BATCH_14.md): PR37-036 locally engineering-closed; 12/12 isolated checks (six new, six rerun), all five declared lanes, redaction/roundtrip and strict schema. Eight local closures total.

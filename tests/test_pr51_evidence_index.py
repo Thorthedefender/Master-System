@@ -64,11 +64,11 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 7)
-        self.assertEqual(report["local_engineering_not_closed"], 493)
-        self.assertEqual(report["additional_distinct_closure_checks"], 37)
+        self.assertEqual(report["local_engineering_closed"], 8)
+        self.assertEqual(report["local_engineering_not_closed"], 492)
+        self.assertEqual(report["additional_distinct_closure_checks"], 43)
         self.assertEqual(report["formal_verified"], 0)
-        for id_ in ("PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-034"):
+        for id_ in ("PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-034", "PR37-036"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
@@ -91,6 +91,17 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_changed_rollout_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_13.md", b"PR37-024", b"PR37-999"))
+
+    def test_export_closure_counts_and_adjacent_partial_ids(self):
+        rows = INDEX.build_index(self.inputs)["transactions"]
+        c = rows["PR37-036"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 6))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_14.md")
+        for id_ in ("PR37-035", "PR37-037"):
+            self.assertEqual(rows[id_]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+
+    def test_changed_export_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_14.md", b"PR37-036", b"PR37-999"))
 
     def test_storage_closure_counts_not_double_counted(self):
         rows = INDEX.build_index(self.inputs)["transactions"]

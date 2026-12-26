@@ -48,3 +48,7 @@ The numbered [closure register](TRANSACTION_CLOSURES.md) now records PR37-021 an
 ## Batch 13 closure layer
 
 [PR37-023 and PR37-024](TRANSACTION_CLOSURES_BATCH_13.md) add eight newly counted methods and two prior reruns. PR37-024 has standalone local evidence, with zero previously indexed methods; its separate tested report does not rewrite the prior evidence counts. Seven local engineering closures, 37 additional distinct closure checks beyond 126 prior. Expanded index contract 24/24; formal status unchanged.
+
+## Batch 14 closure layer
+
+[PR37-036](TRANSACTION_CLOSURES_BATCH_14.md) adds six distinct new methods and six previous methods rerun. Eight local engineering closures, 43 additional distinct closure checks beyond 126 prior. Expanded index contract 26/26; formal status unchanged.

@@ -118,3 +118,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-456 query profiling closure](TRANSACTION_CLOSURES.md#pr37-456--database-query-profiling-single-transaction-closure): runnable synthetic actual CalendarStore timeline profiler, baseline/candidate query plans, native VM steps, query amplification and exact result parity; 19/19 checks. Twenty-six local closures total; deployed workloads/host remain pending.
 
 - [PR37-393 local evidence labels closure](TRANSACTION_CLOSURES.md#pr37-393--livesynthetic-evidence-labels-single-transaction-closure): actual manual profiler, backup verifier and health receipts have typed evidence classification; local receipts cannot certify a live host. 37/37 checks; 27 local closures total, formal host acceptance pending.
+
+- [PR37-489 reproducibility closure](TRANSACTION_CLOSURES.md#pr37-489--benchmark-reproducibility-single-transaction-closure): actual manual profiler pinned source/recipe manifest and bounded independently repeated results; 12/12 checks. Twenty-eight local closures total; wider benchmarks and host acceptance pending.

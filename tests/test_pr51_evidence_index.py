@@ -64,11 +64,11 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 13)
-        self.assertEqual(report["local_engineering_not_closed"], 487)
-        self.assertEqual(report["additional_distinct_closure_checks"], 68)
+        self.assertEqual(report["local_engineering_closed"], 14)
+        self.assertEqual(report["local_engineering_not_closed"], 486)
+        self.assertEqual(report["additional_distinct_closure_checks"], 73)
         self.assertEqual(report["formal_verified"], 0)
-        for id_ in ("PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
+        for id_ in ("PR37-016", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
@@ -145,6 +145,15 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_changed_subscription_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_18.md", b"PR37-019", b"PR37-999"))
+
+    def test_revision_fence_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-016"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (5, 2))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_19.md")
+        self.assertEqual(c["formal_acceptance"],"PENDING")
+
+    def test_changed_revision_fence_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_19.md", b"PR37-016", b"PR37-999"))
 
     def test_storage_closure_counts_not_double_counted(self):
         rows = INDEX.build_index(self.inputs)["transactions"]

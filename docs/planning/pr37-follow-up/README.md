@@ -84,3 +84,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 21 capability health closure](TRANSACTION_CLOSURES_BATCH_21.md): PR37-017 locally engineering-closed for declared read-only health diagnostics; five malformed gate subcases fixed, 7/7 checks (six new, one rerun). Sixteen local closures total.
 
 - [Batch 22 inventory and topology closures](TRANSACTION_CLOSURES_BATCH_22.md): PR37-004 and PR37-006 locally engineering-closed within declared local diagnostic projections; 13/13 synthetic checks (eight new, five rerun). Eighteen local closures total.
+
+- [Batch 23 diagnostic fixture closure](TRANSACTION_CLOSURES_BATCH_23.md): PR37-026 locally engineering-closed for declared diagnostic harness; 9/9 synthetic checks (seven new, two rerun). Nineteen local closures total.

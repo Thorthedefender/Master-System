@@ -64,16 +64,16 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 18)
-        self.assertEqual(report["local_engineering_not_closed"], 482)
-        self.assertEqual(report["additional_distinct_closure_checks"], 92)
+        self.assertEqual(report["local_engineering_closed"], 19)
+        self.assertEqual(report["local_engineering_not_closed"], 481)
+        self.assertEqual(report["additional_distinct_closure_checks"], 99)
         self.assertEqual(report["formal_verified"], 0)
-        for id_ in ("PR37-004", "PR37-006", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
+        for id_ in ("PR37-004", "PR37-006", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
             self.assertEqual(row["closure"]["formal_acceptance"], "PENDING")
-        self.assertEqual(report["transactions"]["PR37-026"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(report["transactions"]["PR37-035"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
 
     def test_rollout_closure_counts_and_separate_standalone_evidence(self):
         rows = INDEX.build_index(self.inputs)["transactions"]
@@ -145,6 +145,15 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_changed_subscription_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_18.md", b"PR37-019", b"PR37-999"))
+
+    def test_fixture_isolation_counts_and_pending_native_scope(self):
+        c = INDEX.build_index(self.inputs)["transactions"]["PR37-026"]["closure"]
+        self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (7, 2))
+        self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_23.md")
+        self.assertEqual(c["formal_acceptance"], "PENDING")
+
+    def test_changed_fixture_isolation_evidence_rejected(self):
+        self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_23.md", b"PR37-026", b"PR37-999"))
 
     def test_inventory_topology_counts_and_pending_native_scope(self):
         rows = INDEX.build_index(self.inputs)["transactions"]

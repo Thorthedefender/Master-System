@@ -47,16 +47,34 @@
     document.querySelectorAll('[data-candidate-action]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.id,b.dataset.candidateAction));
   }
 
+  let refreshRevision=0;
+  function clearCalendarView(message){
+    state.calendar=null;
+    for(const id of ['m-calendars','m-events','m-pending','m-upcoming']) $(id).textContent='—';
+    $('candidates').innerHTML='<div class="notice">'+esc(message)+'</div>';
+    $('events').innerHTML='<div class="notice">'+esc(message)+'</div>';
+    $('event-calendar').innerHTML='';
+  }
+
   async function refresh(){
+    const personId=state.personId;
+    const revision=++refreshRevision;
+    const current=()=>revision===refreshRevision && personId===state.personId;
+    clearCalendarView('Loading the selected calendar scope…');
     setMode('LOADING','warn'); $('message').textContent='Refreshing Calendar Node…';
     try {
       const identity=await req('/api/identity/state');
+      if(!current()) return;
       state.people=identity.people||[]; renderPeople();
-      const q=state.personId ? '?person_id='+encodeURIComponent(state.personId)+'&limit=200' : '?limit=200';
-      state.calendar=await req('/api/calendar/state'+q); render();
+      const q=personId ? '?person_id='+encodeURIComponent(personId)+'&limit=200' : '?limit=200';
+      const calendar=await req('/api/calendar/state'+q);
+      if(!current()) return;
+      state.calendar=calendar; render();
       setMode('LIVE','good');
       $('message').textContent='Calendar Node live. Extracted dates remain owner-review candidates until confirmed.';
     } catch(error) {
+      if(!current()) return;
+      clearCalendarView('Selected calendar scope unavailable.');
       setMode('ERROR','bad'); $('message').textContent='Calendar Node unavailable: '+error.message;
     }
   }

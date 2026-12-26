@@ -66,19 +66,35 @@
     if(data.accounts?.length)$('txn-currency').value=data.accounts[0].currency||'USD';
   }
 
+  let refreshRevision=0;
+  function clearScopedView(message){
+    state.financial=null;
+    for(const id of ['m-accounts','m-transactions','m-obligations','m-balances']) $(id).textContent='—';
+    for(const id of ['accounts','obligations','transactions']) $(id).innerHTML='<div class="notice">'+esc(message)+'</div>';
+    $('txn-account').innerHTML='';
+  }
   async function refresh(){
+    const personId=state.personId;
+    const revision=++refreshRevision;
+    const current=()=>revision===refreshRevision && personId===state.personId;
+    clearScopedView('Loading the selected financial scope…');
     setStatus('LOADING','warn');
     $('message').textContent='Refreshing Financial Node…';
     try{
       const identity=await req('/api/identity/state');
+      if(!current())return;
       state.people=identity.people||[];
       renderPeople();
-      const q=state.personId?`?person_id=${encodeURIComponent(state.personId)}&limit=200`:'?limit=200';
-      state.financial=await req('/api/financial/state'+q);
+      const q=personId?`?person_id=${encodeURIComponent(personId)}&limit=200`:'?limit=200';
+      const financial=await req('/api/financial/state'+q);
+      if(!current())return;
+      state.financial=financial;
       render();
       setStatus('LIVE','good');
       $('message').textContent='Financial Node live. Recorded facts remain source-linked and no bank action is executed.';
     }catch(error){
+      if(!current())return;
+      clearScopedView('Selected financial scope unavailable.');
       setStatus('ERROR','bad');
       $('message').textContent='Financial Node unavailable: '+error.message;
     }

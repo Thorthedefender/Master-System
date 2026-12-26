@@ -104,3 +104,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [Batch 31 working SQLite integrity review](FUNCTIONAL_DELIVERABLE_BATCH_31.md): PR37-372, exact archive review can now check every selected database for structural and foreign-key integrity; 18/18 command fixtures (seven new, eleven rerun). Actual good archive passed and matching-hash orphaned archive was held. Native live write admission remains pending.
 
 - [Batch 32 isolated copy rehearsal](FUNCTIONAL_DELIVERABLE_BATCH_32.md): PR37-386, actual backup command copies verified database bytes into independent memory targets and checks destination parity/integrity; 24/24 command checks (six new, eighteen rerun). Persistent restore and host acceptance remain pending.
+
+- [PR37-286 Calendar capability inventory closure](TRANSACTION_CLOSURES.md#pr37-286--calendar-capability-inventory-single-transaction-closure): actual Calendar Node and client implementation; 32/32 local acceptance and regression checks, 12 new. Original OPEN preserved in frozen handoff; local engineering closed, formal host/owner acceptance pending. Twenty-one local closures total.

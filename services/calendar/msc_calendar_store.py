@@ -37,6 +37,34 @@ RESPONSE_STATUSES = {"unknown", "needs_action", "accepted", "declined", "tentati
 REMINDER_METHODS = {"notification", "email", "none"}
 
 
+
+def calendar_capability_inventory() -> dict[str, Any]:
+    """Describe the actual Calendar Node operations, never grant authority.
+
+    Local write operations are explicit requests to the existing owner/review
+    boundary. The store has no external calendar sync or delivery integration.
+    """
+    reads = ("view_calendar_state", "view_person_timeline")
+    writes = ("create_calendar", "create_event", "register_candidate",
+              "review_candidate", "review_ingest_candidate",
+              "record_reminder", "record_dependency")
+    unavailable = ("external_calendar_sync", "send_invitations",
+                   "deliver_external_reminders")
+    return {
+        "schema": "MSC-CALENDAR-CAPABILITIES-1.0",
+        "operations": [
+            *({"id": key, "status": "implemented", "authority": "existing_read_boundary"}
+              for key in reads),
+            *({"id": key, "status": "implemented", "authority": "existing_owner_review_boundary"}
+              for key in writes),
+            *({"id": key, "status": "unavailable", "authority": "none"}
+              for key in unavailable),
+        ],
+        "grant_verified": False,
+        "automatic_external_actions": False,
+    }
+
+
 def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
@@ -907,6 +935,7 @@ class CalendarStore:
         return {
             "ok": True,
             "schema": SCHEMA,
+            "capability_inventory": calendar_capability_inventory(),
             "person_id": person_id,
             "summary": {
                 "calendars": len(calendars),

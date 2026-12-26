@@ -50,6 +50,40 @@
     }
   }
 
+  const LOCAL_CALENDAR_WRITES = ['create_calendar','create_event','register_candidate',
+    'review_candidate','review_ingest_candidate','record_reminder','record_dependency'];
+  const CALENDAR_READS = ['view_calendar_state','view_person_timeline'];
+  const UNAVAILABLE_CALENDAR = ['external_calendar_sync','send_invitations','deliver_external_reminders'];
+  function currentCapabilities(data){
+    const inventory=data?.capability_inventory;
+    if(inventory?.schema!=='MSC-CALENDAR-CAPABILITIES-1.0' ||
+        inventory.grant_verified!==false || inventory.automatic_external_actions!==false ||
+        !Array.isArray(inventory.operations) ||
+        inventory.operations.length!==LOCAL_CALENDAR_WRITES.length+CALENDAR_READS.length+UNAVAILABLE_CALENDAR.length)return null;
+    const rows=new Map();
+    for(const row of inventory.operations){
+      if(!row || rows.has(row.id))return null;
+      const expected=LOCAL_CALENDAR_WRITES.includes(row.id)?['implemented','existing_owner_review_boundary']:
+        CALENDAR_READS.includes(row.id)?['implemented','existing_read_boundary']:
+        UNAVAILABLE_CALENDAR.includes(row.id)?['unavailable','none']:null;
+      if(!expected || row.status!==expected[0] || row.authority!==expected[1])return null;
+      rows.set(row.id,row);
+    }
+    return rows;
+  }
+  function canRequestCalendarWrite(id){
+    return LOCAL_CALENDAR_WRITES.includes(id) && currentCapabilities(state.calendar)?.get(id)?.status==='implemented';
+  }
+  function renderCapabilities(){
+    const known=currentCapabilities(state.calendar);
+    $('calendar-capabilities').textContent=known ?
+      'Local: calendar and timeline views; owner-reviewed calendar creation, events, candidate review, reminder records and dependencies. Unavailable: external calendar sync, invitations and external reminder delivery.' :
+      'Calendar capabilities unavailable or incompatible. Local calendar write requests are held.';
+    $('calendar-add').disabled=!canRequestCalendarWrite('create_calendar');
+    $('event-add').disabled=!canRequestCalendarWrite('create_event');
+    document.querySelectorAll('[data-candidate-action]').forEach(b=>b.disabled=!canRequestCalendarWrite('review_candidate'));
+  }
+
   function render(){
     const data=state.calendar, summary=data.summary;
     $('m-calendars').textContent=summary.calendars;
@@ -74,6 +108,7 @@
     const first=$('event-calendar').selectedOptions?.[0];
     if(first?.dataset.timezone) $('event-timezone').value=first.dataset.timezone;
     document.querySelectorAll('[data-candidate-action]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.id,b.dataset.candidateAction));
+    renderCapabilities();
   }
 
   let refreshRevision=0;
@@ -83,6 +118,7 @@
     $('candidates').innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('events').innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('event-calendar').innerHTML='';
+    renderCapabilities();
   }
 
   async function refresh(){
@@ -111,6 +147,7 @@
   }
 
   async function addCalendar(){
+    if(!canRequestCalendarWrite('create_calendar')){ $('calendar-result').textContent='Calendar capability unavailable; no request sent.'; return; }
     const person=$('calendar-person').value, name=$('calendar-name').value.trim(), timezone=$('calendar-timezone').value.trim();
     if(!person||!name||!timezone){ $('calendar-result').textContent='Person, name, and timezone are required.'; return; }
     try {
@@ -121,6 +158,7 @@
   }
 
   async function addEvent(){
+    if(!canRequestCalendarWrite('create_event')){ $('event-result').textContent='Calendar capability unavailable; no request sent.'; return; }
     const option=$('event-calendar').selectedOptions?.[0];
     const calendarId=$('event-calendar').value, personId=option?.dataset.person, title=$('event-title').value.trim(), start=$('event-start').value;
     if(!calendarId||!personId||!title||!start){ $('event-result').textContent='Calendar, title, and start time are required.'; return; }
@@ -137,6 +175,7 @@
 
   async function reviewCandidate(id,action){
     const candidate=(state.calendar?.candidates||[]).find(x=>x.candidate_id===id);
+    if(!canRequestCalendarWrite('review_candidate') || candidate?.status!=='pending'){ $('message').textContent='Candidate unavailable; no request sent.'; return; }
     try {
       let body={action,note:''};
       if(action==='approved'){

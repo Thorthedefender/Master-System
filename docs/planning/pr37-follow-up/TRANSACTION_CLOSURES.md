@@ -1,4 +1,4 @@
-# PR51 numbered transaction closure register — batches 10–24
+# PR51 numbered transaction closure register
 
 Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift to finishing and closing numbered transactions. This is the active follow-up **local engineering closure** record; the original 500-row handoff remains immutable. A closure means the originally declared implementation slice has passed its targeted local acceptance and adverse checks, and actual native source wiring has been reviewed. It does not certify an untested deployment, full runtime integration, or owner/product acceptance; those gates remain visible. If later source drift or contrary evidence invalidates a closure, reopen the affected local engineering item instead of silently retaining success.
 
@@ -24,8 +24,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 | PR37-036 | LOCAL_ENGINEERING_CLOSED — bounded redacted state export schema | Actual HTTPS, owner grant provisioning/rotation, host and native integration acceptance pending. |
 | PR37-038 | LOCAL_ENGINEERING_CLOSED — declared evidence-only reconstruction preview | Actual native/host/owner acceptance and independent historical provenance pending; no restoration. |
 | PR37-041 | LOCAL_ENGINEERING_CLOSED — declared managed application environment-root guard | Actual managed startup/host, OS isolation/network/mount and owner acceptance pending. |
+| PR37-286 | LOCAL_ENGINEERING_CLOSED — actual Calendar Node capability inventory and fail-closed client availability | Actual owner-authenticated browser and host acceptance pending; no external calendar operations implemented. |
 
-**Local engineering closures: 20/500. Formal VERIFIED: 0/500.** These twenty were already implementation-submitted. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+**Local engineering closures: 21/500. Formal VERIFIED: 0/500.** Twenty were already implementation-submitted; PR37-286 was OPEN in the frozen handoff and is implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -123,3 +124,10 @@ See [PR37-026 evidence](TRANSACTION_CLOSURES_BATCH_23.md). 9/9 isolated checks (
 ## Batch 24 local boot readiness closure
 
 See [PR37-009 evidence](TRANSACTION_CLOSURES_BATCH_24.md). 9/9 isolated checks (six new, three rerun); twenty local closures total, formal acceptance pending.
+
+
+## PR37-286 — Calendar capability inventory (single-transaction closure)
+
+Original workstream 6 acceptance: distinguish implemented and placeholder capabilities; inventory actual operations and supported boundaries; unavailable calendar write held; no fabricated event. The native CalendarStore state now includes a revisioned inventory of the two existing read operations, seven existing local write/review operations, and three explicitly unavailable external operations. It describes existing authority boundaries but never asserts a grant. The actual Calendar Node renders that inventory. Missing, incompatible, duplicate, falsely authorized or stale inventory holds the existing UI write requests, even if a handler is invoked directly; stale/nonpending candidate review is also held. Existing native authorization and request routes are unchanged. Actual fixture store confirms empty state stays empty, candidate remains separate until explicit review, and the inventory lists existing methods only. The runtime GET handler returns the store state directly; reviewed exact server source `4cf40e34368b3611a06edc879b6f09829e5d89e3`. No external calendar or invitation delivery is offered.
+
+Acceptance: 12 new local checks (4 actual CalendarStore tests and 8 exact Calendar Node entrypoint tests with synthetic transport/DOM); 20 prior regression methods rerun (4 store, 16 scope renderer); 32/32 passed. A real synthetic store payload was passed into the actual JS entrypoint fixture; no network or process effects from Python tests, no external requests from JS. Source pins: store `4fe8471baa2bcd388b2136e2deb2a2b04867d75c`, JS `407611ffc25ceecf5ba25c9584f8d7d9629b5c1d`, HTML `6e934da6122a73a3d964a8ceb6e5b351eee8cd5f`, native fixture `d20031f037bcf065e7880f528363e9fd4fc358b0`, client fixture `f9905915a30c1375221e3e6b6bd20531f60d38ae`. Parent `68e26a9a373ad8e0e5d5c60f532c2ac8b0689d39`. Local implementation and declared acceptance complete; actual owner-authenticated browser/host acceptance remains, formal VERIFIED not claimed. No new authority, credentials, actual runtime, or production changes.

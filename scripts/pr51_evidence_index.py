@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "5d7a1e1ad4290dd54eb4661a9ec5248e04b8ea71",
+    "TRANSACTION_CLOSURES.md": "0da58247bd06ee7476ae5ae804be5a0cffedb663",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -96,6 +96,7 @@ FUNCTIONAL_INTEGRATIONS = {
     },
 }
 LOCAL_CLOSURES = {
+    "PR37-286": ("TRANSACTION_CLOSURES.md", 12, 20, "Calendar Node capability inventory, unsupported external operations unavailable and stale/missing catalog holds local UI requests; owner-authenticated native browser and host acceptance pending"),
     "PR37-009": ("TRANSACTION_CLOSURES_BATCH_24.md", 6, 3, "Declared local boot readiness state machine; actual startup, migrations, native HTTP and peer/host pending"),
     "PR37-026": ("TRANSACTION_CLOSURES_BATCH_23.md", 7, 2, "Declared disposable diagnostic fixture isolation; full application/OS/native HTTP and external identity pending"),
     "PR37-004": ("TRANSACTION_CLOSURES_BATCH_22.md", 4, 2, "Declared local inventory and injected evidence; actual peer/host, timeout, native HTTP and full inventory pending"),
@@ -119,6 +120,7 @@ LOCAL_CLOSURES = {
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
 STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
+STANDALONE_OPEN_CLOSURES = {"PR37-286": "TRANSACTION_CLOSURES.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")
@@ -271,9 +273,12 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             prior_or_standalone = (prior_state == BOUNDED or
                 (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks == 0 and new_checks > 0
                  and STANDALONE_LOCAL_CLOSURES.get(id_) == report))
+            implemented_from_open = (item["original_status"] == "OPEN"
+                and prior_state == "NO_INDEXED_BATCH_EVIDENCE" and new_checks > 0
+                and STANDALONE_OPEN_CLOSURES.get(id_) == report)
             if (id_ not in closure_report or id_ not in inputs[report].decode("utf-8") or
-                    item["original_status"] != "IMPLEMENTED_VALIDATION_PENDING"
-                    or not prior_or_standalone):
+                    not (implemented_from_open or (item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING"
+                                                   and prior_or_standalone))):
                 raise ValueError(f"Missing closure reference or prerequisite: {id_}")
             item["local_engineering_status"] = CLOSED
             item["closure"] = {"report": report, "new_selected_methods": new_checks,

@@ -152,3 +152,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-385 backup integrity closure](TRANSACTION_CLOSURES.md#pr37-385--backup-integrity-single-transaction-closure): actual archive receipt binds exact independently reviewed archive/manifest/store pins; invalid or incomplete input holds copy, 54/54 checks. Forty-three local closures; owner restore and host gates pending.
 
 - [PR37-431 backup path boundary closure](TRANSACTION_CLOSURES.md#pr37-431--path-traversal-defenses-single-transaction-closure): guarded actual offline input file handles and unambiguous archive roots, 44/44 checks. Forty-four local closures; broader root/host acceptance pending.
+
+- [PR37-372 native migration integrity closure](TRANSACTION_CLOSURES.md#pr37-372--database-integrity-preflight-single-transaction-closure): query-only full integrity/FK gate on pending migration handle, rechecks changed version, 35/35 checks. Forty-five local closures; all other writes and host acceptance pending.

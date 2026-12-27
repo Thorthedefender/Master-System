@@ -22,6 +22,8 @@ from services.system.msc_master_ownership import owned_path
 BASE = "master.base.v1"
 LIFECYCLE = "master.lifecycle-journal.v1"
 PROXY = "master.proxy-active.v1"
+INTEGRITY_PROGRESS_INTERVAL = 1000
+INTEGRITY_PROGRESS_BUDGET = 10000
 CHECKPOINT = """CREATE TABLE IF NOT EXISTS master_startup_migration (
     migration_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
     applied_ms INTEGER NOT NULL)"""
@@ -178,14 +180,59 @@ def _preflight_existing_schema(con, reference, plan):
     """
     present = con.execute(
         "SELECT type FROM sqlite_master WHERE name='master_startup_migration'").fetchone()
-    if present is not None:
-        _read_checkpoints(con, reference)
+    applied = _read_checkpoints(con, reference) if present is not None else {}
     for step in plan:
         for statement in step.statements:
             table = _table_name(statement)
             obj = con.execute("SELECT type FROM sqlite_master WHERE name=?", (table,)).fetchone()
             if obj is not None:
                 _verify(con, reference, (statement,))
+    return applied
+
+
+def _preflight_integrity(con):
+    """Bound full integrity and FK checks before any pending migration write.
+
+    The existing writable handle holds the startup lock; query_only prohibits
+    statements that modify it during this preflight. Unlike a separate
+    file-mode read-only handle, this connection can check CHECK constraints
+    on the reviewed SQLite version. The existing mutation policy is restored
+    only after the check, and no failing diagnostic text is emitted.
+    """
+    prior_query = con.execute("PRAGMA query_only").fetchone()
+    prior_trust = con.execute("PRAGMA trusted_schema").fetchone()
+    if prior_query != (0,) or prior_trust not in ((0,), (1,)):
+        raise MigrationError("integrity_preflight_policy_unavailable")
+    remaining = INTEGRITY_PROGRESS_BUDGET
+
+    def progress():
+        nonlocal remaining
+        remaining -= 1
+        return int(remaining <= 0)
+
+    try:
+        con.execute("PRAGMA query_only=ON")
+        con.execute("PRAGMA trusted_schema=OFF")
+        if (con.execute("PRAGMA query_only").fetchone() != (1,) or
+                con.execute("PRAGMA trusted_schema").fetchone() != (0,)):
+            raise MigrationError("integrity_preflight_policy_unavailable")
+        con.set_progress_handler(progress, INTEGRITY_PROGRESS_INTERVAL)
+        if con.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)]:
+            raise MigrationError("integrity_preflight_violation")
+        if con.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise MigrationError("integrity_preflight_foreign_key_violation")
+    except sqlite3.Error:
+        raise MigrationError("integrity_preflight_budget_exceeded" if remaining <= 0
+                             else "integrity_preflight_unavailable") from None
+    finally:
+        con.set_progress_handler(None, 0)
+        try:
+            con.execute("PRAGMA trusted_schema=" + ("ON" if prior_trust == (1,) else "OFF"))
+            con.execute("PRAGMA query_only=OFF")
+        except sqlite3.Error:
+            raise MigrationError("integrity_preflight_policy_unavailable") from None
+    if con.execute("PRAGMA query_only").fetchone() != prior_query or con.execute("PRAGMA trusted_schema").fetchone() != prior_trust:
+        raise MigrationError("integrity_preflight_policy_unavailable")
 
 
 def apply_startup_migrations(path, targets, *, allow_create=False):
@@ -211,7 +258,10 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
             con.execute("PRAGMA synchronous=FULL")
             with con:
                 con.execute("BEGIN IMMEDIATE")
-                _preflight_existing_schema(con, reference, plan)
+                prior = _preflight_existing_schema(con, reference, plan)
+                if any(step.migration_id not in prior for step in plan):
+                    _preflight_integrity(con)
+                observed_data_version = con.execute("PRAGMA data_version").fetchone()
                 con.execute(CHECKPOINT)
                 _read_checkpoints(con, reference)
             for step in plan:
@@ -223,6 +273,13 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
                         continue
                     if any(dep not in rows for dep in step.requires):
                         raise MigrationError("migration_dependency_not_applied")
+                    # An independent connection can change the database between
+                    # per-step commits. Recheck under the new write lock before
+                    # proceeding instead of reusing stale integrity evidence.
+                    current_data_version = con.execute("PRAGMA data_version").fetchone()
+                    if current_data_version != observed_data_version:
+                        _preflight_integrity(con)
+                        observed_data_version = current_data_version
                     for statement in step.statements:
                         con.execute(statement)
                     _verify(con, reference, step.statements)

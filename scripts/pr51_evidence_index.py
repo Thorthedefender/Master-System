@@ -52,7 +52,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "c58eac21449a9907821541d50707ce93bf5da7e1",
+    "TRANSACTION_CLOSURES.md": "f66fa1c8d6911e5507f964256f228d6dbf8bcd43",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -213,6 +213,7 @@ COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-001": "TRANSACTION_CLOSURES.md", "P
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-007": ("TRANSACTION_CLOSURES.md", 7, 19, "Declared immutable revisioned descriptor metadata and typed local denial; full project catalog, actual invocation, authorization, scheduling and host acceptance pending"),
     "PR37-050": ("TRANSACTION_CLOSURES.md", 6, 14, "Native static matrix reconciles exact declared capability, lexical source and prerequisite ownership or explicit gaps; actual dynamic invocation, contract effects, host and formal acceptance pending"),
     "PR37-496": ("TRANSACTION_CLOSURES.md", 6, 121, "Executable exact closure table reconciliation and all 500 explicit local/formal dispositions with pinned evidence; underlying source and formal acceptance pending"),
     "PR37-001": ("TRANSACTION_CLOSURES.md", 6, 21, "Actual immutable portable owner manifest and full inventory conflict validation before path observation; separate process lease, deployed ownership and host acceptance pending"),

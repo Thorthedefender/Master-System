@@ -178,3 +178,63 @@ def export_http(handler, path, query):
         return handler.json(400,{"ok":False,"error":"invalid_state_export_request"})
     except (OSError, sqlite3.Error, OwnershipError):
         return handler.json(503,{"ok":False,"error":"state_export_unavailable"})
+
+
+PREVIEW_SCHEMA = "MSC-MASTER-EXPORT-REVIEW-1.0"
+MAX_REVIEW_BYTES = MAX_BYTES + 4096
+
+
+def preview_existing_export(data, review):
+    """Compare a previously exported, redacted envelope to supplied review pins.
+
+    Operates solely on provided bytes. A matching review is not proof of
+    independent review, grant, provenance or consent; neither destination
+    selection nor export/delivery is performed. No row payload is returned.
+    """
+    envelope = validate_export(data)
+    if data != serialize_export(envelope):
+        raise ValueError("export_review_mismatch")
+    manifest = envelope["manifest"]
+    digest = hashlib.sha256(data).hexdigest()
+    expected = {key:manifest[key] for key in ("scope","lane","fields","limit","offset")}
+    expected.update(destination="local_review_only", export_sha256=digest)
+    if (type(review) is not dict or set(review) != set(expected)
+            or any(type(review[key]) is not type(value)
+                   or review[key] != value for key,value in expected.items())):
+        raise ValueError("export_review_mismatch")
+    return {"schema":PREVIEW_SCHEMA, "status":"reviewed_match", **expected,
+            "review_sha256":_digest(expected), "count":manifest["count"],
+            "total_count":manifest["total_count"], "has_more":manifest["has_more"],
+            "pagination_ceiling_reached":manifest["pagination_ceiling_reached"],
+            "provided_review_matches":True, "authenticity_verified":False,
+            "independent_review_verified":False, "grant_verified":False,
+            "grants_authority":False, "delivery_authorized":False,
+            "delivery_performed":False, "read_only":True}
+
+
+def preview_main(argv=None, *, stream=None):
+    """Manual metadata-only review command: bounded JSON from stdin."""
+    import sys
+    from services.system.msc_manual_cli import DiagnosticArgumentParser
+    parser = DiagnosticArgumentParser(prog="msc-master-export-preview",
+        description="Review supplied redacted envelope metadata; no export or delivery.")
+    parser.parse_args(argv)
+    stream = sys.stdin.buffer if stream is None else stream
+    try:
+        data = stream.read(MAX_REVIEW_BYTES + 1)
+        if type(data) is not bytes or not 1 <= len(data) <= MAX_REVIEW_BYTES:
+            raise ValueError()
+        request = json.loads(data.decode("ascii"), object_pairs_hook=_unique_object,
+                             parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+        if type(request) is not dict or set(request) != {"envelope","review"}:
+            raise ValueError()
+        result = preview_existing_export(serialize_export(request["envelope"]),request["review"])
+    except (ValueError, TypeError, KeyError, RecursionError, UnicodeError, OSError):
+        print('{"status":"held","reason":"invalid_export_review"}')
+        return 2
+    print(json.dumps(result, sort_keys=True, separators=(",",":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(preview_main())

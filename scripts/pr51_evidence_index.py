@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_37.md": "a4f09228b060e0f7fab621467de519e615373719",
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": "ddeed425e3e96873926ec30866b56c8d6880529c",
     "FUNCTIONAL_DELIVERABLE_BATCH_35.md": "fd56b4184b6f615282a62eeddbba3e81a8af3cd3",
     "FUNCTIONAL_DELIVERABLE_BATCH_34.md": "1d2f0ff5f3d96395fdd16e021fd39d4d52e03320",
@@ -81,8 +82,13 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
-STANDALONE_FUNCTIONAL = {"PR37-015": "FUNCTIONAL_DELIVERABLE_BATCH_36.md", "PR37-383": "FUNCTIONAL_DELIVERABLE_BATCH_35.md", "PR37-492": "FUNCTIONAL_DELIVERABLE_BATCH_34.md", "PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
+STANDALONE_FUNCTIONAL = {"PR37-446": "FUNCTIONAL_DELIVERABLE_BATCH_37.md", "PR37-015": "FUNCTIONAL_DELIVERABLE_BATCH_36.md", "PR37-383": "FUNCTIONAL_DELIVERABLE_BATCH_35.md", "PR37-492": "FUNCTIONAL_DELIVERABLE_BATCH_34.md", "PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
 FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_37.md": {
+        "ids": ("PR37-446",), "new_selected_methods": 6,
+        "prior_methods_rerun": 0, "status": "OFFLINE_DEPENDENCY_SOURCE_REVIEW_PARTIAL",
+        "remaining_gate": "Owner-reviewed exact transitive dependency artifact identities, native candidate/image provenance and activation verification pending",
+    },
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": {
         "ids": ("PR37-015",), "new_selected_methods": 4,
         "prior_methods_rerun": 14, "status": "LOCAL_CLOCK_ARITHMETIC_PARTIAL",

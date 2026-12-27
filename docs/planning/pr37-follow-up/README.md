@@ -140,3 +140,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-039 topology dashboard closure](TRANSACTION_CLOSURES.md#pr37-039--topology-control-center-single-transaction-closure): actual native metadata guards and dashboard refresh/age/drilldown fixed, 30/30 selected checks. Thirty-seven local closures; real browser/peer and host acceptance pending.
 
 - [PR37-430 backup input admission closure](TRANSACTION_CLOSURES.md#pr37-430--resourceinput-validation-single-transaction-closure): bounded manifest size/depth/field budget before JSON decode and expensive archive work, 39/39 checks. Thirty-eight local closures; wider host acceptance pending.
+
+- [PR37-455 queue baseline closure](TRANSACTION_CLOSURES.md#pr37-455--queue-agethroughput-baseline-single-transaction-closure): actual Calendar state records scoped arrival/decision throughput, pending and age metrics; 18/18 checks. Thirty-nine local closures; broader queue and host acceptance pending.

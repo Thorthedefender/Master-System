@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.calendar.msc_calendar_queue_baseline import queue_baseline
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -1091,6 +1092,7 @@ class CalendarStore:
                 + (" AND person_id=?" if person_id else ""),
                 ((person_id,) if person_id else ()),
             ).fetchone()[0])
+            queue_metrics = queue_baseline(c, person_id, observed_at=now())
             audit_integrity = self._audit_review(c)
             audit = []
             for row in c.execute(
@@ -1123,6 +1125,7 @@ class CalendarStore:
             ),
             "audit": audit,
             "audit_integrity": audit_integrity,
+            "candidate_queue_baseline": queue_metrics,
             "connection_diagnostics": self.connection_diagnostics(),
             "policy": {
                 "extracted_dates_are_candidates": True,

@@ -47,7 +47,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "c8fa36d6c0efea89531707ea3a7ba382da463c52",
+    "TRANSACTION_CLOSURES.md": "d616c7d27c6b9c1d7be2e0e143bb015f8d433364",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -179,10 +179,11 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
     },
 }
-COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-045": "TRANSACTION_CLOSURES.md", "PR37-012": "TRANSACTION_CLOSURES.md", "PR37-032": "TRANSACTION_CLOSURES.md"}
+COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-001": "TRANSACTION_CLOSURES.md", "PR37-045": "TRANSACTION_CLOSURES.md", "PR37-012": "TRANSACTION_CLOSURES.md", "PR37-032": "TRANSACTION_CLOSURES.md"}
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-001": ("TRANSACTION_CLOSURES.md", 6, 21, "Actual immutable portable owner manifest and full inventory conflict validation before path observation; separate process lease, deployed ownership and host acceptance pending"),
     "PR37-281": ("TRANSACTION_CLOSURES.md", 7, 17, "Native per-step receipt rollback and final consistent requested dependency scope completion; broader runtime and host pending"),
     "PR37-458": ("TRANSACTION_CLOSURES.md", 10, 25, "Native plain Calendar batch, per-record atomic effects and audit receipts, exact replay checkpoint and cooperative time/size budgets; physical host and wider writes pending"),
     "PR37-291": ("TRANSACTION_CLOSURES.md", 5, 25, "Native bounded inspection API revision and typed pagination errors, legacy parity; broader APIs and host pending"),

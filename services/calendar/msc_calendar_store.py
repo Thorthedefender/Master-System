@@ -12,6 +12,7 @@ import hashlib
 import re
 from contextlib import closing, contextmanager
 import threading
+from time import monotonic
 import sqlite3
 import json
 import uuid
@@ -34,6 +35,10 @@ from services.storage.msc_ingest_candidates import (
 SCHEMA = "MSC-CALENDAR-NODE-1.0"
 MANAGED_CONNECTION_LIMIT = 8
 MANAGED_CONNECTION_WAIT_SECONDS = 0.5
+BATCH_MAX_RECORDS = 8
+BATCH_MAX_SECONDS = 4.0
+BATCH_UNIT_SECONDS = 0.75
+BATCH_BUSY_TIMEOUT_MS = 250
 AUDIT_GENESIS = "0" * 64
 AUDIT_REVIEW_LIMIT = 10000
 AUDIT_SHA = re.compile(r"[0-9a-f]{64}\Z")
@@ -96,9 +101,15 @@ class CalendarStore:
         return durable_connect(self.db_path)
 
     @contextmanager
-    def _managed_connect(self):
-        """Bound CalendarStore-owned connections and close on every exit."""
-        if not self._connection_slots.acquire(timeout=MANAGED_CONNECTION_WAIT_SECONDS):
+    def _managed_connect(self, *, deadline=None):
+        """Bound CalendarStore-owned connections and close on every exit.
+
+        Only the bounded local batch path supplies a monotonic deadline.
+        SQLite progress and busy limits are cooperative, not an OS I/O timer.
+        """
+        wait = MANAGED_CONNECTION_WAIT_SECONDS if deadline is None else max(
+            0, min(MANAGED_CONNECTION_WAIT_SECONDS, deadline - monotonic()))
+        if not self._connection_slots.acquire(timeout=wait):
             with self._connection_lock:
                 self._connection_denials += 1
             raise sqlite3.OperationalError("calendar_connection_capacity_unavailable")
@@ -106,8 +117,26 @@ class CalendarStore:
             self._connections_active += 1
             self._connections_peak = max(self._connections_peak, self._connections_active)
         try:
-            with closing(self.connect()) as con, con:
-                yield con
+            if deadline is None:
+                with closing(self.connect()) as con, con:
+                    yield con
+            else:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise sqlite3.OperationalError("calendar_batch_unit_deadline")
+                busy = min(BATCH_BUSY_TIMEOUT_MS, max(1, int(remaining * 1000)))
+                with closing(durable_connect(self.db_path, timeout=busy / 1000,
+                                             busy_timeout_ms=busy)) as con, con:
+                    con.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
+                    try:
+                        if monotonic() >= deadline:
+                            raise sqlite3.OperationalError("calendar_batch_unit_deadline")
+                        yield con
+                    finally:
+                        # Disable the cooperative interruption before rollback.
+                        con.set_progress_handler(None, 0)
+                    if monotonic() >= deadline:
+                        raise sqlite3.OperationalError("calendar_batch_unit_deadline")
         finally:
             with self._connection_lock:
                 self._connections_active -= 1
@@ -498,6 +527,8 @@ class CalendarStore:
         supersedes_id: str | None = None,
         participants: list[dict[str, Any]] | None = None,
         actor: str = "owner",
+        _batch_deadline=None,
+        _batch_receipt_only: bool = False,
     ) -> dict[str, Any]:
         (
             kind, title, start_at, end_at, all_day_int, timezone, confidence
@@ -521,7 +552,11 @@ class CalendarStore:
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
-        with self._managed_connect() as c:
+        connection = (self._managed_connect() if _batch_deadline is None
+                      else self._managed_connect(deadline=_batch_deadline))
+        with connection as c:
+            if _batch_receipt_only:
+                c.execute("BEGIN IMMEDIATE")
             calendar = c.execute(
                 "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
                 (calendar_id,),
@@ -545,6 +580,8 @@ class CalendarStore:
                 # or creating a second record under the same source identity.
                 if existing["calendar_id"] != calendar_id or existing["person_id"] != person_id:
                     raise ValueError("calendar_event_source_scope_conflict")
+                if _batch_receipt_only:
+                    return self._batch_event_receipt(c, existing, actor, True)
                 return self._event_detail(c, existing, deduplicated=True)
 
             if supersedes_id:
@@ -606,7 +643,105 @@ class CalendarStore:
                 "SELECT * FROM events WHERE event_id=?",
                 (event_id,),
             ).fetchone()
+            if _batch_receipt_only:
+                return self._batch_event_receipt(c, row, actor, False)
             return self._event_detail(c, row, deduplicated=False)
+
+    def _batch_event_receipt(self, c, event, actor, replayed):
+        # Same transaction: require the matching recorded effect and its
+        # local receipt, not merely an event row or a caller's checkpoint.
+        rows = c.execute("""
+            SELECT a.*,r.previous_sha256,r.receipt_sha256
+            FROM calendar_events_audit a
+            LEFT JOIN calendar_audit_receipts r ON r.seq=a.seq
+            WHERE a.entity_type='event' AND a.entity_id=? AND a.event_type='EVENT_RECORDED'
+            ORDER BY a.seq LIMIT 2
+        """, (event["event_id"],)).fetchall()
+        if len(rows) != 1:
+            raise ValueError("calendar_batch_receipt_unavailable")
+        row = rows[0]
+        prior, digest = row["previous_sha256"], row["receipt_sha256"]
+        expected = {"person_id":event["person_id"], "event_kind":event["event_kind"],
+                    "source_kind":event["source_kind"], "source_ref":event["source_ref"],
+                    "supersedes_id":event["supersedes_id"]}
+        if (type(prior) is not str or not AUDIT_SHA.fullmatch(prior)
+                or type(digest) is not str or not AUDIT_SHA.fullmatch(digest)
+                or digest != self._audit_digest(row, prior)
+                or self._decode(row["payload_json"]) != expected or row["actor"] != actor):
+            raise ValueError("calendar_batch_receipt_unavailable")
+        return {**dict(event), "deduplicated":replayed, "audit_receipt_sha256":digest}
+
+    def add_event_batch(self, *, calendar_id: str, person_id: str, source_kind: str,
+                        actor: str, records: list[dict[str, str]],
+                        expected_batch_sha256: str | None = None) -> dict[str, Any]:
+        """Manually invoked bounded internal batch of plain calendar events.
+
+        Same existing caller authorization is required as add_event. This
+        method is not a route, grant, external sync or automatic retry.
+        Resume by resubmitting the identical batch with its returned digest:
+        revalidate the prefix through the ordinary source replay path, never
+        trust a caller-provided offset or skip uncommitted records.
+        """
+        def text(value, limit):
+            return (type(value) is str and 0 < len(value) <= limit and
+                    value == value.strip() and all(ord(ch) >= 32 for ch in value))
+        if (not text(calendar_id, 200) or not text(person_id, 200)
+                or not text(source_kind, 100) or source_kind != source_kind.lower()
+                or not text(actor, 200) or type(records) is not list
+                or not 1 <= len(records) <= BATCH_MAX_RECORDS):
+            raise ValueError("calendar_batch_invalid_scope_or_size")
+        limits = {"source_ref": 1200, "title": 500, "start_at": 100, "timezone": 120}
+        normalized = []
+        for row in records:
+            if (type(row) is not dict or set(row) != set(limits)
+                    or not all(text(row[key], limit) for key, limit in limits.items())):
+                raise ValueError("calendar_batch_invalid_record")
+            normalized.append(dict(row))
+        if len({row["source_ref"] for row in normalized}) != len(normalized):
+            raise ValueError("calendar_batch_duplicate_source")
+        raw = json.dumps({"calendar_id":calendar_id, "person_id":person_id,
+                          "source_kind":source_kind, "actor":actor, "records":normalized},
+                         sort_keys=True, separators=(",",":"), ensure_ascii=True).encode("ascii")
+        digest = hashlib.sha256(raw).hexdigest()
+        if expected_batch_sha256 is not None and expected_batch_sha256 != digest:
+            raise ValueError("calendar_batch_checkpoint_mismatch")
+        receipts, reason = [], None
+        deadline = monotonic() + BATCH_MAX_SECONDS
+        for index, row in enumerate(normalized):
+            if monotonic() >= deadline:
+                reason = "batch_budget_elapsed"
+                break
+            try:
+                event = self.add_event(calendar_id=calendar_id, person_id=person_id,
+                    source_kind=source_kind, actor=actor, event_kind="event", **row,
+                    _batch_deadline=min(deadline, monotonic() + BATCH_UNIT_SECONDS),
+                    _batch_receipt_only=True)
+            except (ValueError, KeyError, sqlite3.Error):
+                reason = "record_held"
+                break
+            # The exact normalized plain-event projection is necessary for
+            # replay; mismatched payload cannot inherit a prior receipt.
+            if (any(event.get(k) != v for k, v in row.items()) or
+                    event.get("calendar_id") != calendar_id or event.get("person_id") != person_id or
+                    event.get("source_kind") != source_kind or event.get("event_kind") != "event" or
+                    event.get("status") != "confirmed" or event.get("description") != "" or
+                    event.get("end_at") is not None or event.get("all_day") != 0 or
+                    event.get("location") is not None or event.get("recurrence_rule") is not None or
+                    event.get("supersedes_id") is not None or event.get("source_sha256") is not None or
+                    event.get("confidence") != 1.0 or event.get("metadata_json") != "{}" or
+                    type(event.get("event_id")) is not str or type(event.get("deduplicated")) is not bool):
+                reason = "receipt_projection_conflict"
+                break
+            receipts.append({"index":index, "event_id":event["event_id"],
+                             "replayed":event["deduplicated"],
+                             "audit_receipt_sha256":event["audit_receipt_sha256"]})
+        return {"schema":"MSC-CALENDAR-BATCH-1.0", "status":"complete" if reason is None else "held",
+                "reason":reason, "batch_sha256":digest, "receipts":receipts,
+                "next_index":len(receipts), "record_count":len(normalized),
+                "transaction_max_records":1, "busy_limit_ms":BATCH_BUSY_TIMEOUT_MS,
+                "cooperative_unit_budget_ms":int(BATCH_UNIT_SECONDS * 1000),
+                "cooperative_batch_budget_ms":int(BATCH_MAX_SECONDS * 1000),
+                "grants_authority":False, "automatic_retry":False}
 
     def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
         seen: set[tuple[str, str]] = set()

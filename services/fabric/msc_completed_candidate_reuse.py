@@ -17,7 +17,7 @@ from services.fabric.msc_context_manifest import current_cache_grant,current_dom
 from services.fabric.msc_reasoning_request import validate_inputs
 from services.fabric.msc_source_dependencies import verify_current_cycle
 from services.fabric.msc_context_compression import verify_context
-from services.fabric.msc_cognitive_lifecycle import read_receipts,verify_candidate
+from services.fabric.msc_cognitive_lifecycle import read_receipts,verify_candidate,require_stage_binding
 from services.system.msc_master_runtime_context import current_context
 
 SCHEMA="MSC-COMPLETED-CANDIDATE-REUSE-1.0"
@@ -91,7 +91,7 @@ def eligible(inputs):
     return not (set(inputs["observations"]) & RESERVED)
 
 def validate_result(engine,result,lane):
-    if result.get("ok") is not True:
+    if lane not in ("core", "executive") or result.get("ok") is not True:
         raise ValueError("candidate_reuse_incomplete")
     cycle=result["cycle"];rid=cycle["runtime_context"]["run_id"];cid=cycle["cycle_id"]
     verify_candidate(cycle,rid)
@@ -113,10 +113,15 @@ def validate_result(engine,result,lane):
             raise ValueError("candidate_reuse_executive_incomplete")
         if lane=="core" and "executive" in stages:
             raise ValueError("candidate_reuse_lane_changed")
-        expected=4*(2 if lane=="executive" else 1)
-        count=con.execute("SELECT COUNT(*) FROM cognitive_stage_receipts WHERE run_id=? AND cycle_id=?",(rid,cid)).fetchone()[0]
-        if count!=expected:
-            raise ValueError("candidate_reuse_stage_binding_invalid")
+        # Recheck the original core record even for an executive result,
+        # which also contains fields added after the core commit.
+        from services.fabric.msc_cognitive_cycle import candidate_row, verify_candidate_store
+        from services.fabric import msc_decision_outcome_journal as journal
+        verify_candidate_store(con, stored, candidate_row(stored, result["created_at"]))
+        if journal.read(con, cid, stored)["events"] != [journal.initial(stored)]:
+            raise ValueError("candidate_reuse_journal_changed")
+        if lane == "executive":
+            require_stage_binding(con, rid, cid, "executive")
     verify_current_cycle(engine,cycle)
 
 def discard(owner):

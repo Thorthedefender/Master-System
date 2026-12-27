@@ -66,6 +66,23 @@ def verify_candidate(result,run_id):
         raise ValueError("cognitive_candidate_verification_failed")
 
 
+def require_stage_binding(con, run_id, cycle_id, lane):
+    """Verify the exact completed sequence, including the pre-core context."""
+    if lane not in {"core", "executive"} or not run_id or not cycle_id:
+        raise ValueError("cognitive_candidate_stage_mismatch")
+    rows = con.execute(
+        "SELECT stage_no,stage,cycle_id FROM cognitive_stage_receipts "
+        "WHERE run_id=? AND lane=? ORDER BY stage_no LIMIT ?",
+        (run_id, lane, len(STAGES) + 1),
+    )
+    # The executive enters context before the core assigns a cycle ID.
+    # No other stage may have an absent or different binding.
+    expected = [(i, stage, None if lane == "executive" and i == 0 else cycle_id)
+                for i, stage in enumerate(STAGES)]
+    if [tuple(row) for row in rows] != expected:
+        raise ValueError("cognitive_candidate_stage_mismatch")
+
+
 def read_receipts(con,run_id):
     result={}
     for lane in ("core","executive"):

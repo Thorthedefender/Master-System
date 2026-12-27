@@ -16,6 +16,7 @@ class _Source:
     workload_revision: int
 
 _SOURCES = MappingProxyType({
+    "synthetic_capacity_envelope": _Source("synthetic_fixture","disposable_local_fixture","fixed_calendar_capacity_envelope",1),
     "startup_timing_fixture": _Source("synthetic_fixture","disposable_local_fixture","fresh_and_existing_master_boot",1),
     "fixture_restore_drill": _Source("synthetic_fixture","disposable_local_fixture","persistent_fixture_restore",1),
     "historical_migration_fixture": _Source("synthetic_fixture","disposable_local_fixture","historical_master_schema_migration",1),

@@ -65,9 +65,9 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 60)
-        self.assertEqual(report["local_engineering_not_closed"], 440)
-        self.assertEqual(report["additional_distinct_closure_checks"], 307)
+        self.assertEqual(report["local_engineering_closed"], 61)
+        self.assertEqual(report["local_engineering_not_closed"], 439)
+        self.assertEqual(report["additional_distinct_closure_checks"], 311)
         self.assertEqual(report["formal_verified"], 0)
         for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
@@ -328,6 +328,13 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
         self.assertEqual(row["closure"]["new_selected_methods"],3)
 
+    def test_capacity_envelope_closure_keeps_host_acceptance_pending(self):
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-487"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
+        self.assertEqual(row["closure"]["new_selected_methods"],4)
+
     def test_rollout_closure_counts_and_separate_standalone_evidence(self):
         rows = INDEX.build_index(self.inputs)["transactions"]
         for id_, new, old in (("PR37-023", 3, 2), ("PR37-024", 5, 0)):
@@ -403,7 +410,7 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
-        self.assertEqual(report["local_engineering_closed"],60)
+        self.assertEqual(report["local_engineering_closed"],61)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
             self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)

@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from services.system.msc_master_startup_migrations import BASE,apply_startup_migrations
-from services.system.msc_master_inspection import inspect_status,INSPECTION_PATH
+from services.system.msc_master_inspection import (inspect_status,INSPECTION_PATH,
+    UnsupportedInspectionVersion,InvalidVersionedInspectionPage)
 from services.system.msc_master_ownership import OwnershipError
 
 class InspectionBoundaryTests(unittest.TestCase):
@@ -30,7 +31,9 @@ class InspectionBoundaryTests(unittest.TestCase):
         self.ns={"sqlite3":sqlite3,"closing":closing,"DB":self.path,
                  "_INSPECTION_READ":ContextVar("fixture_read",default=False),
                  "OwnershipError":OwnershipError,"inspect_status":inspect_status,
-                 "INSPECTION_PATH":INSPECTION_PATH}
+                 "INSPECTION_PATH":INSPECTION_PATH,
+                 "UnsupportedInspectionVersion":UnsupportedInspectionVersion,
+                 "InvalidVersionedInspectionPage":InvalidVersionedInspectionPage}
         for name in ("ARCHITECTURE_PATH","PR36_MAP_PATH","COVERAGE_PATH","LAB_RESULT_PATH",
                      "LAB_REQUEST_PATH","LAB_REGISTRY_PATH","INTEGRITY_PATH","RECONSTRUCTION_PATH","EXPORT_PATH"):
             self.ns[name]="/fixture-not-called/"+name
@@ -59,6 +62,44 @@ class InspectionBoundaryTests(unittest.TestCase):
         self.assertEqual(body["error"],"inspection_unavailable")
         self.assertFalse(self.ns["DB"].exists())
         self.assertFalse(self.ns["_INSPECTION_READ"].get())
+
+    def test_explicit_version_one_preserves_legacy_read_and_snapshot(self):
+        before=self.path.read_bytes()
+        for query in ("lane=issues&limit=1&offset=0", "lane=issues&limit=1&snapshot_pages=2"):
+            old=self.ns["api"]("GET",INSPECTION_PATH,{},query)
+            new=self.ns["api"]("GET",INSPECTION_PATH,{},query+"&api_version=1")
+            self.assertEqual(new, old)
+            self.assertEqual(new[0], 200)
+        self.assertEqual(before,self.path.read_bytes())
+
+    def test_unsupported_version_returns_fixed_error_before_opening_db(self):
+        for version in ("2", "01", "synthetic-marker", ""):
+            with self.subTest(version=version),patch.object(sqlite3,"connect") as connect:
+                code,body=self.ns["api"]("GET",INSPECTION_PATH,{},"api_version="+version)
+                self.assertEqual((code,body),(400,{"ok":False,"error":"unsupported_inspection_version"}))
+                connect.assert_not_called()
+                self.assertFalse(self.ns["_INSPECTION_READ"].get())
+
+    def test_versioned_invalid_page_has_explicit_typed_error(self):
+        for query in ("limit=0","offset=10001","limit=51&snapshot_pages=2","snapshot_pages=2&offset=0"):
+            with self.subTest(query=query),patch.object(sqlite3,"connect") as connect:
+                code,body=self.ns["api"]("GET",INSPECTION_PATH,{},"api_version=1&"+query)
+                self.assertEqual((code,body),(400,{"ok":False,"error":"invalid_inspection_page"}))
+                connect.assert_not_called()
+                self.assertFalse(self.ns["_INSPECTION_READ"].get())
+
+    def test_duplicate_version_and_legacy_errors_remain_held(self):
+        with patch.object(sqlite3,"connect") as connect:
+            for query in ("api_version=1&api_version=1","api_version=1&extra=1","limit=999"):
+                self.assertEqual(self.ns["api"]("GET",INSPECTION_PATH,{},query),
+                                 (400,{"ok":False,"error":"invalid_inspection_query"}))
+            connect.assert_not_called()
+
+    def test_version_does_not_change_read_only_boundary(self):
+        with patch.object(sqlite3,"connect") as connect:
+            code,body=self.ns["api"]("POST",INSPECTION_PATH,{},"api_version=1")
+            self.assertEqual((code,body),(405,{"ok":False,"error":"inspection_read_only"}))
+            connect.assert_not_called()
 
     def test_native_read_guard_denies_accidental_write_and_resets(self):
         before=self.path.read_bytes()

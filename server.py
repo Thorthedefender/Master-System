@@ -11,7 +11,8 @@ from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 from contextlib import closing
 from contextvars import ContextVar
-from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
+from services.system.msc_master_inspection import (INSPECTION_PATH, inspect_status,
+    UnsupportedInspectionVersion, InvalidVersionedInspectionPage)
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
 from services.system.msc_master_record_integrity import inspect_record, repair_preview, strict_object, INTEGRITY_PATH
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
@@ -459,6 +460,10 @@ def api(method,path,body,query=""):
         if path == INSPECTION_PATH:
             return 200, inspect_status(DB, query)
         return _api(method,path,body)
+    except UnsupportedInspectionVersion:
+        return 400, {'ok':False,'error':'unsupported_inspection_version'}
+    except InvalidVersionedInspectionPage:
+        return 400, {'ok':False,'error':'invalid_inspection_page'}
     except ValueError:
         return 400, {'ok':False,'error':'invalid_inspection_query'}
     except (sqlite3.Error, OSError, OwnershipError):

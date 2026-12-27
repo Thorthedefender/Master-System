@@ -16,6 +16,15 @@ MAX_LIMIT = 100
 MAX_OFFSET = 10000
 MAX_QUERY = 256
 MAX_SNAPSHOT_PAGES = 10
+INSPECTION_API_VERSION = "1"
+
+
+class UnsupportedInspectionVersion(ValueError):
+    pass
+
+
+class InvalidVersionedInspectionPage(ValueError):
+    pass
 
 # Rowid is internal ordering only, never returned. Status values are mapped
 # to fixed vocabularies; unknown stored values cannot become response text.
@@ -36,19 +45,26 @@ _LANES = {
 def _parse_inspection_request(query):
     if type(query) is not str or len(query) > MAX_QUERY:
         raise ValueError("invalid_inspection_query")
-    values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=4)
-    if set(values) - {"lane","limit","offset","snapshot_pages"} or any(len(v) != 1 for v in values.values()):
+    values = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+    if set(values) - {"lane","limit","offset","snapshot_pages","api_version"} or any(len(v) != 1 for v in values.values()):
         raise ValueError("invalid_inspection_query")
+    explicit_version = "api_version" in values
+    if explicit_version and values["api_version"][0] != INSPECTION_API_VERSION:
+        raise UnsupportedInspectionVersion("unsupported_inspection_version")
+    def invalid_page(reason):
+        if explicit_version:
+            raise InvalidVersionedInspectionPage("invalid_inspection_page")
+        raise ValueError(reason)
     lane = values.get("lane", ["issues"])[0]
     if lane not in _LANES:
         raise ValueError("invalid_inspection_lane")
     def number(key, default, minimum, maximum):
         raw = values.get(key, [str(default)])[0]
         if not raw.isascii() or not raw.isdecimal() or len(raw) > 6:
-            raise ValueError("invalid_inspection_page")
+            invalid_page("invalid_inspection_page")
         value = int(raw)
         if not minimum <= value <= maximum:
-            raise ValueError("invalid_inspection_page")
+            invalid_page("invalid_inspection_page")
         return value
     limit=number("limit",50,1,MAX_LIMIT)
     offset=number("offset",0,0,MAX_OFFSET)
@@ -56,7 +72,7 @@ def _parse_inspection_request(query):
     # The existing maximum 100 returned rows remains unchanged. Snapshot
     # cursor traversal starts from the first key and is confined to one read.
     if pages is not None and ("offset" in values or limit*pages>MAX_LIMIT):
-        raise ValueError("invalid_inspection_snapshot_budget")
+        invalid_page("invalid_inspection_snapshot_budget")
     return lane,limit,offset,pages
 
 

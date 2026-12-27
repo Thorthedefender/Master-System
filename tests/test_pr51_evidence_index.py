@@ -467,7 +467,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],40)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],44)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -480,6 +480,12 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["original_status"],"OPEN")
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
         self.assertEqual(row["functional_integration"]["status"],"LOCAL_READ_ONLY_PROJECTION_COMPLETE")
+
+    def test_migration_restart_matrix_partial_not_closed(self):
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-383"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"LOCAL_INTERRUPTION_MATRIX_PARTIAL")
 
     def test_static_gate_partial_not_closed(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-492"]

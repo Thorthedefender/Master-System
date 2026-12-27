@@ -274,6 +274,20 @@ class LifecycleCoordinator:
         with self.condition:
             if not self.accepting or self._admission_held or self.stage not in {"running", "degraded"}:
                 return False
+            # The process lease remains the exclusion boundary; this check only
+            # fences local admission against drift in the durable singleton.
+            # An unavailable or conflicting record is not a healthy generation.
+            try:
+                with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=.25)) as con:
+                    current = con.execute(
+                        "SELECT generation,entrypoint,stage,recovered_stage FROM master_lifecycle WHERE singleton=1"
+                    ).fetchone()
+            except (OSError, sqlite3.Error):
+                current = None
+            if current != (self.generation, self.entrypoint, self.stage, self.recovered_stage):
+                self._admission_held = True
+                self.accepting = False
+                return False
             self.active += 1
             return True
 

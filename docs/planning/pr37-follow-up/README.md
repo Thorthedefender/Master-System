@@ -144,3 +144,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-455 queue baseline closure](TRANSACTION_CLOSURES.md#pr37-455--queue-agethroughput-baseline-single-transaction-closure): actual Calendar state records scoped arrival/decision throughput, pending and age metrics; 18/18 checks. Thirty-nine local closures; broader queue and host acceptance pending.
 
 - [PR37-432 archive data-only closure](TRANSACTION_CLOSURES.md#pr37-432--unsafe-imported-content-single-transaction-closure): selected ordinary bytes only; unselected content never opened, imported SQLite read policy verified, 39/39 checks. Forty local closures; other ingestion and host acceptance pending.
+
+- [PR37-493 historical migration closure](TRANSACTION_CLOSURES.md#pr37-493--historical-migration-test-single-transaction-closure): exact pinned PR36 base DDL, 26 historical rows across 13 tables preserved through candidate migration/reopen; 25/25 checks. Forty-one local closures; actual image/host acceptance pending.

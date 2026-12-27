@@ -12,6 +12,8 @@ import gzip
 import hashlib
 import io
 import json
+import os
+import stat
 from pathlib import Path, PurePosixPath
 import re
 import sys
@@ -53,13 +55,53 @@ def _canonical(value):
 
 
 def _bounded_file(path, maximum):
-    if not Path(path).is_file():
-        raise ReviewError("input_not_regular_file")
-    with open(path, "rb") as handle:
-        data = handle.read(maximum + 1)
-    if not 1 <= len(data) <= maximum:
-        raise ReviewError("input_size_unavailable")
-    return data
+    """Read only the explicitly selected regular input through no-follow handles.
+
+    Walk lexical directory components using directory handles. Do not resolve
+    or follow links (including a symlinked parent), and assess the opened
+    object, not a prior pathname stat. Hold platforms lacking this capability.
+    """
+    selected = Path(path)
+    if ".." in selected.parts:
+        raise ReviewError("ambiguous_input_path")
+    absolute = selected.absolute()
+    parts = absolute.parts
+    if (not absolute.name or len(parts) > 64 or
+            os.open not in os.supports_dir_fd or not hasattr(os, "O_NOFOLLOW") or
+            not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NONBLOCK")):
+        raise ReviewError("secure_input_open_unavailable")
+    directory = fd = None
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        directory = os.open(absolute.anchor, directory_flags)
+        for part in parts[1:-1]:
+            next_directory = os.open(part, directory_flags, dir_fd=directory)
+            os.close(directory)
+            directory = next_directory
+        fd = os.open(absolute.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=directory)
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+            raise ReviewError("input_not_regular_file")
+        if not 1 <= before.st_size <= maximum:
+            raise ReviewError("input_size_unavailable")
+        with os.fdopen(fd, "rb") as handle:
+            fd = None
+            data = handle.read(maximum + 1)
+            after = os.fstat(handle.fileno())
+            identity = lambda i: (i.st_dev, i.st_ino, i.st_size, i.st_mtime_ns, i.st_ctime_ns, i.st_nlink)
+            if identity(before) != identity(after) or len(data) != before.st_size:
+                raise ReviewError("input_changed_during_read")
+        if not 1 <= len(data) <= maximum:
+            raise ReviewError("input_size_unavailable")
+        return data
+    except OSError:
+        raise ReviewError("input_handle_unavailable") from None
+    finally:
+        if fd is not None:
+            os.close(fd)
+        if directory is not None:
+            os.close(directory)
 
 
 def _required(profile):
@@ -97,7 +139,8 @@ def _review_archive(archive, expected_sha, root, profile):
                 raise ReviewError("archive_member_budget_exceeded")
             name = member.name
             parts = name.split("/")
-            if (not name or name.startswith("/") or any(p in ("", ".", "..") for p in parts)
+            if (not name or name.startswith("/") or "\\" in name or any(ord(ch)<32 or ord(ch)==127 for ch in name)
+                    or any(p in ("", ".", "..") for p in parts)
                     or PurePosixPath(name).as_posix() != name or parts[0] != root):
                 raise ReviewError("ambiguous_archive_member")
             if name in seen:

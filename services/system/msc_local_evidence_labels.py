@@ -24,6 +24,7 @@ _SOURCES = MappingProxyType({
     "calendar_allocation_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_allocation",1),
     "calendar_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_query",1),
     "backup_review": _Source("supplied_snapshot","local_offline_review","backup_archive_review",1),
+    "archive_staging_profile": _Source("synthetic_fixture","disposable_local_fixture","archive_streaming_staging_profile",1),
     "sqlite_health": _Source("unattested_local_observation","local_database_inspection","sqlite_health",1),
 })
 

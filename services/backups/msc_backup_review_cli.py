@@ -7,7 +7,7 @@ Only Master-owned stores within the explicitly selected profile are reviewed.
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import gzip
 import hashlib
 import io
@@ -115,7 +115,36 @@ def _required(profile):
     return logical
 
 
-def _review_archive(archive, expected_sha, root, profile):
+class _ExpandedArchiveReader:
+    """Count every expanded byte, including unused trailing gzip data."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.count = 0
+
+    def read(self, size):
+        if type(size) is not int or size < 0:
+            raise ReviewError("invalid_archive_read")
+        data = self.stream.read(min(size, MAX_TAR_BYTES-self.count+1))
+        self.count += len(data)
+        if self.count > MAX_TAR_BYTES:
+            raise ReviewError("expanded_archive_too_large")
+        return data
+
+
+@contextmanager
+def _stream_archive(archive):
+    """Stream gzip/tar through bounded chunks; never stage expanded tar."""
+    with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as compressed:
+        bounded = _ExpandedArchiveReader(compressed)
+        with tarfile.open(fileobj=bounded, mode="r|", bufsize=65536) as bundle:
+            yield bundle
+        # tar may finish at its end marker before gzip reaches EOF. Drain only
+        # bounded chunks to retain the prior total expansion/CRC guarantees.
+        while bounded.read(65536):
+            pass
+
+
+def _review_archive(archive, expected_sha, root, profile, *, _open_bundle=_stream_archive):
     if not _SHA.fullmatch(expected_sha):
         raise ReviewError("invalid_archive_pin")
     if not _ROOT.fullmatch(root):
@@ -129,11 +158,7 @@ def _review_archive(archive, expected_sha, root, profile):
     seen = set()
     total = 0
     ignored = ignored_nonregular = 0
-    with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as compressed:
-        raw_tar = compressed.read(MAX_TAR_BYTES + 1)
-    if len(raw_tar) > MAX_TAR_BYTES:
-        raise ReviewError("expanded_archive_too_large")
-    with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:") as bundle:
+    with _open_bundle(archive) as bundle:
         for i, member in enumerate(bundle):
             if i >= MAX_MEMBERS:
                 raise ReviewError("archive_member_budget_exceeded")

@@ -5,12 +5,15 @@ incompatible contracts never fall back. Negotiation is not authorization.
 """
 from __future__ import annotations
 
+from types import MappingProxyType
+
 from services.system.msc_master_capabilities import REGISTRY
+from services.system.msc_master_ownership import ENTRYPOINTS
 from services.system.msc_component_contracts import validate_explicit_request
 
 SCHEMA = "MSC-MASTER-COMPATIBILITY-1.0"
 COMPATIBILITY_PATH = "/api/master/compatibility"
-ADAPTERS = {"brain.cycle": "native-brain-cycle-v1", "brain.feedback": "native-brain-feedback-v1"}
+ADAPTERS = MappingProxyType({"brain.cycle": "native-brain-cycle-v1", "brain.feedback": "native-brain-feedback-v1"})
 ROUTES = frozenset({"/api/brain/cycle", "/api/brain/feedback"})
 
 
@@ -25,6 +28,8 @@ class CompatibilityError(ValueError):
 
 
 def compatibility_report(entrypoint):
+    if type(entrypoint) is not str or entrypoint not in ENTRYPOINTS:
+        raise ValueError("unknown_master_entrypoint")
     items = []
     for capability_id, adapter in ADAPTERS.items():
         try:
@@ -40,8 +45,10 @@ def compatibility_report(entrypoint):
 
 
 def negotiate(route, entrypoint, body):
-    if type(body) is not dict or route not in ROUTES:
+    if type(body) is not dict or type(route) is not str or route not in ROUTES:
         raise CompatibilityError("unsupported_contract_route_or_body")
+    if type(entrypoint) is not str or entrypoint not in ENTRYPOINTS:
+        raise CompatibilityError("unknown_master_entrypoint")
     try:
         descriptor = REGISTRY.for_route("POST", route, entrypoint)
     except ValueError as exc:

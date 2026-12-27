@@ -18,10 +18,12 @@ import tempfile
 from services.system.msc_master_startup_migrations import BASE, LIFECYCLE, PROXY, apply_startup_migrations
 from services.system.msc_master_migration_preflight import review_historical_snapshot
 from services.system.msc_local_evidence_labels import labeled_local_evidence
+from services.system.msc_fixture_pin_review import verify_pin
 
 SCHEMA = "MSC-HISTORICAL-MIGRATION-FIXTURE-1.0"
 OLD_REVISION = "59ccc9bd2dc95b047fd9920a02eaf55dd5d77861"
 OLD_SERVER_BLOB = "b0ab3cfe293783d744b3573aa2b85bad5581e3eb"
+OLD_DDL_GIT_BLOB = "4cadb7ead83d8239081adf76c87c776fc710ffea"
 OLD_DDL_SHA256 = "0f99c9017d6d11384c96efeb1c1db8e5a2f15b9b1518f44c892f44188863435b"
 TABLES = ("capabilities", "decisions", "health_checks", "health_runs", "issues", "notes",
           "project_items", "proposals", "runs", "scan_issues", "scans", "settings", "tasks")
@@ -33,9 +35,7 @@ def _sha(raw):
 
 def _ddl():
     raw = (Path(__file__).parent / "fixtures" / "msc_pr36_master_schema.sql").read_bytes()
-    if _sha(raw) != OLD_DDL_SHA256:
-        raise ValueError("historical_fixture_schema_pin_mismatch")
-    return raw.decode("utf-8")
+    return verify_pin(raw, sha256=OLD_DDL_SHA256, git_blob=OLD_DDL_GIT_BLOB).decode("utf-8")
 
 
 def _seed(old, ddl):

@@ -89,7 +89,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 
 | PR37-012 | LOCAL_ENGINEERING_CLOSED — native world-store local observation freshness; invalid clock, expired, partial merge and restart hold | Actual cognitive-context, other evidence lanes and deployed-host acceptance pending. |
 
-**Local engineering closures: 59/500. Formal VERIFIED: 0/500.** Twenty-five were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-351, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+| PR37-352 | LOCAL_ENGINEERING_CLOSED — existing manual fault preview uses immutable declared local-owner registry and typed scope observation | Runtime ownership, actual dependency impact and host acceptance pending. |
+
+**Local engineering closures: 60/500. Formal VERIFIED: 0/500.** Twenty-five were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-351, PR37-352, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -479,3 +481,9 @@ Actual native WorldModelStore retains a bounded local receipt helper. Added stri
 Eight selected methods passed (four new and four previous world snapshot/reconciliation fixture methods). Actual disposable store shows a partial merge retains old fields but is not eligible, reopening preserves rows while dropping local receipt evidence, expiration at service TTL excludes evidence and requires refresh, malformed/backward clock observations held. No actual cognitive-cycle execution, external service, automatic refresh, actual user data or live acceptance. The later exact-ID targeted projection remains conservatively held when its projected metadata differs from the receipt; no eligibility expansion in this transaction. Original scoped native local freshness evidence complete; wider current-context and host gates remain pending.
 
 Source `fe6a0ca9a429e5343a69d76bb29a0c94bff3b98e`, test `deefdbd9c9043e10704b095bc6bbd405b5b11724`.
+
+## PR37-352 — Fault owner routing
+
+Actual existing pure local fault preview now returns a typed fixed local registry observation, separately from real runtime owner or verified dependency impact. The existing registered owner table is immutable; defensive returned scope copies cannot modify it. Unknown owner or unknown fault retains explicit manual triage with no invented owner/scope. No path, owner, regression target, scheduling or authorization was expanded, no new repair execution. Source tree readback confirmed all eight existing registered repository path references exist at the prior reviewed revision.
+
+31/31 selected fixture methods (three new and twenty-eight previous manual preview fixtures rerun). Tests cover all eight declared owners, unknown owner/fault, exact advisory scope, immutable registry, detached results and no authority. Zero external operations in the test run; native route source inspected by existing test. Declared local routing scope complete, actual deployed owner/dependency impact and host acceptance remain pending. Source `f6ab0c0ec776ff905abbdd13e0c734d5ba2a13f4`, test `433eac9ccfe09380eba2a78663ef887ca0454e6a`.

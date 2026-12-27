@@ -18,7 +18,7 @@ SOURCE_CAPABILITY = "CAP-238"
 AUDIT_UNIT = "LT-AUDIT-MIG-238"
 
 # Owner paths are routing hints only; no dynamic imports or executable handlers.
-OWNER_ROUTES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+OWNER_ROUTES: Mapping[str, tuple[str, str, tuple[str, ...]]] = MappingProxyType({
     "INGEST": ("MSC Ingest", "services/ingest", ("INGEST", "EVIDENCE_PROVENANCE", "LEARNING")),
     "RELATIONAL": ("MSC Relational", "services/relational", ("RELATIONAL", "EVIDENCE_PROVENANCE", "RUNTIME")),
     "IDENTITY": ("MSC Human Identity", "services/identity", ("IDENTITY", "EVIDENCE_PROVENANCE")),
@@ -27,7 +27,7 @@ OWNER_ROUTES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "RUNTIME": ("MSC Master runtime", "server_runtime.py", ("RUNTIME", "PERSISTENCE", "RELATIONAL")),
     "MIGRATION": ("MSC Migration Store", "services/migrations", ("MIGRATION", "INGEST", "EVIDENCE_PROVENANCE")),
     "CONNECTOR": ("MSC Secure Connector", "services/connector", ("CONNECTOR", "RUNTIME")),
-}
+})
 FAULT_KINDS = frozenset({"PARSER_CONTRACT_MISMATCH","SOURCE_INTEGRITY_MISMATCH","PROVENANCE_LINK_FAILURE","PERSISTENCE_FAILURE","REGRESSION_FAILURE","RUNTIME_EXCEPTION","API_CONTRACT_MISMATCH","SOURCE_PARITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
 SAFETY_KINDS = frozenset({"SOURCE_INTEGRITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
 # Classification describes a declared report, not a verified incident or
@@ -45,6 +45,23 @@ _TAXONOMY = MappingProxyType({
     "CONSENT_GATE_VIOLATION": ("boundary","urgent_review"),
     "CROSS_SCOPE_EXPOSURE": ("boundary","urgent_review"),
 })
+
+
+OWNER_SCOPE_SCHEMA = "MSC-DECLARED-LOCAL-OWNER-1.0"
+
+
+def _owner_observation(subsystem, owner):
+    """A fixed local registry result; not verified runtime dependency impact."""
+    if owner is None:
+        return {"schema":OWNER_SCOPE_SCHEMA,"status":"manual_triage",
+                "declared_subsystem":None,"registered_owner":None,
+                "declared_dependency_scopes":[],"runtime_owner_verified":False,
+                "dependency_impact_verified":False,"grants_authority":False}
+    return {"schema":OWNER_SCOPE_SCHEMA,"status":"fixed_local_registry_match",
+            "declared_subsystem":subsystem,"registered_owner":owner[0],
+            "declared_dependency_scopes":list(owner[2]),
+            "runtime_owner_verified":False,"dependency_impact_verified":False,
+            "grants_authority":False}
 
 
 def _classification(subsystem, fault_kind, reproduction):
@@ -110,6 +127,7 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
         "subsystem": subsystem if known else "UNCLASSIFIED",
         "fault_kind": fault_kind if fault_kind in FAULT_KINDS else "UNCLASSIFIED",
         "local_owner": owner[0] if owner else None,
+        "owner_scope_observation": _owner_observation(subsystem, owner),
         "owner_code_path": owner[1] if owner else None,
         "focused_fixture_family": subsystem if known else None,
         "focused_fixture_registry_state": "PENDING_CAP_239",

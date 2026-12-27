@@ -154,3 +154,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-431 backup path boundary closure](TRANSACTION_CLOSURES.md#pr37-431--path-traversal-defenses-single-transaction-closure): guarded actual offline input file handles and unambiguous archive roots, 44/44 checks. Forty-four local closures; broader root/host acceptance pending.
 
 - [PR37-372 native migration integrity closure](TRANSACTION_CLOSURES.md#pr37-372--database-integrity-preflight-single-transaction-closure): query-only full integrity/FK gate on pending migration handle, rechecks changed version, 35/35 checks. Forty-five local closures; all other writes and host acceptance pending.
+
+- [PR37-451 versioned common baseline closure](TRANSACTION_CLOSURES.md#pr37-451--performance-baseline-protocol-single-transaction-closure): two actual fixed synthetic workloads, source/resource/workload manifests and repeat variance, 17/17 checks. Forty-six local closures; deployed host acceptance pending.

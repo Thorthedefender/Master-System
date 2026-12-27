@@ -20,6 +20,7 @@ _SOURCES = MappingProxyType({
     "historical_migration_fixture": _Source("synthetic_fixture","disposable_local_fixture","historical_master_schema_migration",1),
     "calendar_event_volume": _Source("synthetic_fixture","disposable_local_fixture","calendar_event_volume",1),
     "calendar_leak_probe": _Source("synthetic_fixture","disposable_local_fixture","calendar_resource_retention",1),
+    "synthetic_performance_baseline": _Source("synthetic_fixture","disposable_local_fixture","versioned_calendar_performance_baseline",1),
     "calendar_allocation_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_allocation",1),
     "calendar_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_query",1),
     "backup_review": _Source("supplied_snapshot","local_offline_review","backup_archive_review",1),

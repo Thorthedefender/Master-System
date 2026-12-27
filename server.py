@@ -13,7 +13,7 @@ from contextlib import closing
 from contextvars import ContextVar
 from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
-from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
+from services.system.msc_master_record_integrity import inspect_record, repair_preview, strict_object, INTEGRITY_PATH
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
 from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
 from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
@@ -305,14 +305,39 @@ def run_health():
             'overall':overall}
 
 def latest_health(*, limit=None):
-    run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
-    if not run: return None
-    checked_run = inspect_record('health_runs', run)
-    if checked_run['integrity_status'] != 'validated':
-        return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
-                'refresh_required':True}
-    checks = q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))
-    return {'run':checked_run,'checks':[inspect_record('health_checks', row) for row in checks]}
+    # One read-only snapshot, not an inferred aggregate across separate reads.
+    cap = 2000 if limit is None else limit
+    if type(cap) is not int or not 1 <= cap <= 2000:
+        raise ValueError('invalid_health_read_limit')
+    with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=.5)) as c:
+        c.row_factory=sqlite3.Row
+        c.execute('PRAGMA query_only=ON')
+        c.execute('BEGIN')
+        raw=c.execute('SELECT * FROM health_runs ORDER BY created_at DESC,id LIMIT 1').fetchone()
+        if raw is None: return None
+        run=dict(raw)
+        checked_run=inspect_record('health_runs',run)
+        if checked_run['integrity_status'] != 'validated':
+            return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
+                    'summary_integrity_verified':False,'refresh_required':True}
+        total=c.execute('SELECT COUNT(*) FROM health_checks WHERE run_id=?',(run['id'],)).fetchone()[0]
+        checks=[inspect_record('health_checks',dict(row)) for row in c.execute(
+            'SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id LIMIT ?',(run['id'],cap))]
+    held=sum(row['integrity_status'] != 'validated' for row in checks)
+    if held or total != len(checks):
+        return {'run':None,'checks':checks,'status':'integrity_held' if held else 'partial_scope',
+                'quarantined_check_count':held,'total_check_count':total,
+                'summary_integrity_verified':False,'refresh_required':True}
+    counts={'checks':len(checks),'passed':0,'warnings':0,'failures':0}
+    for row in checks:
+        counts[{'pass':'passed','warn':'warnings','fail':'failures'}[row['status']]]+=1
+    declared=strict_object(run['summary'])
+    if any(declared[key]!=value for key,value in counts.items()):
+        return {'run':None,'checks':checks,'status':'integrity_held',
+                'reason':'health_summary_does_not_match_checks','total_check_count':total,
+                'summary_integrity_verified':False,'refresh_required':True}
+    return {'run':checked_run,'checks':checks,'status':'validated',
+            'total_check_count':total,'summary_integrity_verified':True}
 
 
 def sync_work():

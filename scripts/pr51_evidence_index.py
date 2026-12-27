@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "103dbf907d6604041d248e58744bd172fc120dc6",
+    "TRANSACTION_CLOSURES.md": "7de187f8aa14ba11ecb3bc08e43a7d2c653f8f45",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -95,8 +95,9 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
     },
 }
-COMPLETED_PARTIAL_CLOSURES = {"PR37-035": "TRANSACTION_CLOSURES.md"}
+COMPLETED_PARTIAL_CLOSURES = {"PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-037": ("TRANSACTION_CLOSURES.md", 6, 9, "Actual native selected health read and quarantine preview; broader sync/proxy/native host and owner acceptance pending"),
     "PR37-035": ("TRANSACTION_CLOSURES.md", 4, 13, "Exact base inspection boundary and SQLite read-only guard; authenticated HTTP/full native legacy routes/host pending"),
     "PR37-459": ("TRANSACTION_CLOSURES.md", 6, 7, "Actual bounded keyset inspection pages in one read snapshot and concurrent mutation parity; wider pagination/native HTTP and host pending"),
     "PR37-439": ("TRANSACTION_CLOSURES.md", 6, 16, "Calendar append-only audit receipt chain and independent head checks; historical authenticity, native host and other audit surfaces pending"),

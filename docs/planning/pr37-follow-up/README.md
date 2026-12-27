@@ -128,3 +128,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-459 snapshot pagination closure](TRANSACTION_CLOSURES.md#pr37-459--pagination-scalability-single-transaction-closure): existing inspection supports bounded internal keyset pages in one read snapshot; concurrent fixture insert/delete preserves ordered projection. 13/13 checks; thirty-one local closures total, actual authenticated host acceptance pending.
 
 - [PR37-035 inspection boundary closure](TRANSACTION_CLOSURES.md#pr37-035--inspection-endpoint-boundaries-single-transaction-closure): exact native read-only wrapper and real disposable DB verification (no module startup); 17/17 checks. Thirty-two local closures total; authenticated host acceptance pending.
+
+- [PR37-037 native read integrity closure](TRANSACTION_CLOSURES.md#pr37-037--corruption-detection-single-transaction-closure): exact native selected-health read holds inconsistent aggregate or partial scope, preserves unaffected shape-validated checks; 15/15 local checks. Thirty-three local closures; sync/proxy and actual host acceptance pending.

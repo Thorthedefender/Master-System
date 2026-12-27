@@ -9,22 +9,57 @@ POLICY_PATH = "/api/master/degraded-policy"
 WORLD_READ = "/api/world/state"
 
 
-def independent_world_read(entrypoint, root, boot):
-    if (entrypoint not in ENTRYPOINTS or ENTRYPOINTS.index(entrypoint) < 1
-            or boot.get("stage") != "degraded"):
-        return False
-    if not any(row.get("store") == "world-model.sqlite3" and row.get("status") == "schema_readable"
-               for row in boot.get("stores", [])):
-        return False
+_BOOT_STAGES = frozenset({"booting", "checking", "degraded", "ready_local", "stopping"})
+_MAX_STORE_OBSERVATIONS = 128
+
+
+def _boot_stage(boot):
+    value = boot.get("stage") if type(boot) is dict else None
+    return value if type(value) is str and value in _BOOT_STAGES else "unknown"
+
+
+def _world_read_observation(entrypoint, root, boot):
+    """Conservative classification of the existing local read eligibility.
+
+    A recorded schema observation and present path are not live health or
+    authorization. Malformed or contradictory receipts cannot be positive.
+    """
+    if type(entrypoint) is not str or entrypoint not in ENTRYPOINTS or ENTRYPOINTS.index(entrypoint) < 1:
+        return False, "world_not_owned_by_entrypoint"
+    if _boot_stage(boot) != "degraded":
+        return False, "boot_not_confirmed_degraded"
+    rows = boot.get("stores")
+    if type(rows) is not list or len(rows) > _MAX_STORE_OBSERVATIONS:
+        return False, "invalid_store_observations"
+    observations = {}
+    for row in rows:
+        if (type(row) is not dict or type(row.get("store")) is not str
+                or type(row.get("status")) is not str):
+            return False, "invalid_store_observations"
+        if row["store"] in observations:
+            return False, "conflicting_store_observations"
+        observations[row["store"]] = row["status"]
+    if observations.get("world-model.sqlite3") != "schema_readable":
+        return False, "world_schema_not_observed_readable"
     try:
-        return owned_path(root, "server_integrated", "world-model.sqlite3").is_file()
+        if not owned_path(root, "server_integrated", "world-model.sqlite3").is_file():
+            return False, "world_path_unavailable"
     except (OSError, OwnershipError, RuntimeError):
-        return False
+        return False, "world_path_unavailable"
+    return True, "recorded_schema_readable_path_present"
+
+
+def independent_world_read(entrypoint, root, boot):
+    return _world_read_observation(entrypoint, root, boot)[0]
 
 
 def degraded_policy(entrypoint, root, boot):
-    return {"schema": SCHEMA, "entrypoint": entrypoint, "boot_stage": boot.get("stage"),
-            "independent_world_read_available": independent_world_read(entrypoint, root, boot),
+    available, reason = _world_read_observation(entrypoint, root, boot)
+    return {"schema": SCHEMA,
+            "entrypoint": entrypoint if type(entrypoint) is str and entrypoint in ENTRYPOINTS else "unknown",
+            "boot_stage": _boot_stage(boot),
+            "independent_world_read_available": available,
+            "independent_world_read_reason": reason,
             "unclassified_get": "hold_during_degraded_boot",
             "local_mutation": "hold_during_degraded_boot",
             "proxy_mutation": "hold_without_fresh_native_dependency_health",

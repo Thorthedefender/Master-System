@@ -80,11 +80,35 @@ class ConfigRolloutStore:
         except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
             raise RolloutConflict("rollout_limits_integrity_held") from None
 
+    def _recovery_record(self, con, row, limits):
+        evidence={"schema":"MSC-CONFIG-RECOVERY-RECORD-1.0",
+                  "active_revision":row[0],"recorded_parent_revision":row[2],
+                  "recorded_rollback_target":row[4],"status":"not_a_recorded_rollback",
+                  "target_limits_match":None,"parent_record_observed":None,
+                  "actual_host_recovery_verified":False,"grants_authority":False}
+        if row[3]!="rollback":
+            return evidence
+        parent=con.execute("SELECT revision FROM master_proxy_config_revision WHERE profile=? AND revision=?",
+                           (self.profile,row[2])).fetchone()
+        target=con.execute("SELECT limits_json FROM master_proxy_config_revision WHERE profile=? AND revision=?",
+                           (self.profile,row[4])).fetchone()
+        match=None
+        if target is not None:
+            try:
+                match=self._decode_limits(target[0])==limits
+            except RolloutConflict:
+                pass
+        return {**evidence,"status":"recorded_target_matches_active" if parent is not None and match is True else "recovery_record_held",
+                "target_limits_match":match,"parent_record_observed":parent is not None}
+
     def snapshot(self):
         with closing(self._connect(readonly=True)) as con, con:
+            con.execute("BEGIN")
             row = self._read(con)
             limits = self._decode_limits(row[1])
+            recovery_record=self._recovery_record(con,row,limits)
         return {"schema": SCHEMA, "revision": row[0], "limits": limits,
+                "recovery_record":recovery_record,
                 "previous_committed_revision": row[2], "action": row[3], "rollback_target": row[4],
                 "durable": True, "applies_to_new_proxy_requests": True,
                 "last_host_verified_revision": None, "host_acceptance_verified": False, "grants_authority": False}

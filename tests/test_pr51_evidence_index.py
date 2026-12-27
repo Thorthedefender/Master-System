@@ -509,13 +509,24 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],140)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],146)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
             self.assertEqual(row["original_status"],"OPEN")
             self.assertEqual(row["functional_integration"]["status"],"MANUAL_LOCAL_COMMAND_COMPLETE")
             self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+
+    def test_config_postcondition_partial_preserves_revalidated_closures(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-367"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
+        self.assertEqual(row["functional_integration"]["status"],"CONFIG_LOCAL_POSTCONDITION_PARTIAL")
+        for id_ in ("PR37-024","PR37-381"):
+            self.assertEqual(report["transactions"][id_]["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(report["formal_verified"],0)
 
     def test_deployment_awareness_index_not_closed(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-282"]

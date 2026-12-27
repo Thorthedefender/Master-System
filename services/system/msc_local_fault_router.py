@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from types import MappingProxyType
 
 SCHEMA = "MSC-LOCAL-FAULT-ROUTER-1.0"
 ERROR = "MSC-LOCAL-FAULT-238"
@@ -29,6 +30,33 @@ OWNER_ROUTES: dict[str, tuple[str, str, tuple[str, ...]]] = {
 }
 FAULT_KINDS = frozenset({"PARSER_CONTRACT_MISMATCH","SOURCE_INTEGRITY_MISMATCH","PROVENANCE_LINK_FAILURE","PERSISTENCE_FAILURE","REGRESSION_FAILURE","RUNTIME_EXCEPTION","API_CONTRACT_MISMATCH","SOURCE_PARITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
 SAFETY_KINDS = frozenset({"SOURCE_INTEGRITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
+# Classification describes a declared report, not a verified incident or
+# executable recovery policy. Unknown reports are always manual triage.
+TAXONOMY_SCHEMA = "MSC-LOCAL-FAULT-TAXONOMY-1.0"
+_TAXONOMY = MappingProxyType({
+    "PARSER_CONTRACT_MISMATCH": ("contract","review_required"),
+    "API_CONTRACT_MISMATCH": ("contract","review_required"),
+    "SOURCE_INTEGRITY_MISMATCH": ("integrity","urgent_review"),
+    "SOURCE_PARITY_MISMATCH": ("integrity","review_required"),
+    "PROVENANCE_LINK_FAILURE": ("provenance","review_required"),
+    "PERSISTENCE_FAILURE": ("persistence","urgent_review"),
+    "REGRESSION_FAILURE": ("regression","review_required"),
+    "RUNTIME_EXCEPTION": ("runtime","review_required"),
+    "CONSENT_GATE_VIOLATION": ("boundary","urgent_review"),
+    "CROSS_SCOPE_EXPOSURE": ("boundary","urgent_review"),
+})
+
+
+def _classification(subsystem, fault_kind, reproduction):
+    known=subsystem in OWNER_ROUTES and fault_kind in _TAXONOMY
+    category,severity=_TAXONOMY[fault_kind] if known else ("unclassified","manual_triage")
+    return {"schema":TAXONOMY_SCHEMA,"category":category,"provisional_severity":severity,
+            "declared_affected_subsystem":subsystem if known else None,
+            "report_state":reproduction,"impact_verified":False,
+            "recovery_eligibility":"manual_review_only" if known else "unclassified_manual_triage",
+            "automatic_retry_eligible":False,"recovery_execution_authorized":False}
+
+
 REPRODUCTION_STATES = frozenset({"REPRODUCED", "NOT_REPRODUCED", "UNCONFIRMED"})
 INPUT_FIELDS = frozenset({"subsystem", "fault_kind", "reproduction"})
 
@@ -77,6 +105,7 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
         "audit_unit": AUDIT_UNIT,
         "source_ref": "Learning Thor C03 / local-fault router",
         "status": status,
+        "fault_classification": _classification(subsystem, fault_kind, reproduction),
         "routing_disposition": "LOCAL_CANDIDATE_ONLY" if known else "UNROUTABLE",
         "subsystem": subsystem if known else "UNCLASSIFIED",
         "fault_kind": fault_kind if fault_kind in FAULT_KINDS else "UNCLASSIFIED",

@@ -97,6 +97,22 @@ class BatchCapacityHeld(ValueError):
         self.report = report
 
 
+class BatchProjectionHeld(ValueError):
+    """A plain-event transaction did not establish its requested postcondition."""
+
+
+def _batch_projection_matches(event, expected):
+    return (type(event) is dict
+            and all(event.get(key) == value for key, value in expected.items())
+            and event.get("event_kind") == "event" and event.get("status") == "confirmed"
+            and event.get("description") == "" and event.get("end_at") is None
+            and event.get("all_day") == 0 and event.get("location") is None
+            and event.get("recurrence_rule") is None and event.get("supersedes_id") is None
+            and event.get("source_sha256") is None and event.get("confidence") == 1.0
+            and event.get("metadata_json") == "{}"
+            and type(event.get("event_id")) is str and type(event.get("deduplicated")) is bool)
+
+
 class CalendarStore:
     def __init__(self, db_path: Path | str):
         self._connection_slots = threading.BoundedSemaphore(MANAGED_CONNECTION_LIMIT)
@@ -606,6 +622,12 @@ class CalendarStore:
         _batch_deadline=None,
         _batch_receipt_only: bool = False,
     ) -> dict[str, Any]:
+        # Preserve the exact requested plain projection before normalization;
+        # check it within the same transaction as the event and audit receipt.
+        batch_expected = ({"calendar_id": calendar_id, "person_id": person_id,
+                           "source_kind": source_kind, "source_ref": source_ref,
+                           "title": title, "start_at": start_at, "timezone": timezone}
+                          if _batch_receipt_only else None)
         (
             kind, title, start_at, end_at, all_day_int, timezone, confidence
         ) = self._event_fields(
@@ -657,7 +679,7 @@ class CalendarStore:
                 if existing["calendar_id"] != calendar_id or existing["person_id"] != person_id:
                     raise ValueError("calendar_event_source_scope_conflict")
                 if _batch_receipt_only:
-                    return self._batch_event_receipt(c, existing, actor, True)
+                    return self._batch_event_receipt(c, existing, actor, True, batch_expected)
                 return self._event_detail(c, existing, deduplicated=True)
 
             # Batch units already hold the writer reservation, and a verified
@@ -728,12 +750,17 @@ class CalendarStore:
                 (event_id,),
             ).fetchone()
             if _batch_receipt_only:
-                return self._batch_event_receipt(c, row, actor, False)
+                return self._batch_event_receipt(c, row, actor, False, batch_expected)
             return self._event_detail(c, row, deduplicated=False)
 
-    def _batch_event_receipt(self, c, event, actor, replayed):
+    def _batch_event_receipt(self, c, event, actor, replayed, expected_projection):
         # Same transaction: require the matching recorded effect and its
         # local receipt, not merely an event row or a caller's checkpoint.
+        if event is None:
+            raise BatchProjectionHeld("receipt_projection_conflict")
+        projection = {**dict(event), "deduplicated": replayed}
+        if not _batch_projection_matches(projection, expected_projection):
+            raise BatchProjectionHeld("receipt_projection_conflict")
         rows = c.execute("""
             SELECT a.*,r.previous_sha256,r.receipt_sha256
             FROM calendar_events_audit a
@@ -753,7 +780,7 @@ class CalendarStore:
                 or digest != self._audit_digest(row, prior)
                 or self._decode(row["payload_json"]) != expected or row["actor"] != actor):
             raise ValueError("calendar_batch_receipt_unavailable")
-        return {**dict(event), "deduplicated":replayed, "audit_receipt_sha256":digest}
+        return {**projection, "audit_receipt_sha256":digest}
 
     def add_event_batch(self, *, calendar_id: str, person_id: str, source_kind: str,
                         actor: str, records: list[dict[str, str]],
@@ -804,20 +831,16 @@ class CalendarStore:
                 capacity_hold = error.report
                 reason = capacity_hold["reason"]
                 break
+            except BatchProjectionHeld:
+                reason = "receipt_projection_conflict"
+                break
             except (ValueError, KeyError, sqlite3.Error):
                 reason = "record_held"
                 break
-            # The exact normalized plain-event projection is necessary for
-            # replay; mismatched payload cannot inherit a prior receipt.
-            if (any(event.get(k) != v for k, v in row.items()) or
-                    event.get("calendar_id") != calendar_id or event.get("person_id") != person_id or
-                    event.get("source_kind") != source_kind or event.get("event_kind") != "event" or
-                    event.get("status") != "confirmed" or event.get("description") != "" or
-                    event.get("end_at") is not None or event.get("all_day") != 0 or
-                    event.get("location") is not None or event.get("recurrence_rule") is not None or
-                    event.get("supersedes_id") is not None or event.get("source_sha256") is not None or
-                    event.get("confidence") != 1.0 or event.get("metadata_json") != "{}" or
-                    type(event.get("event_id")) is not str or type(event.get("deduplicated")) is not bool):
+            # Defensive caller check too; the native transaction already
+            # enforced this exact predicate before leaving its write lock.
+            if not _batch_projection_matches(event, {**row, "calendar_id": calendar_id,
+                                                       "person_id": person_id, "source_kind": source_kind}):
                 reason = "receipt_projection_conflict"
                 break
             receipts.append({"index":index, "event_id":event["event_id"],

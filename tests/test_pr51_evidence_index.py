@@ -509,7 +509,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],134)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],140)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -562,6 +562,15 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
         self.assertEqual(row["closure"]["new_selected_methods"],6)
         self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
+
+    def test_calendar_atomic_projection_partial_preserves_revalidated_batch_closure(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-378"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"CALENDAR_ATOMIC_PROJECTION_PARTIAL")
+        self.assertEqual(report["transactions"]["PR37-458"]["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(report["local_engineering_closed"],75)
 
     def test_lifecycle_escalation_review_partial_not_closed(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-368"]

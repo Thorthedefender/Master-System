@@ -35,29 +35,56 @@ def _functions(tree,name):
     return [n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name==name] if tree else []
 
 
+def _body_nodes(node):
+    """Lexical body evidence only; nested definitions do not belong to it."""
+    if node is None:
+        return
+    pending=list(reversed(node.body))
+    while pending:
+        child=pending.pop()
+        if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef,ast.Lambda)):
+            continue
+        yield child
+        pending.extend(reversed(list(ast.iter_child_nodes(child))))
+
+
 def _calls(node,name,required=()):
     if node is None:
         return False
     return any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id==name
                and tuple(a.id for a in n.args[:len(required)] if isinstance(a,ast.Name))==tuple(required)
-               for n in ast.walk(node))
+               for n in _body_nodes(node))
 
 
 def _unique_function(tree,name):
     matches=_functions(tree,name)
-    return matches[0] if len(matches)==1 else None
+    if len(matches)!=1 or not isinstance(tree,ast.Module):
+        return None
+    candidate=matches[0]
+    for declaration in tree.body:
+        if declaration is candidate:
+            return candidate
+        if isinstance(declaration,ast.ClassDef) and candidate in declaration.body:
+            return candidate
+    return None
 
 
 def _route_mapping(node,route,alias,method):
     if node is None:
         return False
-    for n in ast.walk(node):
+    matches=[]
+    for n in _body_nodes(node):
         if isinstance(n,ast.Dict):
             for k,v in zip(n.keys,n.values):
-                if (isinstance(k,ast.Constant) and k.value==route and isinstance(v,ast.Attribute)
-                        and isinstance(v.value,ast.Name) and v.value.id==alias and v.attr==method):
-                    return True
-    return False
+                if isinstance(k,ast.Constant) and k.value==route:
+                    matches.append(v)
+    # Multiple literal declarations cannot substantiate an unambiguous
+    # source mapping. No attempt is made to execute or resolve control flow.
+    if len(matches)!=1:
+        return False
+    value=matches[0]
+    return (isinstance(value,ast.Attribute) and isinstance(value.value,ast.Name)
+            and value.value.id==alias and value.attr==method)
 
 
 def integration_report(root,entrypoint):
@@ -81,9 +108,10 @@ def integration_report(root,entrypoint):
                      "status":"native_opt_in_source_mapped" if anchors else "source_gap",
                      "wired_profile":entrypoint=="server_runtime" and anchors,
                      "automatic_native_pipeline_verified":False,"live_invocation_verified":False,
-                     "harness_success_is_native_proof":False})
+                     "harness_success_is_native_proof":False,
+                     "source_anchor_class":"lexical_only"})
     return {"schema":SCHEMA,"entrypoint":entrypoint,"items":rows,
             "native_get_source_anchor":native_get,"source_gaps":sum(r["status"]=="source_gap" for r in rows),
             "native_memory_fabric_bridge_verified":False,"native_event_producer_bridge_verified":False,
             "automatic_coordinator_worker_verified":False,"source_checks_only":True,
-            "grants_authority":False}
+            "grants_authority":False,"source_anchor_class":"lexical_only"}

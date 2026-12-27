@@ -162,3 +162,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-374 migration disk reserve closure](TRANSACTION_CLOSURES.md#pr37-374--disk-exhaustion-control-single-transaction-closure): actual pending migration admission includes retained DB/sidecar estimate and reserve, 33/33 checks. Forty-eight local closures; other writes, calibration and host acceptance pending.
 
 - [PR37-478 Control Center load closure](TRANSACTION_CLOSURES.md#pr37-478--control-center-load-test-single-transaction-closure): actual dashboard snapshot panel, 5000-row native fixture, 100 redacted observed/20 rendered per page, 17/17 selected checks. Forty-nine local closures; browser/host acceptance pending.
+
+- [PR37-467 disk threshold witness closure](TRANSACTION_CLOSURES.md#pr37-467--disk-reserve-test-single-transaction-closure): three actual disposable DB sizes, one-byte-below admission held, separate candidate rows preserved, 20/20 checks. Fifty local closures; physical disk pressure and host acceptance pending.

@@ -18,6 +18,7 @@ class _Source:
 _SOURCES = MappingProxyType({
     "fixture_restore_drill": _Source("synthetic_fixture","disposable_local_fixture","persistent_fixture_restore",1),
     "historical_migration_fixture": _Source("synthetic_fixture","disposable_local_fixture","historical_master_schema_migration",1),
+    "migration_disk_threshold_fixture": _Source("synthetic_fixture","disposable_local_fixture","migration_disk_threshold",1),
     "calendar_event_volume": _Source("synthetic_fixture","disposable_local_fixture","calendar_event_volume",1),
     "calendar_leak_probe": _Source("synthetic_fixture","disposable_local_fixture","calendar_resource_retention",1),
     "synthetic_performance_baseline": _Source("synthetic_fixture","disposable_local_fixture","versioned_calendar_performance_baseline",1),

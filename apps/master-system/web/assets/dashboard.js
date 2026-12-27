@@ -18,7 +18,7 @@
   const short = value => value ? String(value).slice(0,12) : '—';
   async function req(url,options={}){const r=await fetch(url,{cache:'no-store',...options});let p={};try{p=await r.json();}catch(_){if(!options.method||options.method==='GET')throw Error('Invalid response');}if(!r.ok)throw new Error(p.detail||p.error||`${r.status} ${r.statusText}`);return p;}
   const post=(url,body={})=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null,refreshOutstanding=0,topologyOutstanding=0;
+  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null,reviewOverviewSnapshot=null,refreshOutstanding=0,topologyOutstanding=0;
 
   function setNode(id,state,detail){const root=$(id);if(!root)return;if(state==='online')state='responding';root.dataset.state=state;const badge=root.querySelector('[data-role="state"]'),text=root.querySelector('[data-role="detail"]');if(badge)badge.textContent=state.toUpperCase();if(text)text.textContent=detail;}
   function metric(id,value,tone=''){const root=$(id);if(!root)return;root.textContent=value;root.className=`value ${tone}`.trim();}
@@ -196,6 +196,34 @@
       metric('system-state','STALE','warn');
     }
   }
+  function projectReviewSample(rows, field, allowed){
+    if(!Array.isArray(rows)||rows.length>200)return null;
+    const counts=Object.fromEntries([...allowed,'unknown'].map(k=>[k,0]));
+    for(const row of rows){
+      const value=row&&typeof row==='object'?row[field]:null;
+      counts[allowed.includes(value)?value:'unknown']++;
+    }
+    return {count:rows.length,limitReached:rows.length===200,counts};
+  }
+  function renderReviewOverview(){
+    const panel=$('dashboard-review-overview');if(!panel)return;
+    if(!reviewOverviewSnapshot){panel.textContent='Review evidence unavailable or refreshing. No current approval state inferred.';return;}
+    const {epoch,started,proposals,decisions}=reviewOverviewSnapshot;
+    const elapsed=(performance.now()-started)/1000;
+    const timeValid=Number.isFinite(elapsed)&&elapsed>=0;
+    const stale=!timeValid||elapsed>=30;
+    function summary(name,sample){
+      if(!sample)return name+': unavailable (counts unknown).';
+      return name+': '+sample.count+' observed in the bounded sample; '+
+        Object.entries(sample.counts).map(([k,v])=>k+' '+v).join(', ')+
+        (sample.limitReached?'. Source sample limit reached; additional records may exist.':'. Not a global authorization count.');
+    }
+    const text=(stale?'Historical review sample; refresh required. ':'')+'Local refresh '+epoch+
+      ', request age '+(timeValid?Math.floor(elapsed)+'s':'unknown')+'. '+
+      summary('Proposals',proposals)+' '+summary('Decisions',decisions)+
+      ' Draft/deferred proposals remain review candidates; an approved record does not prove execution or deployment. Use the existing owner control surface to inspect decisions.';
+    if(panel.textContent!==text)panel.textContent=text;
+  }
   async function refresh({quiet=false}={}){
     refreshOutstanding++;
     try{
@@ -203,7 +231,7 @@
     loadTopology(epoch,quiet);
     if(!quiet)$('message').textContent='Refreshing dashboard…';
     const started=performance.now();
-    sourceEvidenceSnapshot=null;renderSourceEvidence();
+    sourceEvidenceSnapshot=null;renderSourceEvidence();reviewOverviewSnapshot=null;renderReviewOverview();
     if($('overall'))$('overall').textContent='REFRESHING';
     metric('system-state','REFRESHING','warn');
     const results=await Promise.allSettled(DASHBOARD_SOURCES.map(([,url])=>req(url)));
@@ -211,6 +239,10 @@
     const val=i=>sourceValue(results[i]);
     sourceEvidenceSnapshot={started,rows:DASHBOARD_SOURCES.map(([label],i)=>({label,available:val(i)!==null}))};
     const master=val(0),health=val(1),decisions=list(val(2)?.items),proposals=list(val(3)?.items),ingest=val(4),adapters=list(val(5)?.adapters),ready=list(val(6)?.envelopes),events=list(val(7)?.events),deliveries=list(val(8)?.deliveries),people=val(9),sandbox=val(10),receipts=list(val(11)?.receipts),updates=val(12),fabric=val(13),brain=val(14),logic=val(15),memory=val(16),world=val(17),identity=val(18),learning=val(19),medical=val(20),generation=val(21);
+    reviewOverviewSnapshot={epoch,started,
+      proposals:projectReviewSample(proposals,'status',['draft','deferred','approved','rejected','completed']),
+      decisions:projectReviewSample(decisions,'action',['approve','reject','defer'])};
+    renderReviewOverview();
     const availableCount=sourceEvidenceSnapshot.rows.filter(row=>row.available).length;
     const aggregate=availableCount===DASHBOARD_SOURCES.length?'RESPONSES OBSERVED':availableCount?'PARTIAL RESPONSE':'UNAVAILABLE';
     const queue=ingest?.queue||{},masterOnline=Boolean(master),ingestOnline=Boolean(ingest),identityOnline=Boolean(identity),sandboxOnline=Boolean(sandbox),healthState=health?.overall||health?.run?.status||master?.health?.status||'unknown',adapterCounts=adapterSummary(adapters),configured=adapterCounts?.configured??null;
@@ -269,5 +301,6 @@
   }
   setInterval(refreshTopologyAge,1000);
   setInterval(renderSourceEvidence,1000);
+  setInterval(renderReviewOverview,1000);
   ensureUpdatesNav();ensureUpdateNode();ensureDrawer();bindNodeCards();$('refresh').onclick=()=>refresh().catch(e=>$('message').textContent=`Refresh failed: ${e.message}`);$('health').onclick=runHealth;$('scan').onclick=scanIngest;$('auto').onclick=toggleAuto;refresh().catch(e=>$('message').textContent=`Initial load failed: ${e.message}`);
 })();

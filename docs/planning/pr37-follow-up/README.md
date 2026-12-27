@@ -170,3 +170,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-479 dashboard polling closure](TRANSACTION_CLOSURES.md#pr37-479--dashboard-polling-efficiency-single-transaction-closure): bounded actual background reads, unchanged topology DOM and native derived structural analysis reused, 45/45 checks. Fifty-two local closures; other endpoints and host acceptance pending.
 
 - [PR37-462 topology cache capacity closure](TRANSACTION_CLOSURES.md#pr37-462--cache-capacityeviction-single-transaction-closure): actual byte/count bounded LRU, oversized projection returned complete and uncached; 20/20 checks. Fifty-three local closures; wider caches/host acceptance pending.
+
+- [PR37-292 Control Center coordination closure](TRANSACTION_CLOSURES.md#pr37-292--control-center-coordination-single-transaction-closure): actual read-only proposal/decision sample overview, stale/unknown/clipped states and existing owner links; 34/34 checks. Fifty-four local closures; actual approval and host acceptance pending.

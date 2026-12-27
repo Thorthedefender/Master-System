@@ -51,7 +51,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "e515f1fc3f6460b7dc4997d4f0fe8b2d228a7d9c",
+    "TRANSACTION_CLOSURES.md": "d88ed2b8082a3a96d4d4fd2bd5e8cda827e31b28",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -207,6 +207,7 @@ COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-001": "TRANSACTION_CLOSURES.md", "P
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-496": ("TRANSACTION_CLOSURES.md", 6, 121, "Executable exact closure table reconciliation and all 500 explicit local/formal dispositions with pinned evidence; underlying source and formal acceptance pending"),
     "PR37-001": ("TRANSACTION_CLOSURES.md", 6, 21, "Actual immutable portable owner manifest and full inventory conflict validation before path observation; separate process lease, deployed ownership and host acceptance pending"),
     "PR37-281": ("TRANSACTION_CLOSURES.md", 7, 17, "Native per-step receipt rollback and final consistent requested dependency scope completion; broader runtime and host pending"),
     "PR37-458": ("TRANSACTION_CLOSURES.md", 10, 25, "Native plain Calendar batch, per-record atomic effects and audit receipts, exact replay checkpoint and cooperative time/size budgets; physical host and wider writes pending"),
@@ -285,7 +286,7 @@ LOCAL_CLOSURES = {
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
 STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
-STANDALONE_OPEN_CLOSURES = {"PR37-281": "TRANSACTION_CLOSURES.md", "PR37-458": "TRANSACTION_CLOSURES.md", "PR37-291": "TRANSACTION_CLOSURES.md", "PR37-288": "TRANSACTION_CLOSURES.md", "PR37-280": "TRANSACTION_CLOSURES.md", "PR37-399": "TRANSACTION_CLOSURES.md", "PR37-357": "TRANSACTION_CLOSURES.md", "PR37-371": "TRANSACTION_CLOSURES.md", "PR37-391": "TRANSACTION_CLOSURES.md", "PR37-387": "TRANSACTION_CLOSURES.md", "PR37-381": "TRANSACTION_CLOSURES.md", "PR37-487": "TRANSACTION_CLOSURES.md", "PR37-352": "TRANSACTION_CLOSURES.md", "PR37-351": "TRANSACTION_CLOSURES.md", "PR37-483": "TRANSACTION_CLOSURES.md", "PR37-353": "TRANSACTION_CLOSURES.md", "PR37-292": "TRANSACTION_CLOSURES.md", "PR37-462": "TRANSACTION_CLOSURES.md", "PR37-276": "TRANSACTION_CLOSURES.md", "PR37-467": "TRANSACTION_CLOSURES.md", "PR37-478": "TRANSACTION_CLOSURES.md", "PR37-374": "TRANSACTION_CLOSURES.md", "PR37-466": "TRANSACTION_CLOSURES.md", "PR37-451": "TRANSACTION_CLOSURES.md", "PR37-372": "TRANSACTION_CLOSURES.md", "PR37-431": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-493": "TRANSACTION_CLOSURES.md", "PR37-432": "TRANSACTION_CLOSURES.md", "PR37-455": "TRANSACTION_CLOSURES.md", "PR37-430": "TRANSACTION_CLOSURES.md", "PR37-463": "TRANSACTION_CLOSURES.md", "PR37-464": "TRANSACTION_CLOSURES.md", "PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-386": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-439": "TRANSACTION_CLOSURES.md", "PR37-454": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-459": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md", "PR37-489": "TRANSACTION_CLOSURES.md"}
+STANDALONE_OPEN_CLOSURES = {"PR37-496": "TRANSACTION_CLOSURES.md", "PR37-281": "TRANSACTION_CLOSURES.md", "PR37-458": "TRANSACTION_CLOSURES.md", "PR37-291": "TRANSACTION_CLOSURES.md", "PR37-288": "TRANSACTION_CLOSURES.md", "PR37-280": "TRANSACTION_CLOSURES.md", "PR37-399": "TRANSACTION_CLOSURES.md", "PR37-357": "TRANSACTION_CLOSURES.md", "PR37-371": "TRANSACTION_CLOSURES.md", "PR37-391": "TRANSACTION_CLOSURES.md", "PR37-387": "TRANSACTION_CLOSURES.md", "PR37-381": "TRANSACTION_CLOSURES.md", "PR37-487": "TRANSACTION_CLOSURES.md", "PR37-352": "TRANSACTION_CLOSURES.md", "PR37-351": "TRANSACTION_CLOSURES.md", "PR37-483": "TRANSACTION_CLOSURES.md", "PR37-353": "TRANSACTION_CLOSURES.md", "PR37-292": "TRANSACTION_CLOSURES.md", "PR37-462": "TRANSACTION_CLOSURES.md", "PR37-276": "TRANSACTION_CLOSURES.md", "PR37-467": "TRANSACTION_CLOSURES.md", "PR37-478": "TRANSACTION_CLOSURES.md", "PR37-374": "TRANSACTION_CLOSURES.md", "PR37-466": "TRANSACTION_CLOSURES.md", "PR37-451": "TRANSACTION_CLOSURES.md", "PR37-372": "TRANSACTION_CLOSURES.md", "PR37-431": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-493": "TRANSACTION_CLOSURES.md", "PR37-432": "TRANSACTION_CLOSURES.md", "PR37-455": "TRANSACTION_CLOSURES.md", "PR37-430": "TRANSACTION_CLOSURES.md", "PR37-463": "TRANSACTION_CLOSURES.md", "PR37-464": "TRANSACTION_CLOSURES.md", "PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-386": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-439": "TRANSACTION_CLOSURES.md", "PR37-454": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-459": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md", "PR37-489": "TRANSACTION_CLOSURES.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")
@@ -384,6 +385,65 @@ def parse_source_pins(raw: bytes, batch: str) -> dict:
     return paths
 
 
+def parse_closure_register(raw: bytes) -> dict:
+    """Reconcile machine-readable rows rather than searching prose for IDs.
+
+    A newly reviewed document pin is necessary, but not sufficient to prove
+    that a numbered item is actually closed. Reject duplicate, missing,
+    unregistered and differently classified closure rows.
+    """
+    rows = {}
+    for id_, label, remaining in table_rows(raw, 3):
+        if (id_ not in LOCAL_CLOSURES or id_ in rows
+                or not label.startswith(CLOSED + " — ")
+                or not label[len(CLOSED) + 3:].strip()):
+            raise ValueError("Invalid or duplicate local closure row")
+        rows[id_] = {"declared_scope": label[len(CLOSED) + 3:],
+                     "remaining_acceptance": remaining}
+    if set(rows) != set(LOCAL_CLOSURES):
+        raise ValueError("Closure register does not match indexed closure IDs")
+    return rows
+
+
+def explicit_disposition(item, inputs, closure_row):
+    """Describe each original item's current evidence, not a new approval."""
+    references = []
+    gates = []
+    def add(record, gate_key):
+        if not record:
+            return
+        report = record.get("report")
+        if report and not any(ref["report"] == report for ref in references):
+            if report not in EVIDENCE_PINS or report not in inputs:
+                raise ValueError("Unpinned disposition evidence")
+            references.append({"report": report, "blob_sha": blob_sha(inputs[report])})
+        if record.get(gate_key):
+            gates.append(record[gate_key])
+    add(item["follow_up_evidence"], "remaining_gate")
+    add(item.get("supplemental_partial"), "remaining_gate")
+    add(item.get("functional_integration"), "remaining_gate")
+    if closure_row:
+        # Historical evidence remains linked; the current closure gates
+        # supersede its earlier (possibly repaired) limitations.
+        gates.clear()
+        add(item["closure"], "scope_and_remaining_gate")
+        add({"report": "TRANSACTION_CLOSURES.md", **closure_row}, "remaining_acceptance")
+        state = "LOCALLY_CLOSED_FORMAL_PENDING"
+    elif references:
+        state = "PARTIAL_PENDING"
+    elif item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING":
+        state = "VALIDATION_PENDING"
+    elif item["original_status"] == "PARTIAL_VALIDATION_PENDING":
+        state = "PARTIAL_PENDING"
+    else:
+        state = "OPEN_PENDING"
+    # Keep the frozen disposition even when this follow-up has more detail.
+    return {"state": state, "formal_acceptance": "PENDING",
+            "original_inventory_blob_sha": INVENTORY_PIN,
+            "evidence": references,
+            "remaining_gate": " | ".join(dict.fromkeys(gates)) or item["original_disposition"]}
+
+
 def build_index(inputs: dict[str, bytes]) -> dict:
     inventory = parse_inventory(inputs[INVENTORY])
     if blob_sha(inputs[INVENTORY]) != INVENTORY_PIN:
@@ -416,7 +476,7 @@ def build_index(inputs: dict[str, bytes]) -> dict:
     for name, expected in EVIDENCE_PINS.items():
         if blob_sha(inputs[name]) != expected:
             raise ValueError(f"Evidence document differs from reviewed pin: {name}")
-    closure_report = inputs["TRANSACTION_CLOSURES.md"].decode("utf-8")
+    closure_rows = parse_closure_register(inputs["TRANSACTION_CLOSURES.md"])
     for id_, item in inventory.items():
         item["follow_up_evidence"] = selected.get(id_, {"evidence_state": "NO_INDEXED_BATCH_EVIDENCE"})
         item["local_engineering_status"] = "NOT_CLOSED_IN_PR51"
@@ -447,7 +507,7 @@ def build_index(inputs: dict[str, bytes]) -> dict:
                                  and COMPLETED_PARTIAL_CLOSURES.get(id_) == report and new_checks > 0)
             completed_original_partial = (prior_state == PARTIAL and id_ not in SUPPLEMENTAL_PARTIAL
                                  and COMPLETED_ORIGINAL_PARTIAL_CLOSURES.get(id_) == report and new_checks > 0)
-            if (id_ not in closure_report or id_ not in inputs[report].decode("utf-8") or
+            if (id_ not in closure_rows or id_ not in inputs[report].decode("utf-8") or
                     not (implemented_from_open or completed_repair or (item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING"
                                                    and (prior_or_standalone or completed_partial or completed_original_partial)))):
                 raise ValueError(f"Missing closure reference or prerequisite: {id_}")
@@ -464,7 +524,10 @@ def build_index(inputs: dict[str, bytes]) -> dict:
                 "report": report, "status": integration["status"],
                 "remaining_gate": integration["remaining_gate"],
             }
+    for id_, item in inventory.items():
+        item["disposition"] = explicit_disposition(item, inputs, closure_rows.get(id_))
     return {
+        "disposition_counts": dict(Counter(r["disposition"]["state"] for r in inventory.values())),
         "inventory_blob_sha": INVENTORY_PIN,
         "original_status_counts": dict(Counter(r["original_status"] for r in inventory.values())),
         "follow_up_evidence_counts": dict(Counter(r["follow_up_evidence"]["evidence_state"] for r in inventory.values())),

@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_38.md": "44dcbde536c9c1a60c37bb90d2fbcfd2c954c8d8",
     "FUNCTIONAL_DELIVERABLE_BATCH_37.md": "a4f09228b060e0f7fab621467de519e615373719",
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": "ddeed425e3e96873926ec30866b56c8d6880529c",
     "FUNCTIONAL_DELIVERABLE_BATCH_35.md": "fd56b4184b6f615282a62eeddbba3e81a8af3cd3",
@@ -82,8 +83,13 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
-STANDALONE_FUNCTIONAL = {"PR37-446": "FUNCTIONAL_DELIVERABLE_BATCH_37.md", "PR37-015": "FUNCTIONAL_DELIVERABLE_BATCH_36.md", "PR37-383": "FUNCTIONAL_DELIVERABLE_BATCH_35.md", "PR37-492": "FUNCTIONAL_DELIVERABLE_BATCH_34.md", "PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
+STANDALONE_FUNCTIONAL = {"PR37-388": "FUNCTIONAL_DELIVERABLE_BATCH_38.md", "PR37-446": "FUNCTIONAL_DELIVERABLE_BATCH_37.md", "PR37-015": "FUNCTIONAL_DELIVERABLE_BATCH_36.md", "PR37-383": "FUNCTIONAL_DELIVERABLE_BATCH_35.md", "PR37-492": "FUNCTIONAL_DELIVERABLE_BATCH_34.md", "PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
 FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_38.md": {
+        "ids": ("PR37-388",), "new_selected_methods": 7,
+        "prior_methods_rerun": 5, "status": "NATIVE_RECOVERY_FIXTURE_VIEW_PARTIAL",
+        "remaining_gate": "Actual authenticated backup/restore/incident evidence, source age policy, native browser and host acceptance pending",
+    },
     "FUNCTIONAL_DELIVERABLE_BATCH_37.md": {
         "ids": ("PR37-446",), "new_selected_methods": 6,
         "prior_methods_rerun": 0, "status": "OFFLINE_DEPENDENCY_SOURCE_REVIEW_PARTIAL",

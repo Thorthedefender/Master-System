@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import closing
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -97,6 +98,7 @@ def run_fixture_drill():
                    _sha(archive.read_bytes())==archive_sha and _sha(manifest)==manifest_sha)
         passed=bool(after["status"]=="passed" and row_parity and schema_metadata_parity and unchanged)
         return {**_fixture_label(),"status":"passed" if passed else "held",
+                "completed_at_utc":datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z"),
                 "separate_persistent_fixture_target":True,"source_preserved":unchanged,
                 "exact_copy":exact,"schema_cookie_only_difference":cookie_only,
                 "row_parity":row_parity,"schema_metadata_parity":schema_metadata_parity,

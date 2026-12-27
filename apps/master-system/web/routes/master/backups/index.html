@@ -22,6 +22,22 @@
       </p>
     </section>
 
+    <section aria-labelledby="recovery-heading" id="recovery-evidence">
+      <h2 id="recovery-heading">Recovery evidence review (local fixtures only)</h2>
+      <p>Last verified host backup: unknown. Last verified host restore: unknown.
+        Actual unresolved recovery effects: unknown. Host readiness: held.</p>
+      <p>Copy the JSON from the manual disposable fixture restore drill here. This view
+        checks its shape and claimed completion age, not independent authenticity.
+        Nothing is transmitted, saved or executed. Never paste owner data.</p>
+      <label for="recovery-receipt">Synthetic restore drill JSON</label>
+      <textarea id="recovery-receipt" maxlength="16384" rows="8" autocomplete="off" spellcheck="false"></textarea>
+      <button id="recovery-review" type="button">Review local receipt</button>
+      <button id="recovery-clear" type="button">Clear receipt</button>
+      <p role="status" aria-live="polite" id="recovery-result">No local receipt reviewed. Restore proof unknown.</p>
+      <p>Remaining gates: independently verified host backup/restore receipts, incident and
+        unresolved-effect inventory, source freshness policy, and owner acceptance.</p>
+    </section>
+
     <section aria-labelledby="scope-heading">
       <h2 id="scope-heading">Backup Scope</h2>
       <p>This backups page is platform-level, not Roadside-only.</p>
@@ -50,5 +66,6 @@
     </section>
 
   </main>
+  <script src="/assets/recovery-evidence.js"></script>
 </body>
 </html>

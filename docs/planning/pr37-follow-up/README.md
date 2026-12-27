@@ -130,3 +130,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-035 inspection boundary closure](TRANSACTION_CLOSURES.md#pr37-035--inspection-endpoint-boundaries-single-transaction-closure): exact native read-only wrapper and real disposable DB verification (no module startup); 17/17 checks. Thirty-two local closures total; authenticated host acceptance pending.
 
 - [PR37-037 native read integrity closure](TRANSACTION_CLOSURES.md#pr37-037--corruption-detection-single-transaction-closure): exact native selected-health read holds inconsistent aggregate or partial scope, preserves unaffected shape-validated checks; 15/15 local checks. Thirty-three local closures; sync/proxy and actual host acceptance pending.
+
+- [PR37-454 event volume closure](TRANSACTION_CLOSURES.md#pr37-454--event-volume-baseline-single-transaction-closure): actual bounded calendar fixture replay, measured duplicates/effects/bytes with stable persisted results; 14/14 checks. Thirty-four local closures total; host/fabric acceptance pending.

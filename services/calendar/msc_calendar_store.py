@@ -8,6 +8,8 @@ history.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import re
 from contextlib import closing, contextmanager
 import threading
 import sqlite3
@@ -31,6 +33,9 @@ from services.storage.msc_ingest_candidates import (
 SCHEMA = "MSC-CALENDAR-NODE-1.0"
 MANAGED_CONNECTION_LIMIT = 8
 MANAGED_CONNECTION_WAIT_SECONDS = 0.5
+AUDIT_GENESIS = "0" * 64
+AUDIT_REVIEW_LIMIT = 10000
+AUDIT_SHA = re.compile(r"[0-9a-f]{64}\Z")
 EVENT_KINDS = {
     "event", "appointment", "meeting", "task", "deadline",
     "availability", "travel", "commitment",
@@ -254,6 +259,18 @@ class CalendarStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_calendar_audit_entity
                     ON calendar_events_audit(entity_type,entity_id,seq DESC);
+                CREATE TABLE IF NOT EXISTS calendar_audit_receipts (
+                    seq INTEGER PRIMARY KEY,
+                    previous_sha256 TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL,
+                    FOREIGN KEY(seq) REFERENCES calendar_events_audit(seq) ON DELETE RESTRICT
+                );
+                CREATE TABLE IF NOT EXISTS calendar_audit_chain_checkpoint (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    first_seq INTEGER NOT NULL,
+                    last_seq INTEGER NOT NULL,
+                    head_sha256 TEXT NOT NULL
+                );
                 """
             )
 
@@ -274,7 +291,7 @@ class CalendarStore:
         actor: str,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        c.execute(
+        cursor = c.execute(
             """
             INSERT INTO calendar_events_audit(
                 audit_id,event_type,entity_type,entity_id,actor,payload_json,created_at
@@ -290,6 +307,104 @@ class CalendarStore:
                 now(),
             ),
         )
+        seq = cursor.lastrowid
+        row = c.execute("SELECT * FROM calendar_events_audit WHERE seq=?", (seq,)).fetchone()
+        previous = c.execute(
+            "SELECT seq,receipt_sha256 FROM calendar_audit_receipts ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        # Historical rows are never retroactively represented as verified.
+        # When a chain exists, a missing preceding receipt is a held write.
+        checkpoint=c.execute("SELECT * FROM calendar_audit_chain_checkpoint WHERE singleton=1").fetchone()
+        if ((previous is None) != (checkpoint is None) or
+                (previous is not None and (previous["seq"] != seq-1 or
+                 not AUDIT_SHA.fullmatch(previous["receipt_sha256"]) or
+                 checkpoint["last_seq"]!=previous["seq"] or
+                 checkpoint["head_sha256"]!=previous["receipt_sha256"]))):
+            raise ValueError("calendar_audit_receipt_discontinuity")
+        prior = previous["receipt_sha256"] if previous is not None else AUDIT_GENESIS
+        digest=self._audit_digest(row,prior)
+        c.execute("INSERT INTO calendar_audit_receipts VALUES(?,?,?)",(seq,prior,digest))
+        if checkpoint is None:
+            c.execute("INSERT INTO calendar_audit_chain_checkpoint VALUES(1,?,?,?)",(seq,seq,digest))
+        else:
+            c.execute("UPDATE calendar_audit_chain_checkpoint SET last_seq=?,head_sha256=? WHERE singleton=1",
+                      (seq,digest))
+
+    @staticmethod
+    def _audit_digest(row, prior):
+        fields=("seq","audit_id","event_type","entity_type","entity_id","actor","payload_json","created_at")
+        raw=json.dumps({"previous_sha256":prior,"row":{key:row[key] for key in fields}},
+                       sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
+        return hashlib.sha256(raw).hexdigest()
+
+    def _audit_review(self, c, expected_head=None):
+        """Bounded receipt consistency, not historical authenticity or a grant."""
+        result={"schema":"MSC-CALENDAR-AUDIT-REVIEW-1.0","status":"held","reason":None,
+                "checked_receipts":0,"historical_unbound_rows":None,"head_sha256":None,
+                "independent_head_matched":False,"historical_authenticity_verified":False,
+                "read_only":True,"grants_authority":False}
+        if expected_head is not None and (type(expected_head) is not str or not AUDIT_SHA.fullmatch(expected_head)):
+            result["reason"]="invalid_expected_head"
+            return result
+        # No writes or historical backfill. A bounded review holds if the
+        # audit inventory exceeds the supported local evidence budget.
+        if c.execute("SELECT COUNT(*) FROM calendar_events_audit").fetchone()[0]>AUDIT_REVIEW_LIMIT:
+            result["reason"]="audit_review_budget_exceeded"
+            return result
+        rows=c.execute("""
+            SELECT a.*,r.previous_sha256,r.receipt_sha256
+            FROM calendar_events_audit a
+            LEFT JOIN calendar_audit_receipts r ON r.seq=a.seq
+            ORDER BY a.seq LIMIT ?
+        """,(AUDIT_REVIEW_LIMIT,))
+        if c.execute("""SELECT 1 FROM calendar_audit_receipts r
+                         LEFT JOIN calendar_events_audit a ON a.seq=r.seq
+                         WHERE a.seq IS NULL LIMIT 1""").fetchone() is not None:
+            result["reason"]="orphaned_audit_receipt"
+            return result
+        checkpoint=c.execute("SELECT * FROM calendar_audit_chain_checkpoint WHERE singleton=1").fetchone()
+        previous=AUDIT_GENESIS
+        bound=False
+        old=0
+        first_seq=None
+        previous_seq=None
+        for row in rows:
+            if row["receipt_sha256"] is None:
+                if bound:
+                    result["reason"]="missing_audit_receipt"
+                    return result
+                old+=1
+                continue
+            if (row["previous_sha256"]!=previous or
+                    row["receipt_sha256"]!=self._audit_digest(row,previous) or
+                    (previous_seq is not None and row["seq"]!=previous_seq+1)):
+                result["reason"]="audit_receipt_mismatch"
+                return result
+            if not bound:
+                first_seq=row["seq"]
+            bound=True
+            previous_seq=row["seq"]
+            previous=row["receipt_sha256"]
+            result["checked_receipts"]+=1
+        result["historical_unbound_rows"]=old
+        result["head_sha256"]=previous if bound else None
+        if ((checkpoint is None) != (not bound) or
+                (bound and (checkpoint["first_seq"]!=first_seq or
+                checkpoint["last_seq"]!=previous_seq or checkpoint["head_sha256"]!=previous))):
+            result["reason"]="audit_checkpoint_mismatch"
+            return result
+        if expected_head is not None and result["head_sha256"]!=expected_head:
+            result["reason"]="independent_head_mismatch"
+            return result
+        result["independent_head_matched"]=expected_head is not None and bound
+        result["status"]="consistent_receipts" if bound else "no_bound_receipts"
+        result["reason"]="historical_rows_unbound" if old else None
+        return result
+
+    def audit_integrity(self, expected_head=None):
+        with self._managed_connect() as c:
+            c.execute("BEGIN")
+            return self._audit_review(c,expected_head)
 
     @staticmethod
     def _event_fields(
@@ -935,6 +1050,7 @@ class CalendarStore:
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         with self._managed_connect() as c:
+            c.execute("BEGIN")
             calendars = []
             rows = c.execute(
                 """
@@ -973,6 +1089,7 @@ class CalendarStore:
                 + (" AND person_id=?" if person_id else ""),
                 ((person_id,) if person_id else ()),
             ).fetchone()[0])
+            audit_integrity = self._audit_review(c)
             audit = []
             for row in c.execute(
                 "SELECT * FROM calendar_events_audit ORDER BY seq DESC LIMIT ?",
@@ -1003,6 +1120,7 @@ class CalendarStore:
                 limit=limit,
             ),
             "audit": audit,
+            "audit_integrity": audit_integrity,
             "connection_diagnostics": self.connection_diagnostics(),
             "policy": {
                 "extracted_dates_are_candidates": True,

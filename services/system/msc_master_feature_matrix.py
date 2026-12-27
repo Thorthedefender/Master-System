@@ -4,6 +4,8 @@ Configuration compatibility does not attest permission, remote exposure, or
 peer trust. Only native Master feature declarations are evaluated.
 """
 from dataclasses import dataclass
+import json
+from pathlib import Path
 from types import MappingProxyType
 
 SCHEMA = "MSC-MASTER-FEATURE-MATRIX-1.0"
@@ -11,6 +13,68 @@ FEATURE_PATH = "/api/master/feature-matrix"
 DIRECT_MODES = frozenset({"secure-connector", "connector", "direct-https", "https-device-key"})
 OVERLAY_MODES = frozenset({"tailscale", "tailnet"})
 MODES = DIRECT_MODES | OVERLAY_MODES | {"disabled"}
+
+
+# Fixed source declarations, never the financial or medical stores. This
+# review is descriptive and is not a tool registry, a grant, or a consent
+# resolver. No runtime handlers or user data are consulted.
+_RESTRICTED = MappingProxyType({
+    "financial": ("implemented_guarded", "person_scoped_financial_facts"),
+    "medical": ("implemented", "person_scoped_private_health"),
+})
+_MAX_CONTRACT_BYTES = 16384
+
+
+def _read_restricted_contract(surface):
+    path = (Path(__file__).resolve().parents[2] / "apps" / "master-system" /
+            "route-contracts" / (surface + "-route.json"))
+    with path.open("rb") as handle:
+        return handle.read(_MAX_CONTRACT_BYTES + 1)
+
+
+def _unique_contract_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_source_contract_key")
+        result[key] = value
+    return result
+
+
+def _restricted_declaration(surface):
+    expected_status, expected_scope = _RESTRICTED[surface]
+    try:
+        raw = _read_restricted_contract(surface)
+    except OSError:
+        return "unavailable"
+    if type(raw) is not bytes or not 1 <= len(raw) <= _MAX_CONTRACT_BYTES:
+        return "held"
+    try:
+        source = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_contract_keys)
+        if (type(source) is not dict or source.get("schema_version") != "1.0.0"
+                or source.get("visibility") != "private_owner_developer_only"
+                or source.get("public_facing") is not False
+                or source.get("scope") != expected_scope
+                or (surface == "medical" and source.get("classification") != "MY_EYES_ONLY")):
+            return "held"
+        if source.get("status") == "placeholder":
+            return "unavailable"
+        return "declared_private" if source.get("status") == expected_status else "held"
+    except (ValueError, UnicodeError, RecursionError):
+        return "held"
+
+
+def restricted_surface_review():
+    rows = []
+    for surface in _RESTRICTED:
+        rows.append({"surface": surface, "declaration_state": _restricted_declaration(surface),
+                     "purpose": "restricted_person_scoped_owner_review",
+                     "consent_required": True, "consent_verified": False,
+                     "permission_verified": False, "generic_tool_available": False,
+                     "native_runtime_verified": False})
+    return {"schema": "MSC-RESTRICTED-SURFACE-REVIEW-1.0",
+            "scope": "fixed_source_declaration_only", "surfaces": rows,
+            "records_accessed": False, "grants_authority": False}
 
 
 @dataclass(frozen=True)
@@ -81,7 +145,8 @@ class FeatureMatrix:
                          "excludes": list(feature.excludes), "peer_concerns": concerns, "readiness": status,
                          "permission_verified": False})
         return {"schema": SCHEMA, "features": rows, "conflicts": conflicts,
-                "complete_project_matrix": False, "host_acceptance_verified": False, "grants_authority": False}
+                "complete_project_matrix": False, "host_acceptance_verified": False, "grants_authority": False,
+                "restricted_surface_review": restricted_surface_review()}
 
 
 MATRIX = FeatureMatrix((

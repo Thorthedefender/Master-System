@@ -86,6 +86,7 @@ def _review_archive(archive, expected_sha, root, profile):
     sidecars = {f"{root}/master/{name}{suffix}" for name in logical for suffix in ("-wal", "-journal")}
     seen = set()
     total = 0
+    ignored = ignored_nonregular = 0
     with gzip.GzipFile(fileobj=io.BytesIO(archive), mode="rb") as compressed:
         raw_tar = compressed.read(MAX_TAR_BYTES + 1)
     if len(raw_tar) > MAX_TAR_BYTES:
@@ -102,14 +103,20 @@ def _review_archive(archive, expected_sha, root, profile):
             if name in seen:
                 raise ReviewError("duplicate_archive_member")
             seen.add(name)
-            if name in sidecars and (not member.isfile() or member.size != 0):
+            ordinary_file = member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and not member.issparse()
+            if name in sidecars and (not ordinary_file or member.size != 0):
                 raise ReviewError("unresolved_sqlite_sidecar")
             if (len(parts) == 3 and parts[:2] == [root, "master"]
                     and parts[-1].endswith((".db", ".sqlite3")) and name not in expected):
                 raise ReviewError("unexpected_master_store")
             if name not in expected:
+                ignored += 1
+                if not ordinary_file:
+                    ignored_nonregular += 1
+                # Never open, interpret, follow links or extract any
+                # unselected archive data, including executable-looking text.
                 continue
-            if not member.isfile() or member.size < 0:
+            if not ordinary_file or member.size < 0:
                 raise ReviewError("invalid_store_member")
             total += member.size
             if total > MAX_TOTAL_BYTES:
@@ -131,7 +138,23 @@ def _review_archive(archive, expected_sha, root, profile):
     manifest = {"schema": SCHEMA, "archive_sha256": expected_sha, "root": root,
                 "profile": profile, "store_bytes": byte_manifest,
                 "scope": "declared_master_stores_only"}
-    return _canonical(manifest) + b"\n", stores, tuple(logical.values()), byte_manifest
+    content_policy = {"schema":"MSC-ARCHIVE-DATA-ONLY-1.0",
+                      "selected_regular_store_count":len(stores),
+                      "ignored_unselected_members":ignored,
+                      "ignored_unselected_nonregular_members":ignored_nonregular,
+                      "archive_files_extracted_to_disk":False,
+                      "archive_content_execution_supported":False,
+                      "unselected_members_opened":False}
+    return _canonical(manifest) + b"\n", stores, tuple(logical.values()), byte_manifest, content_policy
+
+
+def _read_only_imported_snapshot(con, data):
+    con.deserialize(data)
+    con.execute("PRAGMA trusted_schema=OFF")
+    con.execute("PRAGMA query_only=ON")
+    if (con.execute("PRAGMA trusted_schema").fetchone() != (0,) or
+            con.execute("PRAGMA query_only").fetchone() != (1,)):
+        raise ReviewError("imported_snapshot_policy_unavailable")
 
 
 def _review_sqlite_integrity(stores, required):
@@ -160,9 +183,7 @@ def _review_sqlite_integrity(stores, required):
                 row["reason"] = "sqlite_review_budget_exceeded"
             else:
                 with closing(sqlite3.connect(":memory:")) as con:
-                    con.deserialize(data)
-                    con.execute("PRAGMA trusted_schema=OFF")
-                    con.execute("PRAGMA query_only=ON")
+                    _read_only_imported_snapshot(con, data)
                     con.set_progress_handler(progress, SQLITE_PROGRESS_INTERVAL)
                     check = con.execute("PRAGMA integrity_check(1)").fetchall()
                     row["integrity_check"] = "ok" if check == [("ok",)] else "violation"
@@ -209,9 +230,7 @@ def _rehearse_sqlite_copies(stores, required):
         try:
             data = stores[name]
             with closing(sqlite3.connect(":memory:")) as source, closing(sqlite3.connect(":memory:")) as target:
-                source.deserialize(data)
-                source.execute("PRAGMA trusted_schema=OFF")
-                source.execute("PRAGMA query_only=ON")
+                _read_only_imported_snapshot(source, data)
                 # The source and target are both private memory-only handles.
                 # A finite page budget follows from the bounded archive size.
                 source.backup(target)
@@ -241,7 +260,8 @@ def _rehearse_sqlite_copies(stores, required):
 def _receipt(status, reason=None, **extra):
     return {"schema": SCHEMA, "status": status, "reason": reason,
             **labeled_local_evidence("backup_review"),
-            "scope": "declared_master_stores_only", "restore_authorized": False,
+            "scope": "declared_master_stores_only", "archive_content_execution_supported": False,
+            "archive_disk_extraction_supported": False, "restore_authorized": False,
             "restore_performed": False, "live_host_verified": False, **extra}
 
 
@@ -313,7 +333,7 @@ def main(argv=None, *, stdout=None):
             except (ValueError, TypeError, RecursionError, UnicodeError):
                 raise ReviewError("manifest_or_inventory_mismatch") from None
         archive = _bounded_file(args.archive, MAX_ARCHIVE_BYTES)
-        generated, stores, required, byte_manifest = _review_archive(
+        generated, stores, required, byte_manifest, content_policy = _review_archive(
             archive, args.archive_sha256, args.root, args.profile)
         if args.operation == "prepare":
             stdout.write(generated.decode("ascii"))
@@ -326,7 +346,7 @@ def main(argv=None, *, stdout=None):
         if checked.get("bytes_verified") is not True:
             raise ReviewError("store_integrity_held")
         result = _receipt("verified_supplied_archive", checked_store_count=len(required),
-                          bytes_verified=True, authenticity_verified=False)
+                          bytes_verified=True, authenticity_verified=False, archive_content_policy=content_policy)
         if args.sqlite_integrity:
             integrity = _review_sqlite_integrity(stores, required)
             result["sqlite_integrity"] = integrity

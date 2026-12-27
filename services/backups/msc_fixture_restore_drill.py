@@ -68,7 +68,7 @@ def run_fixture_drill():
             bundle.add(original,arcname="msc/master/master.db")
         archive_bytes=archive.read_bytes()
         archive_sha=_sha(archive_bytes)
-        manifest,stores,required,_=_review_archive(archive_bytes,archive_sha,"msc","server")
+        manifest,stores,required,_,_=_review_archive(archive_bytes,archive_sha,"msc","server")
         manifest_sha=_sha(manifest)
         before=_review_sqlite_integrity(stores,required)
         if before["status"]!="passed" or stores["master_db"]!=source_bytes:

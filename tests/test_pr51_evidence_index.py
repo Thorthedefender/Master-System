@@ -511,13 +511,23 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],146)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],150)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
             self.assertEqual(row["original_status"],"OPEN")
             self.assertEqual(row["functional_integration"]["status"],"MANUAL_LOCAL_COMMAND_COMPLETE")
             self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+
+    def test_recovery_measurement_remains_partial_without_owner_objectives(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-358"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"SYNTHETIC_RECOVERY_MEASUREMENT_PARTIAL")
+        self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
+        self.assertIn("owner-reviewed",row["disposition"]["remaining_gate"])
+        self.assertEqual(report["local_engineering_closed"],81)
 
     def test_compatibility_boundary_closure_does_not_promote_cross_version_or_host(self):
         report=INDEX.build_index(self.inputs)

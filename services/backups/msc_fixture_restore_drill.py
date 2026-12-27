@@ -14,6 +14,7 @@ from pathlib import Path
 import sqlite3
 import tarfile
 import tempfile
+from time import monotonic_ns
 
 from services.backups.msc_backup_review_cli import (
     _review_archive, _review_sqlite_integrity, _copy_parity, ReviewError,
@@ -69,6 +70,7 @@ def run_fixture_drill():
             bundle.add(original,arcname="msc/master/master.db")
         archive_bytes=archive.read_bytes()
         archive_sha=_sha(archive_bytes)
+        recovery_started_ns=monotonic_ns()
         manifest,stores,required,_,_=_review_archive(archive_bytes,archive_sha,"msc","server")
         manifest_sha=_sha(manifest)
         before=_review_sqlite_integrity(stores,required)
@@ -97,7 +99,32 @@ def run_fixture_drill():
         unchanged=(_sha(original.read_bytes())==source_sha and
                    _sha(archive.read_bytes())==archive_sha and _sha(manifest)==manifest_sha)
         passed=bool(after["status"]=="passed" and row_parity and schema_metadata_parity and unchanged)
+        # This interval begins at archive review and ends after reopened
+        # fixture integrity/parity and source-preservation checks. It excludes
+        # fixture preparation and does not represent incident or host downtime.
+        recovery_finished_ns=monotonic_ns()
+        elapsed=recovery_finished_ns-recovery_started_ns
+        # Only compare logical rows from the two fixed fixture tables; equal
+        # counts alone cannot establish data preservation.
+        source_rows={(table,row[0]):row[1:] for table in ("parent","child")
+                     for row in source_logical[table]}
+        destination_rows={(table,row[0]):row[1:] for table in ("parent","child")
+                          for row in destination_logical[table]}
+        measurement={
+            "schema":"MSC-FIXTURE-RECOVERY-MEASUREMENT-1.0",
+            "status":"measured" if elapsed>=0 else "measurement_held",
+            "interval":"archive_review_to_reopened_fixture_verification",
+            "elapsed_monotonic_ns":elapsed if elapsed>=0 else None,
+            "source_rows":len(source_rows),"destination_rows":len(destination_rows),
+            "missing_rows":len(source_rows.keys()-destination_rows.keys()),
+            "unexpected_rows":len(destination_rows.keys()-source_rows.keys()),
+            "changed_rows":sum(source_rows[key]!=destination_rows[key]
+                               for key in source_rows.keys() & destination_rows.keys()),
+            "objective_status":"owner_targets_not_reviewed",
+            "host_rto_rpo_verified":False,
+        }
         return {**_fixture_label(),"status":"passed" if passed else "held",
+                "fixture_measurement":measurement,
                 "completed_at_utc":datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z"),
                 "separate_persistent_fixture_target":True,"source_preserved":unchanged,
                 "exact_copy":exact,"schema_cookie_only_difference":cookie_only,

@@ -64,16 +64,16 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 31)
-        self.assertEqual(report["local_engineering_not_closed"], 469)
-        self.assertEqual(report["additional_distinct_closure_checks"], 167)
+        self.assertEqual(report["local_engineering_closed"], 32)
+        self.assertEqual(report["local_engineering_not_closed"], 468)
+        self.assertEqual(report["additional_distinct_closure_checks"], 171)
         self.assertEqual(report["formal_verified"], 0)
         for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
             self.assertEqual(row["original_status"], "IMPLEMENTED_VALIDATION_PENDING")
             self.assertEqual(row["local_engineering_status"], INDEX.CLOSED)
             self.assertEqual(row["closure"]["formal_acceptance"], "PENDING")
-        self.assertEqual(report["transactions"]["PR37-035"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(report["transactions"]["PR37-035"]["local_engineering_status"], INDEX.CLOSED)
 
     def test_calendar_original_open_locally_closed_without_formal_promotion(self):
         from unittest.mock import patch
@@ -178,8 +178,8 @@ class EvidenceIndexTests(unittest.TestCase):
         c = rows["PR37-036"]["closure"]
         self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (6, 6))
         self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_14.md")
-        for id_ in ("PR37-035", "PR37-037"):
-            self.assertEqual(rows[id_]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(rows["PR37-035"]["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(rows["PR37-037"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
 
     def test_changed_export_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_14.md", b"PR37-036", b"PR37-999"))
@@ -230,14 +230,17 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
-        self.assertEqual(report["local_engineering_closed"],31)
+        self.assertEqual(report["local_engineering_closed"],32)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
             self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
-            self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+            self.assertEqual(row["local_engineering_status"],INDEX.CLOSED if id_=="PR37-035" else "NOT_CLOSED_IN_PR51")
             self.assertEqual((row["supplemental_partial"]["new_selected_methods"],
                               row["supplemental_partial"]["previous_methods_rerun"]),(new,old))
-            self.assertNotIn("closure",row)
+            if id_=="PR37-035":
+                self.assertEqual(row["closure"]["new_selected_methods"],4)
+            else:
+                self.assertNotIn("closure",row)
 
     def test_new_open_integrity_partial_does_not_promote_frozen_status(self):
         report=INDEX.build_index(self.inputs)

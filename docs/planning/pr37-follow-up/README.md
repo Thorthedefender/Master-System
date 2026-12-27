@@ -126,3 +126,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-439 audit receipt closure](TRANSACTION_CLOSURES.md#pr37-439--audit-integrity-checks-single-transaction-closure): actual CalendarStore append receipt chain and bounded review, altered/missing receipt held and corrections preserved; 22/22 checks. Thirty local closures total; independent live pin and host acceptance pending.
 
 - [PR37-459 snapshot pagination closure](TRANSACTION_CLOSURES.md#pr37-459--pagination-scalability-single-transaction-closure): existing inspection supports bounded internal keyset pages in one read snapshot; concurrent fixture insert/delete preserves ordered projection. 13/13 checks; thirty-one local closures total, actual authenticated host acceptance pending.
+
+- [PR37-035 inspection boundary closure](TRANSACTION_CLOSURES.md#pr37-035--inspection-endpoint-boundaries-single-transaction-closure): exact native read-only wrapper and real disposable DB verification (no module startup); 17/17 checks. Thirty-two local closures total; authenticated host acceptance pending.

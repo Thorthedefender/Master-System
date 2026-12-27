@@ -60,7 +60,13 @@ _INSPECTION_READ = ContextVar('master_inspection_read', default=False)
 def db():
     if _INSPECTION_READ.get():
         c = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True, timeout=.5)
-        c.execute('PRAGMA query_only=ON')
+        try:
+            c.execute('PRAGMA query_only=ON')
+            if c.execute('PRAGMA query_only').fetchone()[0] != 1:
+                raise sqlite3.OperationalError('inspection_read_only_unavailable')
+        except BaseException:
+            c.close()
+            raise
     else:
         c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row

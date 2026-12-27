@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "1ff3e7f3dad4bfbe8cc28f1fdf51d8b8fb1fedff",
+    "TRANSACTION_CLOSURES.md": "103dbf907d6604041d248e58744bd172fc120dc6",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -95,7 +95,9 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
     },
 }
+COMPLETED_PARTIAL_CLOSURES = {"PR37-035": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-035": ("TRANSACTION_CLOSURES.md", 4, 13, "Exact base inspection boundary and SQLite read-only guard; authenticated HTTP/full native legacy routes/host pending"),
     "PR37-459": ("TRANSACTION_CLOSURES.md", 6, 7, "Actual bounded keyset inspection pages in one read snapshot and concurrent mutation parity; wider pagination/native HTTP and host pending"),
     "PR37-439": ("TRANSACTION_CLOSURES.md", 6, 16, "Calendar append-only audit receipt chain and independent head checks; historical authenticity, native host and other audit surfaces pending"),
     "PR37-386": ("TRANSACTION_CLOSURES.md", 5, 28, "Separate persistent synthetic fixture restore, full known fixture parity, source preservation and promotion held; actual owner backup/target/host pending"),
@@ -271,7 +273,7 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             prior_or_standalone = (prior_state == PARTIAL or
                 (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks == 0 and new_checks > 0
                  and STANDALONE_PARTIAL.get(id_) == report))
-            if (not prior_or_standalone or id_ in LOCAL_CLOSURES
+            if (not prior_or_standalone or (id_ in LOCAL_CLOSURES and id_ not in COMPLETED_PARTIAL_CLOSURES)
                     or id_ not in inputs[report].decode("utf-8")):
                 raise ValueError(f"Missing or inconsistent supplemental partial evidence: {id_}")
             item["supplemental_partial"] = {"report": report, "new_selected_methods": new_checks,
@@ -286,9 +288,11 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             implemented_from_open = (item["original_status"] == "OPEN"
                 and prior_state == "NO_INDEXED_BATCH_EVIDENCE" and new_checks > 0
                 and STANDALONE_OPEN_CLOSURES.get(id_) == report)
+            completed_partial = (prior_state == PARTIAL and id_ in SUPPLEMENTAL_PARTIAL
+                                 and COMPLETED_PARTIAL_CLOSURES.get(id_) == report and new_checks > 0)
             if (id_ not in closure_report or id_ not in inputs[report].decode("utf-8") or
                     not (implemented_from_open or (item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING"
-                                                   and prior_or_standalone))):
+                                                   and (prior_or_standalone or completed_partial)))):
                 raise ValueError(f"Missing closure reference or prerequisite: {id_}")
             item["local_engineering_status"] = CLOSED
             item["closure"] = {"report": report, "new_selected_methods": new_checks,

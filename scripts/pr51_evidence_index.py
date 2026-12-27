@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "cafb12ef70aa05c530ab01cdb43e30fb6895e9ab",
+    "TRANSACTION_CLOSURES.md": "f51cb654d4c52712ff6c335fa9bff019842fcca5",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -96,7 +96,9 @@ FUNCTIONAL_INTEGRATIONS = {
     },
 }
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
+COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-479": ("TRANSACTION_CLOSURES.md", 6, 39, "Actual bounded dashboard automatic reads and native redacted structural projection reuse; other endpoints/host pending"),
     "PR37-276": ("TRANSACTION_CLOSURES.md", 5, 21, "Actual dashboard per-source coverage/local sample age, exact counts and partial attention; native sources/browser/host pending"),
     "PR37-467": ("TRANSACTION_CLOSURES.md", 4, 16, "Actual native migration threshold benchmark across three disposable sizes using simulated capacity; physical disk and host pending"),
     "PR37-478": ("TRANSACTION_CLOSURES.md", 5, 12, "Actual read-only bounded Control Center inspection panel, native large fixture and stub UI load; live browser/host pending"),
@@ -307,10 +309,12 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             implemented_from_open = (item["original_status"] == "OPEN"
                 and prior_state == "NO_INDEXED_BATCH_EVIDENCE" and new_checks > 0
                 and STANDALONE_OPEN_CLOSURES.get(id_) == report)
+            completed_repair = (item["original_status"] == "OPEN" and prior_state == "PARTIAL_IMPLEMENTATION_REPAIR"
+                                and COMPLETED_REPAIR_CLOSURES.get(id_) == report and new_checks > 0)
             completed_partial = (prior_state == PARTIAL and id_ in SUPPLEMENTAL_PARTIAL
                                  and COMPLETED_PARTIAL_CLOSURES.get(id_) == report and new_checks > 0)
             if (id_ not in closure_report or id_ not in inputs[report].decode("utf-8") or
-                    not (implemented_from_open or (item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING"
+                    not (implemented_from_open or completed_repair or (item["original_status"] == "IMPLEMENTED_VALIDATION_PENDING"
                                                    and (prior_or_standalone or completed_partial)))):
                 raise ValueError(f"Missing closure reference or prerequisite: {id_}")
             item["local_engineering_status"] = CLOSED

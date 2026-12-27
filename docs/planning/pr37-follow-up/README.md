@@ -166,3 +166,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-467 disk threshold witness closure](TRANSACTION_CLOSURES.md#pr37-467--disk-reserve-test-single-transaction-closure): three actual disposable DB sizes, one-byte-below admission held, separate candidate rows preserved, 20/20 checks. Fifty local closures; physical disk pressure and host acceptance pending.
 
 - [PR37-276 subsystem aggregation closure](TRANSACTION_CLOSURES.md#pr37-276--subsystem-health-aggregation-single-transaction-closure): actual dashboard source coverage/age, honest counts and partial fault state, duplicate optimistic reads removed; 26/26 checks. Fifty-one local closures; real source and host acceptance pending.
+
+- [PR37-479 dashboard polling closure](TRANSACTION_CLOSURES.md#pr37-479--dashboard-polling-efficiency-single-transaction-closure): bounded actual background reads, unchanged topology DOM and native derived structural analysis reused, 45/45 checks. Fifty-two local closures; other endpoints and host acceptance pending.

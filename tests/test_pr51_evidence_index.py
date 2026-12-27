@@ -64,9 +64,9 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 51)
-        self.assertEqual(report["local_engineering_not_closed"], 449)
-        self.assertEqual(report["additional_distinct_closure_checks"], 268)
+        self.assertEqual(report["local_engineering_closed"], 52)
+        self.assertEqual(report["local_engineering_not_closed"], 448)
+        self.assertEqual(report["additional_distinct_closure_checks"], 274)
         self.assertEqual(report["formal_verified"], 0)
         for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
@@ -254,6 +254,17 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
         self.assertEqual(row["closure"]["new_selected_methods"],5)
 
+    def test_dashboard_polling_prior_repair_preserved_and_local_closure_independent(self):
+        from unittest.mock import patch
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-479"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["follow_up_evidence"]["evidence_state"],"PARTIAL_IMPLEMENTATION_REPAIR")
+        self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
+        self.assertEqual(row["closure"]["new_selected_methods"],6)
+        with patch.dict(INDEX.COMPLETED_REPAIR_CLOSURES,{},clear=True):
+            self.assert_rejected(self.inputs)
+
     def test_rollout_closure_counts_and_separate_standalone_evidence(self):
         rows = INDEX.build_index(self.inputs)["transactions"]
         for id_, new, old in (("PR37-023", 3, 2), ("PR37-024", 5, 0)):
@@ -328,7 +339,7 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
-        self.assertEqual(report["local_engineering_closed"],51)
+        self.assertEqual(report["local_engineering_closed"],52)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
             self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)

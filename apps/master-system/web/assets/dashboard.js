@@ -18,7 +18,7 @@
   const short = value => value ? String(value).slice(0,12) : '—';
   async function req(url,options={}){const r=await fetch(url,{cache:'no-store',...options});let p={};try{p=await r.json();}catch(_){if(!options.method||options.method==='GET')throw Error('Invalid response');}if(!r.ok)throw new Error(p.detail||p.error||`${r.status} ${r.statusText}`);return p;}
   const post=(url,body={})=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null;
+  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null,refreshOutstanding=0,topologyOutstanding=0;
 
   function setNode(id,state,detail){const root=$(id);if(!root)return;if(state==='online')state='responding';root.dataset.state=state;const badge=root.querySelector('[data-role="state"]'),text=root.querySelector('[data-role="detail"]');if(badge)badge.textContent=state.toUpperCase();if(text)text.textContent=detail;}
   function metric(id,value,tone=''){const root=$(id);if(!root)return;root.textContent=value;root.className=`value ${tone}`.trim();}
@@ -96,7 +96,7 @@
   function renderTopology(){
     const panel=$('topology-evidence');if(!panel)return;
     const report=topologySample;
-    const unavailable=()=>{panel.innerHTML='<div class="notice">Topology evidence unavailable or refreshing; current health unknown.</div>';};
+    const unavailable=()=>{panel.mscTopologyProjection=null;panel.innerHTML='<div class="notice">Topology evidence unavailable or refreshing; current health unknown.</div>';};
     const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
     const text=v=>typeof v==='string'&&v.trim().length>0;
     if(!record(report)||!Array.isArray(report.nodes)||report.nodes.length>128||
@@ -120,7 +120,8 @@
     }
     const expanded=new Set(Array.from(panel.querySelectorAll?.('details[data-topology-node][open]')||[],
          item=>item.dataset.topologyNode));
-    panel.innerHTML=report.nodes.map((node,index)=>{
+    const stableRows=[];const ages=[];
+    const html=report.nodes.map((node,index)=>{
       const rawAge=node.evidence_age_seconds;
       const age=clockValid&&Number.isFinite(rawAge)&&rawAge>=0&&Number.isFinite(rawAge+elapsed)?rawAge+elapsed:null;
       const ttl=node.freshness_ttl_seconds;
@@ -139,18 +140,35 @@
       const reason=expired?'observation expired':unverified?'current observation unverified':node.blocked_reason||concerns.get(node.id)?.reason||(current?'none observed':'health unverified');
       const impact=(concerns.get(node.id)?.potential_dependents||[]).join(', ')||'—';
       const links=report.edges.filter(e=>e.dependent===node.id).map(e=>e.dependency+' ('+e.source+')').join(', ')||'—';
-      return `<details class="item" data-topology-node="${esc(node.id)}"${expanded.has(node.id)?' open':''}><summary><strong>${esc(node.id)}</strong> · health: ${esc(health)} · ${esc(freshness)} · ${esc(reason)}</summary><div>Source: ${esc(node.last_observation_source||node.evidence||'unverified')} · revision: ${esc(node.source_revision||'—')}</div><div>Last observation: ${esc(stamp(node.last_observation_at))} · age: <span data-topology-age="${index}">${age===null?'unknown':esc(Math.floor(age))+'s'}</span></div><div>Reachability: ${esc(expired||unverified||node.freshness==='stale'||node.freshness==='pending'?'unknown':node.reachability)} · storage: ${esc(node.storage||'—')}</div><div>Dependencies: ${esc(links)}</div><div>Potential dependents: ${esc(impact)}</div></details>`;
+      const source=node.last_observation_source||node.evidence||'unverified';
+      const reach=expired||unverified||node.freshness==='stale'||node.freshness==='pending'?'unknown':node.reachability;
+      const ageText=age===null?'unknown':Math.floor(age)+'s';ages.push(ageText);
+      stableRows.push([node.id,health,freshness,reason,source,node.source_revision||'—',stamp(node.last_observation_at),
+                       reach,node.storage||'—',links,impact]);
+      return `<details class="item" data-topology-node="${esc(node.id)}"${expanded.has(node.id)?' open':''}><summary><strong>${esc(node.id)}</strong> · health: ${esc(health)} · ${esc(freshness)} · ${esc(reason)}</summary><div>Source: ${esc(source)} · revision: ${esc(node.source_revision||'—')}</div><div>Last observation: ${esc(stamp(node.last_observation_at))} · age: <span data-topology-age="${index}">${esc(ageText)}</span></div><div>Reachability: ${esc(reach)} · storage: ${esc(node.storage||'—')}</div><div>Dependencies: ${esc(links)}</div><div>Potential dependents: ${esc(impact)}</div></details>`;
     }).join('')||'<div class="notice">No topology nodes observed.</div>';
+    const key=JSON.stringify(stableRows);
+    if(panel.mscTopologyProjection===key&&typeof panel.querySelectorAll==='function'){
+      for(const label of panel.querySelectorAll('[data-topology-age]')){
+        const index=Number(label.dataset.topologyAge);
+        if(Number.isInteger(index)&&index>=0&&index<ages.length&&label.textContent!==ages[index])
+          label.textContent=ages[index];
+      }
+      return;
+    }
+    panel.mscTopologyProjection=key;panel.innerHTML=html;
   }
-  function loadTopology(epoch){
-    topologySample=null;renderTopology();
+  function loadTopology(epoch,quiet=false){
+    if(!quiet||!topologySample){topologySample=null;renderTopology();}
+    topologyOutstanding++;
     const topologyStarted=performance.now();
     return req('/api/master/topology').then(report=>{
       if(epoch!==refreshEpoch)return;
       if(report?.schema==='MSC-MASTER-TOPOLOGY-1.0'&&Array.isArray(report.nodes)&&report.nodes.length<=128&&Array.isArray(report.edges)&&report.edges.length<=256){
         topologySample=report;topologyReceived=topologyStarted;renderTopology();
-      }
-    }).catch(()=>{if(epoch===refreshEpoch){topologySample=null;renderTopology();}});
+      }else{topologySample=null;renderTopology();}
+    }).catch(()=>{if(epoch===refreshEpoch){topologySample=null;renderTopology();}})
+      .finally(()=>{topologyOutstanding--;});
   }
   const DASHBOARD_SOURCES=Object.freeze([
     ['Master status','/api/master/status'],['Master health','/api/master/health'],['Decisions','/api/master/decisions'],['Proposals','/api/master/proposals'],
@@ -179,8 +197,10 @@
     }
   }
   async function refresh({quiet=false}={}){
+    refreshOutstanding++;
+    try{
     const epoch=++refreshEpoch;
-    loadTopology(epoch);
+    loadTopology(epoch,quiet);
     if(!quiet)$('message').textContent='Refreshing dashboard…';
     const started=performance.now();
     sourceEvidenceSnapshot=null;renderSourceEvidence();
@@ -208,10 +228,15 @@
     renderAdapters(adapters);renderAttention(queue,ready,adapters,deliveries,people,updates,world,learning);renderActivity(decisions,proposals,events,deliveries,receipts,updates,memory,world,brain);buildNodeModels({master,health,ingest,adapters,ready,people,identity,learning,medical,generation,sandbox,receipts,updates,deliveries,fabric,brain,logic,memory,world});if(activeDrawerNode)openDrawer(activeDrawerNode);
     $('last-refresh').textContent=new Date().toLocaleTimeString();$('overall').textContent=aggregate;$('overall').dataset.state='degraded';$('overall').className=`pill status-pill ${'warn'}`;if(!quiet)$('message').textContent=`${availableCount} of ${DASHBOARD_SOURCES.length} sampled source responses available. See source evidence and topology for gaps.`;
     renderSourceEvidence();
+    }finally{refreshOutstanding--;}
   }
   async function runHealth(){$('message').textContent='Running Master health check…';try{const x=await post('/api/master/health',{});$('message').textContent=`Master health: ${x.overall||x.run?.status||'complete'}.`;await refresh({quiet:true});}catch(e){$('message').textContent=`Health check failed: ${e.message}`;}}
   async function scanIngest(){$('message').textContent='Scanning ingest drop…';try{const x=await post('/api/ingest/scan',{});$('message').textContent=`Ingest scan complete · ${(x.processed||[]).length} processed · ${(x.errors||[]).length} errors.`;await refresh({quiet:true});}catch(e){$('message').textContent=`Ingest scan unavailable: ${e.message}`;}}
-  function toggleAuto(){if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('auto').textContent='Auto refresh: off';return;}autoTimer=setInterval(()=>refresh({quiet:true}).catch(()=>{}),15000);$('auto').textContent='Auto refresh: 15s';}
+  function autoRefreshTick(){
+    if(document.hidden||refreshOutstanding>0||topologyOutstanding>0)return;
+    return refresh({quiet:true}).catch(()=>{});
+  }
+  function toggleAuto(){if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('auto').textContent='Auto refresh: off';return;}autoTimer=setInterval(autoRefreshTick,15000);$('auto').textContent='Auto refresh: 15s';}
   function refreshTopologyAge(){
     const report=topologySample;
     if(!report||!Array.isArray(report.nodes)||report.nodes.length>128||!$('topology-evidence'))return;

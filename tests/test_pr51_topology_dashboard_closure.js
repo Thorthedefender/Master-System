@@ -21,7 +21,7 @@ function harness(){
     throw Error('Unexpected selector');
   },get innerHTML(){return this.html;},set innerHTML(v){this.html=v;this.writes++;}};
   let now=1000;
-  const context={topologySample:null,topologyReceived:0,refreshEpoch:1,
+  const context={topologySample:null,topologyReceived:0,refreshEpoch:1,topologyOutstanding:0,
     performance:{now:()=>now},$:()=>panel,req:url=>new Promise((resolve,reject)=>requests.push({url,resolve,reject}))};
   vm.createContext(context);
   vm.runInContext(helpers+'\n'+render+'\n'+tick,context);

@@ -297,6 +297,73 @@ class BackupReviewCLITests(unittest.TestCase):
         code,raw=self.invoke("prepare")
         self.assertEqual((code,json.loads(raw)["reason"]),(2,"ambiguous_archive_member"))
 
+    def test_restore_preview_is_nonselecting_and_bound_to_pins(self):
+        from unittest.mock import patch
+        pin=self.prepare()
+        before={p.name:p.read_bytes() for p in self.root.iterdir()}
+        with patch("services.backups.msc_backup_review_cli._rehearse_sqlite_copies") as copies:
+            code,result=self.verify(pin,"--preview-restore")
+            copies.assert_not_called()
+        self.assertEqual(code,0)
+        preview=result["restore_preview"]
+        self.assertEqual(preview["status"],"verified_nonselecting_preview")
+        self.assertEqual(preview["destination"],"isolated_memory_only")
+        self.assertEqual(preview["archive_sha256"],self.archive_pin)
+        self.assertEqual(preview["reviewed_manifest_sha256"],pin)
+        self.assertEqual(preview["store_count"],1)
+        self.assertEqual(preview["source_bytes"],len(self.db.read_bytes()))
+        self.assertFalse(preview["persistent_destination_supported"])
+        self.assertFalse(preview["copy_performed"])
+        self.assertFalse(preview["restore_authorized"])
+        self.assertEqual(before,{p.name:p.read_bytes() for p in self.root.iterdir()})
+
+    def test_restore_preview_requires_integrity_even_without_explicit_flag(self):
+        self.db.write_bytes(b"not a database")
+        self.make_archive()
+        pin=self.prepare()
+        code,result=self.verify(pin,"--preview-restore")
+        self.assertEqual(code,2)
+        self.assertEqual(result["reason"],"sqlite_integrity_held")
+        self.assertNotIn("restore_preview",result)
+
+    def test_restore_preview_denies_bad_pin_before_archive_read(self):
+        from unittest.mock import patch
+        self.prepare()
+        with patch("services.backups.msc_backup_review_cli._review_archive") as archive:
+            code,result=self.verify("0"*64,"--preview-restore")
+            archive.assert_not_called()
+        self.assertEqual(code,2)
+        self.assertNotIn("restore_preview",result)
+
+    def test_restore_preview_cannot_combine_with_copy_or_migration(self):
+        from unittest.mock import patch
+        pin=self.prepare()
+        for flags in (("--rehearse-copy","--sqlite-integrity"),("--migration-target",BASE)):
+            with self.subTest(flags=flags), patch("services.backups.msc_backup_review_cli._bounded_file") as read:
+                code,result=self.verify(pin,"--preview-restore",*flags)
+                read.assert_not_called()
+                self.assertEqual(code,2)
+                self.assertEqual(result["reason"],"restore_preview_must_be_nonselecting")
+
+    def test_restore_preview_does_not_accept_active_or_persistent_target(self):
+        from unittest.mock import patch
+        from contextlib import redirect_stderr
+        pin=self.prepare()
+        before=self.db.read_bytes()
+        with patch("services.backups.msc_backup_review_cli._bounded_file") as read,redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as held:
+                self.verify(pin,"--preview-restore","--target",str(self.db))
+            self.assertEqual(held.exception.code,2)
+            read.assert_not_called()
+        self.assertEqual(self.db.read_bytes(),before)
+
+    def test_prepare_cannot_claim_restore_preview(self):
+        code,raw=self.invoke("prepare","--preview-restore")
+        self.assertEqual(code,2)
+        result=json.loads(raw)
+        self.assertNotIn("restore_preview",result)
+        self.assertFalse(result["bytes_verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

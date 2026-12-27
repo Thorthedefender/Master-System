@@ -351,17 +351,21 @@ def main(argv=None, *, stdout=None):
                         help="check full SQLite and foreign-key integrity of all selected archive stores")
     parser.add_argument("--rehearse-copy", action="store_true",
                         help="rehearse copying into memory only after full SQLite integrity checks")
+    parser.add_argument("--preview-restore", action="store_true",
+                        help="verify pinned bytes and SQLite integrity; describe isolated memory-only scope without copying")
     args = parser.parse_args(argv)
     def emit(receipt, code):
         stdout.write(_canonical(receipt).decode("ascii") + "\n")
         return code
     try:
         if args.operation == "prepare":
-            if args.manifest or args.manifest_sha256 or args.migration_target or args.sqlite_integrity or args.rehearse_copy:
+            if args.manifest or args.manifest_sha256 or args.migration_target or args.sqlite_integrity or args.rehearse_copy or args.preview_restore:
                 raise ReviewError("prepare_does_not_verify_or_migrate")
         elif (not args.manifest or not args.manifest_sha256
               or not _SHA.fullmatch(args.manifest_sha256)):
             raise ReviewError("independent_manifest_pin_required")
+        if args.preview_restore and (args.rehearse_copy or args.migration_target):
+            raise ReviewError("restore_preview_must_be_nonselecting")
         if args.rehearse_copy and not args.sqlite_integrity:
             raise ReviewError("copy_rehearsal_requires_sqlite_integrity")
         # Reject invalid independent review input before reading/decompressing
@@ -426,12 +430,36 @@ def main(argv=None, *, stdout=None):
         result = _receipt("verified_supplied_archive", checked_store_count=len(required),
                           bytes_verified=True, authenticity_verified=False, archive_content_policy=content_policy,
                           verified_byte_evidence=evidence)
-        if args.sqlite_integrity:
+        if args.sqlite_integrity or args.preview_restore:
             integrity = _review_sqlite_integrity(stores, required)
             result["sqlite_integrity"] = integrity
             if integrity["status"] != "passed":
                 result.update(status="held", reason="sqlite_integrity_held")
                 return emit(result, 2)
+        if args.preview_restore:
+            # This is a description of the already supported isolated review
+            # scope, not a plan to execute an owner restore. No path, copy,
+            # destination selection, migration, or promotion is admitted.
+            result["restore_preview"] = {
+                "schema": "MSC-BACKUP-RESTORE-PREVIEW-1.0",
+                "status": "verified_nonselecting_preview",
+                "archive_sha256": evidence["archive_sha256"],
+                "reviewed_manifest_sha256": evidence["reviewed_manifest_sha256"],
+                "store_manifest_sha256": evidence["store_manifest_sha256"],
+                "declared_profile": args.profile,
+                "scope": "declared_master_stores_only",
+                "store_count": len(required),
+                "source_bytes": sum(len(stores[name]) for name in required),
+                "sqlite_integrity": "passed",
+                "destination": "isolated_memory_only",
+                "target_selected": False,
+                "persistent_destination_supported": False,
+                "copy_performed": False,
+                "overwrite_supported": False,
+                "restore_authorized": False,
+                "live_host_verified": False,
+                "owner_acceptance": "pending",
+            }
         if args.rehearse_copy:
             rehearsal = _rehearse_sqlite_copies(stores, required)
             result["isolated_copy_rehearsal"] = rehearsal

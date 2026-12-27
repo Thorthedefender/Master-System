@@ -178,9 +178,11 @@ class Transaction034Tests(unittest.TestCase):
             with closing(sqlite3.connect(path)) as connection, connection:
                 connection.execute("CREATE TABLE master_proxy_config_active (profile TEXT PRIMARY KEY, revision INTEGER NOT NULL)")
                 connection.execute("INSERT INTO master_proxy_config_active VALUES ('fixture',7)")
+            before=path.read_bytes()
             with self.assertRaisesRegex(MigrationError, "migration_schema_mismatch:master_proxy_config_active"):
                 apply_startup_migrations(path, (PROXY,))
-            self.assertEqual({row[0] for row in checkpoints(path)}, {BASE, "master.proxy-revision.v1"})
+            self.assertEqual(path.read_bytes(),before)
+            self.assertEqual({row[0] for row in checkpoints(path)}, {BASE})
             with closing(sqlite3.connect(path)) as connection:
                 self.assertEqual(connection.execute("SELECT * FROM master_proxy_config_active").fetchall(), [("fixture", 7)])
 

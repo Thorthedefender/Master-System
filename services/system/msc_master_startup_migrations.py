@@ -169,6 +169,25 @@ def _read_checkpoints(con, reference):
     return rows
 
 
+def _preflight_existing_schema(con, reference, plan):
+    """Check every pre-existing planned object before any checkpoint or DDL.
+
+    The caller holds the existing bootstrap transaction's immediate lock.
+    Missing uncheckpointed tables remain planned creations; incompatible
+    existing columns, keys, foreign keys or object types are not repaired.
+    """
+    present = con.execute(
+        "SELECT type FROM sqlite_master WHERE name='master_startup_migration'").fetchone()
+    if present is not None:
+        _read_checkpoints(con, reference)
+    for step in plan:
+        for statement in step.statements:
+            table = _table_name(statement)
+            obj = con.execute("SELECT type FROM sqlite_master WHERE name=?", (table,)).fetchone()
+            if obj is not None:
+                _verify(con, reference, (statement,))
+
+
 def apply_startup_migrations(path, targets, *, allow_create=False):
     """Apply only registered schema steps to the canonical Master DB.
 
@@ -192,6 +211,7 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
             con.execute("PRAGMA synchronous=FULL")
             with con:
                 con.execute("BEGIN IMMEDIATE")
+                _preflight_existing_schema(con, reference, plan)
                 con.execute(CHECKPOINT)
                 _read_checkpoints(con, reference)
             for step in plan:

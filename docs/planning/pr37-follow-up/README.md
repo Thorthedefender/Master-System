@@ -160,3 +160,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-466 archive staging efficiency closure](TRANSACTION_CLOSURES.md#pr37-466--disk-efficiency-benchmark-single-transaction-closure): native review streams bounded expanded archive; exact receipt parity, no process disk writes observed, 54/54 checks. Forty-seven local closures; wider disk/host acceptance pending.
 
 - [PR37-374 migration disk reserve closure](TRANSACTION_CLOSURES.md#pr37-374--disk-exhaustion-control-single-transaction-closure): actual pending migration admission includes retained DB/sidecar estimate and reserve, 33/33 checks. Forty-eight local closures; other writes, calibration and host acceptance pending.
+
+- [PR37-478 Control Center load closure](TRANSACTION_CLOSURES.md#pr37-478--control-center-load-test-single-transaction-closure): actual dashboard snapshot panel, 5000-row native fixture, 100 redacted observed/20 rendered per page, 17/17 selected checks. Forty-nine local closures; browser/host acceptance pending.

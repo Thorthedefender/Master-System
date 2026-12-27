@@ -6,7 +6,7 @@ Only Master-owned stores within the explicitly selected profile are reviewed.
 """
 from __future__ import annotations
 
-import argparse
+from services.system.msc_manual_cli import DiagnosticArgumentParser
 from contextlib import closing, contextmanager
 import gzip
 import hashlib
@@ -337,7 +337,7 @@ def _receipt(status, reason=None, **extra):
 def main(argv=None, *, stdout=None):
     """Command entrypoint: prepare writes a manifest to stdout, verify a receipt."""
     stdout = sys.stdout if stdout is None else stdout
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = DiagnosticArgumentParser(prog="msc-backup-review", description=__doc__)
     parser.add_argument("operation", choices=("prepare", "verify"))
     parser.add_argument("--archive", required=True)
     parser.add_argument("--archive-sha256", required=True, help="independently retained archive digest")

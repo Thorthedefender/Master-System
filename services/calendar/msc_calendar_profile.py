@@ -5,7 +5,7 @@ Usage: python -m services.calendar.msc_calendar_profile --events 2400 --limit 20
 """
 from __future__ import annotations
 
-import argparse
+from services.system.msc_manual_cli import DiagnosticArgumentParser
 from contextlib import closing
 import hashlib
 import json
@@ -126,7 +126,8 @@ def reproducibility_manifest(events, limit, repeats):
            "services/calendar/msc_calendar_store.py",
            "services/storage/msc_sqlite.py",
            "services/storage/msc_ingest_candidates.py",
-           "services/system/msc_local_evidence_labels.py")
+           "services/system/msc_local_evidence_labels.py",
+           "services/system/msc_manual_cli.py")
     return {
         "schema":"MSC-CALENDAR-PROFILE-MANIFEST-1.0",
         "fixture_recipe_revision":1,
@@ -178,7 +179,7 @@ def repeat_profile(events, limit, repeats, expected_sha=None):
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=DiagnosticArgumentParser(prog="msc-calendar-profile", description=__doc__)
     parser.add_argument("--events",type=int,default=2400)
     parser.add_argument("--limit",type=int,default=200)
     parser.add_argument("--repeat",type=int,default=1)

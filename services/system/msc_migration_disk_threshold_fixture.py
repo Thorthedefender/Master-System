@@ -5,7 +5,7 @@ Never fills a disk, accepts owner paths, activates runtime or authorizes writes.
 """
 from __future__ import annotations
 
-import argparse
+from services.system.msc_manual_cli import DiagnosticArgumentParser
 from contextlib import closing
 import hashlib
 import json
@@ -99,7 +99,7 @@ def measure():
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=DiagnosticArgumentParser(prog="msc-migration-disk-threshold", description=__doc__)
     parser.parse_args(argv)
     report=measure()
     print(json.dumps(report,sort_keys=True,separators=(",",":")))

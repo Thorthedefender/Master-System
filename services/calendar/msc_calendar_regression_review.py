@@ -1,7 +1,7 @@
 """Manual synthetic Calendar performance threshold review; no live decisions."""
 from __future__ import annotations
 
-import argparse
+from services.system.msc_manual_cli import DiagnosticArgumentParser
 import hashlib
 import json
 import sqlite3
@@ -98,7 +98,7 @@ def compare(policy, *, expected_policy_sha, events, limit, repeats):
     return receipt, 0
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = DiagnosticArgumentParser(prog="msc-calendar-regression-review", description=__doc__)
     parser.add_argument("--events", type=int, default=2400)
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--repeat", type=int, default=2)

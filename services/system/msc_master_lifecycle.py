@@ -82,6 +82,52 @@ def _typed_receipt(row):
     return data
 
 
+def _fault_correlation(projected):
+    """Bounded journal-local operation links, not authenticated causal proof.
+
+    A drain fault carried into its terminal interruption is linked only when
+    both adjacent typed receipts agree on generation, entrypoint and reason.
+    Do not bridge missing/invalid rows or correlate across generations.
+    """
+    result = {"schema": "MSC-LIFECYCLE-FAULT-CORRELATION-1.0",
+              "status": "unavailable" if projected is None else "sampled",
+              "root_cause_verified": False, "grants_authority": False,
+              "complete_history": False, "operations": None}
+    if projected is None:
+        return result
+    operations = {}
+    for i, receipt in enumerate(projected):
+        if receipt is None:
+            continue
+        stage, reason = receipt["stage"], receipt["reason"]
+        if not (stage == "interrupted" or
+                (stage == "draining" and reason in _FAULT_REASONS)):
+            continue
+        key = (receipt["generation"], receipt["entrypoint"])
+        op = operations.setdefault(key, {
+            "generation": key[0], "component": key[1],
+            "fault_receipt_ids": [], "parent_links": [],
+            "unresolved_parent_receipt_ids": []})
+        rid = receipt["receipt_id"]
+        op["fault_receipt_ids"].append(rid)
+        if stage != "interrupted":
+            continue
+        parent = projected[i + 1] if i + 1 < len(projected) else None
+        if (parent is not None and parent["receipt_id"] == rid - 1
+                and (parent["generation"], parent["entrypoint"]) == key
+                and parent["stage"] == "draining" and reason in _FAULT_REASONS
+                and parent["reason"] == reason):
+            op["parent_links"].append({"receipt_id": rid,
+                                       "parent_receipt_id": parent["receipt_id"],
+                                       "relationship": "matching_recorded_drain_transition"})
+        else:
+            op["unresolved_parent_receipt_ids"].append(rid)
+    result["operations"] = list(operations.values())
+    if any(row is None for row in projected):
+        result["status"] = "partial"
+    return result
+
+
 class LifecycleCoordinator:
     def __init__(self, root, entrypoint):
         if entrypoint not in ENTRYPOINTS:
@@ -229,12 +275,14 @@ class LifecycleCoordinator:
                         "ordering":"receipt_id_desc_not_wall_clock",
                         "receipts": [row for row in projected if row is not None],
                         "sampled_rows":len(projected),"invalid_sampled_rows":invalid,
+                        "fault_correlation": _fault_correlation(projected),
                         "more_retained": len(rows) > TIMELINE_LIMIT,
                         "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
                         "complete_history": False,"live_status_verified":False,
                         "receipt_shape_checked_not_authenticated":True}
         except (OSError, sqlite3.Error):
             return {"status": "unavailable", "receipts": [], "more_retained": None,
+                    "fault_correlation": _fault_correlation(None),
                     "sampled_rows":None,"invalid_sampled_rows":None,"live_status_verified":False,
                     "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
                     "complete_history": False}
@@ -253,4 +301,5 @@ class LifecycleCoordinator:
 def unmanaged_lifecycle(entrypoint):
     return {"schema": SCHEMA, "entrypoint": entrypoint, "stage": "unmanaged",
             "generation": None, "grants_authority": False,
-            "timeline": {"status": "unmanaged", "receipts": [], "complete_history": False}}
+            "timeline": {"status": "unmanaged", "receipts": [], "complete_history": False,
+                                 "fault_correlation": _fault_correlation(None)}}

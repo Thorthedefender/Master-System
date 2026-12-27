@@ -307,9 +307,34 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
                     _verify(con, reference, step.statements)
                     con.execute("INSERT INTO master_startup_migration VALUES(?,?,?)",
                                 (step.migration_id, step.fingerprint, time.time_ns() // 1_000_000))
+                    # Check the durable receipt and its dependency/schema
+                    # invariants while this step is still rollbackable. In
+                    # particular, a write-side fixture trigger can otherwise
+                    # invalidate the checkpoint before commit.
+                    committed_scope = _read_checkpoints(con, reference)
+                    if step.migration_id not in committed_scope or not rows.keys() <= committed_scope.keys():
+                        raise MigrationError("migration_checkpoint_not_retained")
                     applied.append(step.migration_id)
+            # A consistent final observation is separate from the per-step
+            # history. Even a no-op reopen must verify every requested target
+            # and transitive prerequisite together before returning success.
+            with con:
+                con.execute("BEGIN")
+                verified = _read_checkpoints(con, reference)
+                if any(step.migration_id not in verified for step in plan):
+                    raise MigrationError("migration_requested_scope_incomplete")
+                readiness = {
+                    "schema": "MSC-MASTER-MIGRATION-READINESS-1.0",
+                    "status": "requested_schema_verified",
+                    "requested_targets": list(targets),
+                    "verified_migrations": [step.migration_id for step in plan],
+                    "covered_store": "master.db",
+                    "global_readiness_verified": False,
+                    "grants_authority": False,
+                }
     return {"schema": "MSC-MASTER-STARTUP-MIGRATION-1.0",
             "applied": applied, "already_applied": existing,
             "covered_store": "master.db", "global_migrations_verified": False,
             "disk_admission": disk_admission,
+            "requested_scope_readiness": readiness,
             "grants_authority": False}

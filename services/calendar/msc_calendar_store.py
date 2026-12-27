@@ -113,7 +113,7 @@ class CalendarStore:
         return durable_connect(self.db_path)
 
     @contextmanager
-    def _managed_connect(self, *, deadline=None):
+    def _managed_connect(self, *, deadline=None, audit_read=False):
         """Bound CalendarStore-owned connections and close on every exit.
 
         Only the bounded local batch path supplies a monotonic deadline.
@@ -129,7 +129,17 @@ class CalendarStore:
             self._connections_active += 1
             self._connections_peak = max(self._connections_peak, self._connections_active)
         try:
-            if deadline is None:
+            if audit_read:
+                if deadline is not None:
+                    raise ValueError("invalid_calendar_audit_connection")
+                # Fixed owned store only; no writable durable-connect policy,
+                # schema setup, journal-mode mutation or creation on missing path.
+                uri = self.db_path.absolute().as_uri() + "?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=.5)) as con, con:
+                    con.row_factory = sqlite3.Row
+                    con.execute("PRAGMA query_only=ON")
+                    yield con
+            elif deadline is None:
                 with closing(self.connect()) as con, con:
                     yield con
             else:
@@ -379,12 +389,16 @@ class CalendarStore:
                        sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
         return hashlib.sha256(raw).hexdigest()
 
-    def _audit_review(self, c, expected_head=None):
-        """Bounded receipt consistency, not historical authenticity or a grant."""
-        result={"schema":"MSC-CALENDAR-AUDIT-REVIEW-1.0","status":"held","reason":None,
-                "checked_receipts":0,"historical_unbound_rows":None,"head_sha256":None,
+    @staticmethod
+    def _audit_review_result(*, checked_receipts=None, reason=None):
+        return {"schema":"MSC-CALENDAR-AUDIT-REVIEW-1.0","status":"held","reason":reason,
+                "checked_receipts":checked_receipts,"historical_unbound_rows":None,"head_sha256":None,
                 "independent_head_matched":False,"historical_authenticity_verified":False,
                 "read_only":True,"grants_authority":False}
+
+    def _audit_review(self, c, expected_head=None):
+        """Bounded receipt consistency, not historical authenticity or a grant."""
+        result=self._audit_review_result(checked_receipts=0)
         if expected_head is not None and (type(expected_head) is not str or not AUDIT_SHA.fullmatch(expected_head)):
             result["reason"]="invalid_expected_head"
             return result
@@ -444,9 +458,15 @@ class CalendarStore:
         return result
 
     def audit_integrity(self, expected_head=None):
-        with self._managed_connect() as c:
-            c.execute("BEGIN")
-            return self._audit_review(c,expected_head)
+        if expected_head is not None and (type(expected_head) is not str or not AUDIT_SHA.fullmatch(expected_head)):
+            return self._audit_review_result(reason="invalid_expected_head")
+        try:
+            with self._managed_connect(audit_read=True) as c:
+                c.execute("BEGIN")
+                return self._audit_review(c,expected_head)
+        except (OSError, sqlite3.Error):
+            # Missing, locked or unreadable store is not an empty audit.
+            return self._audit_review_result(reason="audit_review_unavailable")
 
     @staticmethod
     def _event_fields(

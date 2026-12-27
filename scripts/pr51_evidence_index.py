@@ -19,6 +19,7 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_34.md": "1d2f0ff5f3d96395fdd16e021fd39d4d52e03320",
     "FUNCTIONAL_DELIVERABLE_BATCH_33.md": "ad88451bc0b7815f758d845559d89e4188042bcb",
     "FUNCTIONAL_DELIVERABLE_BATCH_32.md": "542d4d41c9bc54c644d53ef8c8e75537994f9a18",
     "FUNCTIONAL_DELIVERABLE_BATCH_31.md": "e7eed0b1491d4ce14a00cc89d67f79a2e62949d0",
@@ -78,8 +79,13 @@ SUPPLEMENTAL_PARTIAL = {
     "PR37-035": ("PARTIAL_EVIDENCE_BATCH_25.md", 2, 2, "Five-lane read-only projection; actual native GET guard pending"),
     "PR37-037": ("PARTIAL_EVIDENCE_BATCH_25.md", 3, 4, "Local quarantine and bounded preview repair; native sync and proxy regression pending"),
 }
-STANDALONE_FUNCTIONAL = {"PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
+STANDALONE_FUNCTIONAL = {"PR37-492": "FUNCTIONAL_DELIVERABLE_BATCH_34.md", "PR37-282": "FUNCTIONAL_DELIVERABLE_BATCH_33.md", "PR37-386": "FUNCTIONAL_DELIVERABLE_BATCH_32.md"}
 FUNCTIONAL_INTEGRATIONS = {
+    "FUNCTIONAL_DELIVERABLE_BATCH_34.md": {
+        "ids": ("PR37-492",), "new_selected_methods": 8,
+        "prior_methods_rerun": 0, "status": "MANUAL_STATIC_GATE_PARTIAL",
+        "remaining_gate": "Approved available PowerShell parser, actual PowerShell static results, broader complete repository inventory and owner acceptance pending",
+    },
     "FUNCTIONAL_DELIVERABLE_BATCH_33.md": {
         "ids": ("PR37-282",), "new_selected_methods": 8,
         "prior_methods_rerun": 18, "status": "LOCAL_READ_ONLY_PROJECTION_COMPLETE",

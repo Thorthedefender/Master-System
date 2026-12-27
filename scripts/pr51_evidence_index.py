@@ -34,7 +34,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "374bb8f8328ab911bc6b2581032c87a83846ba80",
+    "TRANSACTION_CLOSURES.md": "a0977e35c54c7fa63d1e77f8b473c6ff71b3950d",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -101,10 +101,11 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
     },
 }
-COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-032": "TRANSACTION_CLOSURES.md"}
+COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-012": "TRANSACTION_CLOSURES.md", "PR37-032": "TRANSACTION_CLOSURES.md"}
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-012": ("TRANSACTION_CLOSURES.md", 4, 4, "Native synthetic world-store local freshness holds invalid/expired/partial/reopened observations; broader context and host pending"),
     "PR37-351": ("TRANSACTION_CLOSURES.md", 3, 25, "Actual manual-only typed fault declaration classification; actual incident impact and deployed host pending"),
     "PR37-032": ("TRANSACTION_CLOSURES.md", 4, 11, "Actual retained typed journal and partial invalid-row projection; real host/worker/bootstrap pending"),
     "PR37-483": ("TRANSACTION_CLOSURES.md", 4, 16, "Actual three paired native fresh/existing-store migration and local readiness timings; process, OS cache and deployed host pending"),

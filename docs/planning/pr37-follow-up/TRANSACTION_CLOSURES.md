@@ -87,7 +87,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 
 | PR37-351 | LOCAL_ENGINEERING_CLOSED — fixed typed fault classification on existing manual-only local preview; unknown remains manual triage | Actual incident impact and deployed integration acceptance pending. |
 
-**Local engineering closures: 58/500. Formal VERIFIED: 0/500.** Twenty-four were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-351, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+| PR37-012 | LOCAL_ENGINEERING_CLOSED — native world-store local observation freshness; invalid clock, expired, partial merge and restart hold | Actual cognitive-context, other evidence lanes and deployed-host acceptance pending. |
+
+**Local engineering closures: 59/500. Formal VERIFIED: 0/500.** Twenty-five were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-351, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -469,3 +471,11 @@ Actual disposable coordinator witness: repeated starts/stops retained exactly 25
 Actual existing local fault preview now provides a versioned fixed classification for each declared supported fault kind and declared subsystem. Provisional review severity is not verified impact. Unknown kind or subsystem remains unclassified manual triage even when claimed reproduced. No classification authorizes recovery, automatic retry, action, runner, new routing, or scope expansion; the existing manual-only owner review and all safeguards are unchanged.
 
 28/28 selected isolated methods: three new taxonomy fixtures and twenty-five prior preview regressions, all original supported fault kinds, unknown labels and claimed reproduction states, actual pure native router with static existing preview route check. Zero external operations. Source `9b8de4b95e21cca0d19983628c19a13fb82d235e`, test `68385d839db5b6744b1309a52ade675706517a00`. Real incident impact/whole runtime instrumentation and deployed owner acceptance remain pending.
+
+## PR37-012 — Observation freshness
+
+Actual native WorldModelStore retains a bounded local receipt helper. Added strict clock sample validation, finite nonnegative monotonic observations and aware wall time; malformed clock samples and backward discontinuities never establish current evidence. An invalid new clock sample discards the preceding in-process receipt rather than reusing it. Existing freshness TTL, native partial-update rule and source-time nonattestation unchanged; no expansion of eligible context or authority.
+
+Eight selected methods passed (four new and four previous world snapshot/reconciliation fixture methods). Actual disposable store shows a partial merge retains old fields but is not eligible, reopening preserves rows while dropping local receipt evidence, expiration at service TTL excludes evidence and requires refresh, malformed/backward clock observations held. No actual cognitive-cycle execution, external service, automatic refresh, actual user data or live acceptance. The later exact-ID targeted projection remains conservatively held when its projected metadata differs from the receipt; no eligibility expansion in this transaction. Original scoped native local freshness evidence complete; wider current-context and host gates remain pending.
+
+Source `fe6a0ca9a429e5343a69d76bb29a0c94bff3b98e`, test `deefdbd9c9043e10704b095bc6bbd405b5b11724`.

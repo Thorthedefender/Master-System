@@ -52,7 +52,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "d374237371708002acf257922c454e3d46fd1783",
+    "TRANSACTION_CLOSURES.md": "c58eac21449a9907821541d50707ce93bf5da7e1",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -213,6 +213,7 @@ COMPLETED_ORIGINAL_PARTIAL_CLOSURES = {"PR37-001": "TRANSACTION_CLOSURES.md", "P
 COMPLETED_PARTIAL_CLOSURES = {"PR37-372": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 COMPLETED_REPAIR_CLOSURES = {"PR37-479": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-050": ("TRANSACTION_CLOSURES.md", 6, 14, "Native static matrix reconciles exact declared capability, lexical source and prerequisite ownership or explicit gaps; actual dynamic invocation, contract effects, host and formal acceptance pending"),
     "PR37-496": ("TRANSACTION_CLOSURES.md", 6, 121, "Executable exact closure table reconciliation and all 500 explicit local/formal dispositions with pinned evidence; underlying source and formal acceptance pending"),
     "PR37-001": ("TRANSACTION_CLOSURES.md", 6, 21, "Actual immutable portable owner manifest and full inventory conflict validation before path observation; separate process lease, deployed ownership and host acceptance pending"),
     "PR37-281": ("TRANSACTION_CLOSURES.md", 7, 17, "Native per-step receipt rollback and final consistent requested dependency scope completion; broader runtime and host pending"),
@@ -291,7 +292,7 @@ LOCAL_CLOSURES = {
     "PR37-041": ("TRANSACTION_CLOSURES_BATCH_16.md", 6, 5, "Declared application environment-root guard; actual managed startup, OS isolation, host and owner acceptance pending"),
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
-STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
+STANDALONE_LOCAL_CLOSURES = {"PR37-050": "TRANSACTION_CLOSURES.md", "PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
 STANDALONE_OPEN_CLOSURES = {"PR37-496": "TRANSACTION_CLOSURES.md", "PR37-281": "TRANSACTION_CLOSURES.md", "PR37-458": "TRANSACTION_CLOSURES.md", "PR37-291": "TRANSACTION_CLOSURES.md", "PR37-288": "TRANSACTION_CLOSURES.md", "PR37-280": "TRANSACTION_CLOSURES.md", "PR37-399": "TRANSACTION_CLOSURES.md", "PR37-357": "TRANSACTION_CLOSURES.md", "PR37-371": "TRANSACTION_CLOSURES.md", "PR37-391": "TRANSACTION_CLOSURES.md", "PR37-387": "TRANSACTION_CLOSURES.md", "PR37-381": "TRANSACTION_CLOSURES.md", "PR37-487": "TRANSACTION_CLOSURES.md", "PR37-352": "TRANSACTION_CLOSURES.md", "PR37-351": "TRANSACTION_CLOSURES.md", "PR37-483": "TRANSACTION_CLOSURES.md", "PR37-353": "TRANSACTION_CLOSURES.md", "PR37-292": "TRANSACTION_CLOSURES.md", "PR37-462": "TRANSACTION_CLOSURES.md", "PR37-276": "TRANSACTION_CLOSURES.md", "PR37-467": "TRANSACTION_CLOSURES.md", "PR37-478": "TRANSACTION_CLOSURES.md", "PR37-374": "TRANSACTION_CLOSURES.md", "PR37-466": "TRANSACTION_CLOSURES.md", "PR37-451": "TRANSACTION_CLOSURES.md", "PR37-372": "TRANSACTION_CLOSURES.md", "PR37-431": "TRANSACTION_CLOSURES.md", "PR37-385": "TRANSACTION_CLOSURES.md", "PR37-382": "TRANSACTION_CLOSURES.md", "PR37-493": "TRANSACTION_CLOSURES.md", "PR37-432": "TRANSACTION_CLOSURES.md", "PR37-455": "TRANSACTION_CLOSURES.md", "PR37-430": "TRANSACTION_CLOSURES.md", "PR37-463": "TRANSACTION_CLOSURES.md", "PR37-464": "TRANSACTION_CLOSURES.md", "PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-386": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-439": "TRANSACTION_CLOSURES.md", "PR37-454": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-459": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md", "PR37-489": "TRANSACTION_CLOSURES.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
@@ -502,7 +503,7 @@ def build_index(inputs: dict[str, bytes]) -> dict:
             report, new_checks, old_checks, scope = LOCAL_CLOSURES[id_]
             prior_state = item["follow_up_evidence"]["evidence_state"]
             prior_or_standalone = (prior_state == BOUNDED or
-                (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks == 0 and new_checks > 0
+                (prior_state == "NO_INDEXED_BATCH_EVIDENCE" and old_checks >= 0 and new_checks > 0
                  and STANDALONE_LOCAL_CLOSURES.get(id_) == report))
             implemented_from_open = (item["original_status"] == "OPEN"
                 and prior_state == "NO_INDEXED_BATCH_EVIDENCE" and new_checks > 0

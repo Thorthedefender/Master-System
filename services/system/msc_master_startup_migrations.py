@@ -18,6 +18,7 @@ import time
 from types import MappingProxyType
 
 from services.system.msc_master_ownership import owned_path
+from services.system.msc_migration_disk_admission import observe as migration_disk_admission
 
 BASE = "master.base.v1"
 LIFECYCLE = "master.lifecycle-journal.v1"
@@ -31,6 +32,13 @@ CHECKPOINT = """CREATE TABLE IF NOT EXISTS master_startup_migration (
 
 class MigrationError(RuntimeError):
     pass
+
+
+class MigrationDiskAdmissionError(MigrationError):
+    """A held local capacity observation; never include actual paths."""
+    def __init__(self, report):
+        super().__init__(report.get("reason") or "disk_capacity_observation_unavailable")
+        self.report=report
 
 
 @dataclass(frozen=True)
@@ -235,6 +243,13 @@ def _preflight_integrity(con):
         raise MigrationError("integrity_preflight_policy_unavailable")
 
 
+def _require_disk_admission(path):
+    report=migration_disk_admission(path)
+    if report.get("status")!="admitted":
+        raise MigrationDiskAdmissionError(report)
+    return report
+
+
 def apply_startup_migrations(path, targets, *, allow_create=False):
     """Apply only registered schema steps to the canonical Master DB.
 
@@ -249,6 +264,11 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
     plan = ordered_steps(targets)
     mode = "rwc" if allow_create else "rw"
     applied, existing = [], []
+    disk_admission = None
+    # A new canonical file must not be created if even the minimum
+    # conservative reserve cannot be met.
+    if allow_create and not path.exists():
+        disk_admission = _require_disk_admission(path)
     with closing(sqlite3.connect(":memory:")) as reference:
         reference.execute(CHECKPOINT)
         for step in ordered_steps(tuple(_CATALOG)):
@@ -260,6 +280,7 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
                 con.execute("BEGIN IMMEDIATE")
                 prior = _preflight_existing_schema(con, reference, plan)
                 if any(step.migration_id not in prior for step in plan):
+                    disk_admission = _require_disk_admission(path)
                     _preflight_integrity(con)
                 observed_data_version = con.execute("PRAGMA data_version").fetchone()
                 con.execute(CHECKPOINT)
@@ -276,6 +297,7 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
                     # An independent connection can change the database between
                     # per-step commits. Recheck under the new write lock before
                     # proceeding instead of reusing stale integrity evidence.
+                    disk_admission = _require_disk_admission(path)
                     current_data_version = con.execute("PRAGMA data_version").fetchone()
                     if current_data_version != observed_data_version:
                         _preflight_integrity(con)
@@ -289,4 +311,5 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
     return {"schema": "MSC-MASTER-STARTUP-MIGRATION-1.0",
             "applied": applied, "already_applied": existing,
             "covered_store": "master.db", "global_migrations_verified": False,
+            "disk_admission": disk_admission,
             "grants_authority": False}

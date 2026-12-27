@@ -158,3 +158,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-451 versioned common baseline closure](TRANSACTION_CLOSURES.md#pr37-451--performance-baseline-protocol-single-transaction-closure): two actual fixed synthetic workloads, source/resource/workload manifests and repeat variance, 17/17 checks. Forty-six local closures; deployed host acceptance pending.
 
 - [PR37-466 archive staging efficiency closure](TRANSACTION_CLOSURES.md#pr37-466--disk-efficiency-benchmark-single-transaction-closure): native review streams bounded expanded archive; exact receipt parity, no process disk writes observed, 54/54 checks. Forty-seven local closures; wider disk/host acceptance pending.
+
+- [PR37-374 migration disk reserve closure](TRANSACTION_CLOSURES.md#pr37-374--disk-exhaustion-control-single-transaction-closure): actual pending migration admission includes retained DB/sidecar estimate and reserve, 33/33 checks. Forty-eight local closures; other writes, calibration and host acceptance pending.

@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES, owned_path, OwnershipError
 from services.system.msc_master_inventory import component_inventory
+from services.system.msc_master_record_integrity import startup_record_review
 
 SCHEMA = "MSC-MASTER-BOOT-READINESS-1.0"
 READINESS_PATH = "/api/master/boot-readiness"
@@ -39,6 +40,15 @@ def check_local_stores(entrypoint, root):
                         table = connection.execute(
                             "SELECT name FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
                         status = "schema_readable" if table else "empty_schema"
+                        if filename == "master.db" and table:
+                            # A bounded sample is diagnostic, not a whole-store
+                            # integrity claim. A positively observed malformed
+                            # row holds this store without deleting or repairing it.
+                            connection.execute("PRAGMA query_only=ON")
+                            connection.execute("BEGIN")
+                            review = startup_record_review(connection)
+                            if review["malformed_sample_observed"]:
+                                status = "record_integrity_held"
                     finally:
                         connection.close()
             except (OSError, sqlite3.Error, OwnershipError, RuntimeError):

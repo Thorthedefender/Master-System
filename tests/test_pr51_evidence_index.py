@@ -65,9 +65,9 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 83)
-        self.assertEqual(report["local_engineering_not_closed"], 417)
-        self.assertEqual(report["additional_distinct_closure_checks"], 432)
+        self.assertEqual(report["local_engineering_closed"], 84)
+        self.assertEqual(report["local_engineering_not_closed"], 416)
+        self.assertEqual(report["additional_distinct_closure_checks"], 437)
         self.assertEqual(report["formal_verified"], 0)
         for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
@@ -461,7 +461,7 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
-        self.assertEqual(report["local_engineering_closed"],83)
+        self.assertEqual(report["local_engineering_closed"],84)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
             self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
@@ -527,7 +527,7 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["functional_integration"]["status"],"READ_ONLY_EVIDENCE_QUALITY_VIEW_PARTIAL")
         self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
         self.assertIn("effect/error-band receipts",row["disposition"]["remaining_gate"])
-        self.assertEqual(report["local_engineering_closed"],83)
+        self.assertEqual(report["local_engineering_closed"],84)
 
     def test_recovery_measurement_remains_partial_without_owner_objectives(self):
         report=INDEX.build_index(self.inputs)
@@ -537,7 +537,16 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["functional_integration"]["status"],"SYNTHETIC_RECOVERY_MEASUREMENT_PARTIAL")
         self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
         self.assertIn("owner-reviewed",row["disposition"]["remaining_gate"])
-        self.assertEqual(report["local_engineering_closed"],83)
+        self.assertEqual(report["local_engineering_closed"],84)
+
+    def test_private_telemetry_retention_closure_is_not_runtime_proof(self):
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-099"]
+        self.assertEqual(row["original_status"],"IMPLEMENTED_VALIDATION_PENDING")
+        self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(row["closure"]["new_selected_methods"],5)
+        self.assertEqual(row["closure"]["previous_methods_rerun"],0)
+        self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
+        self.assertIn("classifier",row["closure"]["scope_and_remaining_gate"])
 
     def test_unavailable_interface_metadata_closure_does_not_promote_runtime(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-042"]
@@ -670,7 +679,7 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
         self.assertEqual(row["functional_integration"]["status"],"CALENDAR_ATOMIC_PROJECTION_PARTIAL")
         self.assertEqual(report["transactions"]["PR37-458"]["local_engineering_status"],INDEX.CLOSED)
-        self.assertEqual(report["local_engineering_closed"],83)
+        self.assertEqual(report["local_engineering_closed"],84)
 
     def test_lifecycle_escalation_review_partial_not_closed(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-368"]

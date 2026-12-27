@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timezone
+import math
 
 from services.system.msc_master_ownership import ENTRYPOINTS
 from services.system.msc_master_inventory import component_inventory
@@ -70,6 +71,23 @@ def dependency_graph(rows, edges):
             "concerns": concerns, "impact_is_potential_not_observed": True}
 
 
+def _observation_metadata_valid(row):
+    age, ttl = row.get("evidence_age_seconds"), row.get("freshness_ttl_seconds")
+    revision, observed = row.get("source_revision"), row.get("last_observation_at")
+    if (type(age) not in (int, float) or type(ttl) not in (int, float)
+            or not 0 <= age < ttl
+            or not isinstance(revision, str) or not revision.strip() or len(revision) > 128
+            or not isinstance(observed, str) or len(observed) > 128):
+        return False
+    try:
+        if not math.isfinite(age) or not math.isfinite(ttl):
+            return False
+        stamp = datetime.fromisoformat(observed)
+        return stamp.tzinfo is not None and stamp.utcoffset() is not None
+    except (ValueError, OverflowError):
+        return False
+
+
 def topology_report(entrypoint, root, *, environ=None, cache=None):
     inventory = component_inventory(entrypoint, root, environ=environ, cache=cache)
     rows = [{"id": "master-system", "kind": "native_service", "implemented": True,
@@ -99,11 +117,16 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
     for row in rows:
         source = row.get("evidence")
         native = source == "native_health_http" and row.get("freshness") == "current"
-        age = row.get("evidence_age_seconds")
-        ttl = row.get("freshness_ttl_seconds")
-        current = (native and type(age) in (int,float) and type(ttl) in (int,float)
-                   and 0 <= age < ttl and bool(row.get("source_revision"))
-                   and bool(row.get("last_observation_at")))
+        current = native and _observation_metadata_valid(row)
+        invalid_metadata = native and not current
+        if invalid_metadata:
+            row["freshness"] = "unverified"
+            row["reachability"] = "unknown"
+            # A malformed supposed current observation cannot be emitted as
+            # authoritative metadata (including non-finite JSON numerics).
+            for field in ("evidence_age_seconds", "freshness_ttl_seconds",
+                          "source_revision", "last_observation_at"):
+                row[field] = None
         row["health_current"] = bool(current and row.get("health") in {"healthy","unhealthy"})
         if not current:
             row["health"] = "unknown"
@@ -118,7 +141,9 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
         row.setdefault("source_revision",None)
         row.setdefault("freshness","unverified")
         row.setdefault("evidence_age_seconds",None)
-        if row.get("freshness") == "stale":
+        if invalid_metadata:
+            row["blocked_reason"] = "invalid_observation_metadata"
+        elif row.get("freshness") == "stale":
             row["blocked_reason"] = "stale_observation"
         elif row.get("freshness") == "pending":
             row["blocked_reason"] = "probe_pending"

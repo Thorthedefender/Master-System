@@ -136,3 +136,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-464 resource retention closure](TRANSACTION_CLOSURES.md#pr37-464--long-run-leak-detection-single-transaction-closure): actual 6000-cycle synthetic native calendar probe tracked RSS, handles, threads and managed connections; 14/14 checks. Thirty-five local closures; deployed workload acceptance pending.
 
 - [PR37-463 allocation profiling closure](TRANSACTION_CLOSURES.md#pr37-463--allocation-profiling-single-transaction-closure): actual native timeline streams raw result rows; 34.2% lower traced peak allocation, 15.7–15.9% lower instrumented peak RSS, full output parity, 20/20 checks. Thirty-six local closures; broader host acceptance pending.
+
+- [PR37-039 topology dashboard closure](TRANSACTION_CLOSURES.md#pr37-039--topology-control-center-single-transaction-closure): actual native metadata guards and dashboard refresh/age/drilldown fixed, 30/30 selected checks. Thirty-seven local closures; real browser/peer and host acceptance pending.

@@ -31,7 +31,7 @@ test('valid current evidence displays revision and age',()=>{
   const html=render(sample());
   assert.match(html,/health: healthy/);
   assert.match(html,/revision: fixture:1/);
-  assert.match(html,/age: 1s/);
+  assert.match(html,/age: <span data-topology-age="0">1s<\/span>/);
 });
 test('elapsed expiration is independent of refresh',()=>{
   const html=render(sample(),31000);
@@ -56,7 +56,7 @@ test('malformed collections, null nodes and concerns hold safely',()=>{
   for(const extra of [{nodes:[null]},{nodes:{}},{edges:[null]},{concerns:{}},{concerns:[{node:'fixture-node',potential_dependents:4}]}]) unknown(render(sample(node(),extra)));
 });
 test('presentation escapes synthetic text and retains dependencies',()=>{
-  const html=render(sample(node({id:'<synthetic>'}),{edges:[{dependent:'<synthetic>',dependency:'<dependency>',source:'fixture'}]}));
+  const html=render(sample(node({id:'<synthetic>'}),{nodes:[node({id:'<synthetic>'}),node({id:'<dependency>',health_current:false,health:'unknown',freshness:'pending'})],edges:[{dependent:'<synthetic>',dependency:'<dependency>',source:'fixture'}]}));
   assert.match(html,/&lt;synthetic&gt;/);assert.match(html,/&lt;dependency&gt;/);assert.doesNotMatch(html,/<synthetic>/);
 });
 

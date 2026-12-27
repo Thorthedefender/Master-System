@@ -89,12 +89,22 @@
     const elapsed=(performance.now()-topologyReceived)/1000;
     const clockValid=Number.isFinite(elapsed)&&elapsed>=0;
     const concerns=new Map(report.concerns.map(x=>[x.node,x]));
-    panel.innerHTML=report.nodes.map(node=>{
+    const ids=new Set(report.nodes.map(n=>n.id));
+    if(concerns.size!==report.concerns.length||
+       report.edges.some(e=>!ids.has(e.dependent)||!ids.has(e.dependency))||
+       report.concerns.some(x=>!ids.has(x.node)||!text(x.reason)||x.potential_dependents.some(d=>!ids.has(d)))){
+      unavailable();return;
+    }
+    const expanded=new Set(Array.from(panel.querySelectorAll?.('details[data-topology-node][open]')||[],
+         item=>item.dataset.topologyNode));
+    panel.innerHTML=report.nodes.map((node,index)=>{
       const rawAge=node.evidence_age_seconds;
       const age=clockValid&&Number.isFinite(rawAge)&&rawAge>=0&&Number.isFinite(rawAge+elapsed)?rawAge+elapsed:null;
       const ttl=node.freshness_ttl_seconds;
       const ttlValid=Number.isFinite(ttl)&&ttl>0;
       const metadataValid=text(node.source_revision)&&text(node.last_observation_at)&&
+          node.source_revision.length<=128&&node.last_observation_at.length<=128&&
+          /(?:Z|[+-]\d{2}:\d{2})$/.test(node.last_observation_at)&&
           Number.isFinite(Date.parse(node.last_observation_at))&&age!==null&&ttlValid;
       const claimsCurrent=node.freshness==='current';
       const expired=claimsCurrent&&metadataValid&&age>=ttl;
@@ -103,21 +113,25 @@
       const unverified=claimsCurrent&&!current&&!expired;
       const health=current?node.health:'unknown';
       const freshness=expired?'stale':unverified?'unverified':node.freshness||'unknown';
-      const reason=expired?'observation expired':unverified?'current observation unverified':node.blocked_reason||concerns.get(node.id)?.reason||'none observed';
+      const reason=expired?'observation expired':unverified?'current observation unverified':node.blocked_reason||concerns.get(node.id)?.reason||(current?'none observed':'health unverified');
       const impact=(concerns.get(node.id)?.potential_dependents||[]).join(', ')||'—';
       const links=report.edges.filter(e=>e.dependent===node.id).map(e=>e.dependency+' ('+e.source+')').join(', ')||'—';
-      return `<details class="item"><summary><strong>${esc(node.id)}</strong> · health: ${esc(health)} · ${esc(freshness)} · ${esc(reason)}</summary><div>Source: ${esc(node.last_observation_source||node.evidence||'unverified')} · revision: ${esc(node.source_revision||'—')}</div><div>Last observation: ${esc(stamp(node.last_observation_at))} · age: ${age===null?'unknown':esc(Math.floor(age))+'s'}</div><div>Reachability: ${esc(expired||unverified?'unknown':node.reachability)} · storage: ${esc(node.storage||'—')}</div><div>Dependencies: ${esc(links)}</div><div>Potential dependents: ${esc(impact)}</div></details>`;
+      return `<details class="item" data-topology-node="${esc(node.id)}"${expanded.has(node.id)?' open':''}><summary><strong>${esc(node.id)}</strong> · health: ${esc(health)} · ${esc(freshness)} · ${esc(reason)}</summary><div>Source: ${esc(node.last_observation_source||node.evidence||'unverified')} · revision: ${esc(node.source_revision||'—')}</div><div>Last observation: ${esc(stamp(node.last_observation_at))} · age: <span data-topology-age="${index}">${age===null?'unknown':esc(Math.floor(age))+'s'}</span></div><div>Reachability: ${esc(expired||unverified||node.freshness==='stale'||node.freshness==='pending'?'unknown':node.reachability)} · storage: ${esc(node.storage||'—')}</div><div>Dependencies: ${esc(links)}</div><div>Potential dependents: ${esc(impact)}</div></details>`;
     }).join('')||'<div class="notice">No topology nodes observed.</div>';
   }
-  async function refresh({quiet=false}={}){
-    const epoch=++refreshEpoch;
+  function loadTopology(epoch){
     topologySample=null;renderTopology();
     const topologyStarted=performance.now();
-    req('/api/master/topology').then(report=>{
-      if(epoch===refreshEpoch&&report?.schema==='MSC-MASTER-TOPOLOGY-1.0'&&Array.isArray(report.nodes)&&report.nodes.length<=128&&Array.isArray(report.edges)&&report.edges.length<=256){
+    return req('/api/master/topology').then(report=>{
+      if(epoch!==refreshEpoch)return;
+      if(report?.schema==='MSC-MASTER-TOPOLOGY-1.0'&&Array.isArray(report.nodes)&&report.nodes.length<=128&&Array.isArray(report.edges)&&report.edges.length<=256){
         topologySample=report;topologyReceived=topologyStarted;renderTopology();
       }
     }).catch(()=>{if(epoch===refreshEpoch){topologySample=null;renderTopology();}});
+  }
+  async function refresh({quiet=false}={}){
+    const epoch=++refreshEpoch;
+    loadTopology(epoch);
     if(!quiet)$('message').textContent='Refreshing dashboard…';
     const results=await Promise.allSettled([
       req('/api/master/status'),req('/api/master/health'),req('/api/master/decisions'),req('/api/master/proposals'),
@@ -163,7 +177,18 @@
               health:'unknown',reachability:'unknown',
               blocked_reason:valid?'observation expired':'current observation unverified'};
     });
-    if(changed){topologySample={...report,nodes};renderTopology();}
+    if(changed){topologySample={...report,nodes};renderTopology();return;}
+    // Keep visible ages moving without replacing details, losing expansion or
+    // fetching/recomputing the topology between samples.
+    const panel=$('topology-evidence');
+    for(const label of panel.querySelectorAll?.('[data-topology-age]')||[]){
+      const index=Number(label.dataset.topologyAge),node=nodes[index];
+      if(!Number.isInteger(index)||index<0||!node)continue;
+      const age=node.evidence_age_seconds;
+      const valid=clockValid&&Number.isFinite(age)&&age>=0&&Number.isFinite(age+elapsed);
+      const next=valid?Math.floor(age+elapsed)+'s':'unknown';
+      if(label.textContent!==next)label.textContent=next;
+    }
   }
   setInterval(refreshTopologyAge,1000);
   ensureUpdatesNav();ensureUpdateNode();ensureDrawer();bindNodeCards();$('refresh').onclick=()=>refresh().catch(e=>$('message').textContent=`Refresh failed: ${e.message}`);$('health').onclick=runHealth;$('scan').onclick=scanIngest;$('auto').onclick=toggleAuto;refresh().catch(e=>$('message').textContent=`Initial load failed: ${e.message}`);

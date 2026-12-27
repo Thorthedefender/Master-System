@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "0245b6e90f4da634bc9c0300e5abf4ad99a60199",
+    "TRANSACTION_CLOSURES.md": "86f75d2d1ed2afabee33fa97e8ad3a40aaa6bd0d",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -95,8 +95,9 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Native snapshot/restore and migration admission, host/owner acceptance pending",
     },
 }
-COMPLETED_PARTIAL_CLOSURES = {"PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
+COMPLETED_PARTIAL_CLOSURES = {"PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-039": ("TRANSACTION_CLOSURES.md", 7, 23, "Actual native topology metadata and dashboard refresh/age/expanded drilldown; actual browser/peer/host pending"),
     "PR37-463": ("TRANSACTION_CLOSURES.md", 5, 15, "Actual native calendar timeline allocation reduction measured with full ordered result parity, instrumented peak RSS; wider host acceptance pending"),
     "PR37-464": ("TRANSACTION_CLOSURES.md", 5, 9, "Actual bounded synthetic calendar resource-retention probe with steady-state RSS slope and final handle/thread/connection release; wider host acceptance pending"),
     "PR37-454": ("TRANSACTION_CLOSURES.md", 4, 10, "Actual bounded synthetic calendar replay volume, unique events/effects and retained bytes; broader event fabric and host pending"),

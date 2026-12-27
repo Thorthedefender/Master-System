@@ -539,6 +539,12 @@ class CalendarStore:
                 (source_kind, source_ref),
             ).fetchone()
             if existing is not None:
+                # Source identity is globally unique in the existing schema,
+                # but a replay receipt belongs to its exact calendar/person.
+                # Hold cross-scope conflicts, without returning the other row
+                # or creating a second record under the same source identity.
+                if existing["calendar_id"] != calendar_id or existing["person_id"] != person_id:
+                    raise ValueError("calendar_event_source_scope_conflict")
                 return self._event_detail(c, existing, deduplicated=True)
 
             if supersedes_id:
@@ -817,6 +823,7 @@ class CalendarStore:
         source_ref = str(source_ref or "").strip()
         if not source_kind or not source_ref:
             raise ValueError("source_kind and source_ref are required")
+        candidate_person = str(person_id).strip() if person_id else None
         ts = now()
         with self._managed_connect() as c:
             existing = c.execute(
@@ -824,6 +831,8 @@ class CalendarStore:
                 (source_kind, source_ref),
             ).fetchone()
             if existing is not None:
+                if existing["person_id"] != candidate_person:
+                    raise ValueError("calendar_candidate_source_scope_conflict")
                 return self._candidate_row(existing)
             candidate_id = "cal-candidate-" + uuid.uuid4().hex
             c.execute(
@@ -837,7 +846,7 @@ class CalendarStore:
                 """,
                 (
                     candidate_id,
-                    str(person_id).strip() if person_id else None,
+                    candidate_person,
                     kind, title[:500], start_at, end_at, all_day_int,
                     timezone[:120],
                     str(location)[:1000] if location else None,

@@ -76,6 +76,27 @@ def _classification(subsystem, fault_kind, reproduction):
 
 REPRODUCTION_STATES = frozenset({"REPRODUCED", "NOT_REPRODUCED", "UNCONFIRMED"})
 INPUT_FIELDS = frozenset({"subsystem", "fault_kind", "reproduction"})
+IMPACT_FIELDS = INPUT_FIELDS | {"declared_impact"}
+IMPACT_STATES = frozenset({"UNKNOWN", "LOW", "MODERATE", "HIGH"})
+IMPACT_SCHEMA = "MSC-LOCAL-FAULT-IMPACT-REVIEW-1.0"
+
+
+def _impact_review(subsystem, fault_kind, reproduction, declared_impact):
+    """Advisory display priority; does not authoritatively measure impact."""
+    classification = _classification(subsystem, fault_kind, reproduction)
+    if declared_impact == "HIGH":
+        priority, reason = "urgent_review", "DECLARED_HIGH_IMPACT_UNVERIFIED"
+    elif classification["provisional_severity"] == "urgent_review":
+        priority, reason = "urgent_review", "EXISTING_URGENT_CLASSIFICATION"
+    elif classification["category"] == "unclassified":
+        priority, reason = "manual_triage", "UNCLASSIFIED_REPORT"
+    else:
+        priority, reason = "review_required", "IMPACT_NOT_INDEPENDENTLY_MEASURED"
+    return {"schema": IMPACT_SCHEMA, "declared_impact": declared_impact,
+            "measurement_status": "unverified", "impact_verified": False,
+            "review_priority": priority, "reason_code": reason,
+            "authorizes_action": False}
+
 
 
 def _label(value: Any, field: str) -> str:
@@ -93,13 +114,17 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
     """
     if not isinstance(request, Mapping):
         raise ValueError(ERROR + ": requires an object")
-    if set(request) != INPUT_FIELDS:
-        raise ValueError(ERROR + ": requires exactly subsystem, fault_kind and reproduction")
+    if set(request) not in (INPUT_FIELDS, IMPACT_FIELDS):
+        raise ValueError(ERROR + ": requires subsystem, fault_kind, reproduction and optional declared_impact")
     subsystem = _label(request["subsystem"], "subsystem")
     fault_kind = _label(request["fault_kind"], "fault_kind")
     reproduction = _label(request["reproduction"], "reproduction")
     if reproduction not in REPRODUCTION_STATES:
         raise ValueError(ERROR + ": unsupported reproduction state")
+
+    declared_impact = _label(request.get("declared_impact", "UNKNOWN"), "declared_impact")
+    if declared_impact not in IMPACT_STATES:
+        raise ValueError(ERROR + ": unsupported declared impact")
 
     known = subsystem in OWNER_ROUTES and fault_kind in FAULT_KINDS
     safety = fault_kind in SAFETY_KINDS
@@ -123,6 +148,7 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
         "source_ref": "Learning Thor C03 / local-fault router",
         "status": status,
         "fault_classification": _classification(subsystem, fault_kind, reproduction),
+        "impact_review": _impact_review(subsystem, fault_kind, reproduction, declared_impact),
         "routing_disposition": "LOCAL_CANDIDATE_ONLY" if known else "UNROUTABLE",
         "subsystem": subsystem if known else "UNCLASSIFIED",
         "fault_kind": fault_kind if fault_kind in FAULT_KINDS else "UNCLASSIFIED",

@@ -128,6 +128,75 @@ def _fault_correlation(projected):
     return result
 
 
+# Fixed explanatory review prerequisites, not instructions to run a repair.
+_ESCALATION_PREREQUISITES = MappingProxyType({
+    "local_degraded": ("independent_readiness_evidence_required",),
+    "local_store_check_timeout": ("store_readiness_observation_required",),
+    "local_store_check_failed": ("store_integrity_review_required",),
+    "required_local_store_unavailable": ("required_store_availability_review_required",),
+    "bind_failed": ("local_startup_diagnostic_review_required",),
+    "startup_failed": ("local_startup_diagnostic_review_required",),
+    "serve_failed": ("service_diagnostic_review_required",),
+    "shutdown_failed": ("shutdown_evidence_review_required",),
+    "request_and_worker_timeout": ("request_drain_evidence_required", "worker_stop_evidence_required"),
+    "request_drain_timeout": ("request_drain_evidence_required",),
+    "worker_stop_timeout": ("worker_stop_evidence_required",),
+    "recovered_unclean_generation": ("prior_generation_reconciliation_evidence_required",),
+})
+
+
+def _escalation_review(projected):
+    """Summarize only typed journal evidence already in the bounded read view.
+
+    A lifecycle transition is not a repair attempt. Historical warnings do not
+    establish present availability, successful containment, or an authorized
+    recovery operation. No payload, exception text, or executable action.
+    """
+    report = {"schema": "MSC-LIFECYCLE-ESCALATION-REVIEW-1.0",
+              "status": "unavailable" if projected is None else "sampled",
+              "complete_history": False, "live_status_verified": False,
+              "repair_attempts": None, "recovery_authorized": False,
+              "execution_performed": False, "grants_authority": False,
+              "operations": None}
+    if projected is None:
+        return report
+    groups = {}
+    for row in projected:
+        if row is None:
+            report["status"] = "partial"
+            continue
+        key = (row["generation"], row["entrypoint"])
+        groups.setdefault(key, []).append(row)
+    operations = []
+    for (generation, component), rows in groups.items():
+        blockers = [row for row in rows if row["reason"] in _ESCALATION_PREREQUISITES]
+        if not blockers:
+            continue
+        newest = rows[0]
+        blocker_receipts = [{"receipt_id": row["receipt_id"], "stage": row["stage"],
+                             "reason": row["reason"]} for row in blockers]
+        prerequisites = sorted({item for row in blockers
+                                for item in _ESCALATION_PREREQUISITES[row["reason"]]})
+        operations.append({
+            "generation": generation, "component": component,
+            "latest_sampled_stage": newest["stage"],
+            "latest_sampled_receipt_id": newest["receipt_id"],
+            "blocker_receipts": blocker_receipts,
+            "recorded_lifecycle_steps": [{"receipt_id": row["receipt_id"],
+                                          "stage": row["stage"], "reason": row["reason"]}
+                                         for row in rows],
+            "unverified_prerequisites": prerequisites,
+            "review_disposition": "historical_review_required" if newest["stage"] == "stopped"
+                                  else "manual_evidence_review_required",
+            "repair_attempts": None, "recovery_verified": False,
+            "recovery_preview": {"status": "held",
+                                 "reason": "independent_owner_review_and_evidence_required",
+                                 "selected_action": None},
+        })
+    report["operations"] = operations
+    return report
+
+
 class LifecycleCoordinator:
     def __init__(self, root, entrypoint):
         if entrypoint not in ENTRYPOINTS:
@@ -276,6 +345,7 @@ class LifecycleCoordinator:
                         "receipts": [row for row in projected if row is not None],
                         "sampled_rows":len(projected),"invalid_sampled_rows":invalid,
                         "fault_correlation": _fault_correlation(projected),
+                        "escalation_review": _escalation_review(projected),
                         "more_retained": len(rows) > TIMELINE_LIMIT,
                         "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
                         "complete_history": False,"live_status_verified":False,
@@ -283,6 +353,7 @@ class LifecycleCoordinator:
         except (OSError, sqlite3.Error):
             return {"status": "unavailable", "receipts": [], "more_retained": None,
                     "fault_correlation": _fault_correlation(None),
+                    "escalation_review": _escalation_review(None),
                     "sampled_rows":None,"invalid_sampled_rows":None,"live_status_verified":False,
                     "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
                     "complete_history": False}
@@ -302,4 +373,5 @@ def unmanaged_lifecycle(entrypoint):
     return {"schema": SCHEMA, "entrypoint": entrypoint, "stage": "unmanaged",
             "generation": None, "grants_authority": False,
             "timeline": {"status": "unmanaged", "receipts": [], "complete_history": False,
-                                 "fault_correlation": _fault_correlation(None)}}
+                                 "fault_correlation": _fault_correlation(None),
+                                 "escalation_review": _escalation_review(None)}}

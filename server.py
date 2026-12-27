@@ -34,7 +34,7 @@ from services.system.msc_master_inventory import INVENTORY_PATH, component_inven
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
 from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
 from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
-from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
+from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot, liveness_probe_contract
 from services.system.msc_master_lifecycle import LIFECYCLE_PATH, unmanaged_lifecycle
 from services.system.msc_capability_health import HEALTH_MATRIX_PATH, capability_health
 from services.system.msc_master_degraded_policy import POLICY_PATH, WORLD_READ, degraded_policy, independent_world_read
@@ -701,7 +701,10 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, runtime_contract(self.runtime_entrypoint))
         if u.path == '/api/health':
             status, payload = api('GET', u.path, {})
-            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot(), 'health_is_liveness': True})
+            boot = self._boot_snapshot()
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint),
+                                      'boot_readiness': boot, 'health_is_liveness': True,
+                                      'probe_contract': liveness_probe_contract(boot, status == 200 and payload.get('ok') is True)})
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{},query=u.query); return self.json(status,p)
         if u.path.startswith('/assets/'):

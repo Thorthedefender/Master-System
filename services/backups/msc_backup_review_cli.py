@@ -20,7 +20,8 @@ import tarfile
 import zlib
 
 from services.backups.msc_backup_manifest_review import (
-    SCHEMA as BYTE_SCHEMA, MAX_TOTAL_BYTES, review_backup_bytes,
+    SCHEMA as BYTE_SCHEMA, MAX_TOTAL_BYTES, MAX_MANIFEST_FIELDS, review_backup_bytes,
+    manifest_structure_within_budget, _unique,
 )
 from services.system.msc_master_migration_preflight import review_historical_snapshot
 from services.system.msc_master_ownership import ENTRYPOINTS, STORES
@@ -274,14 +275,50 @@ def main(argv=None, *, stdout=None):
             raise ReviewError("independent_manifest_pin_required")
         if args.rehearse_copy and not args.sqlite_integrity:
             raise ReviewError("copy_rehearsal_requires_sqlite_integrity")
+        # Reject invalid independent review input before reading/decompressing
+        # a potentially large archive. The later exact generated comparison
+        # still binds every byte and store; this is admission only.
+        supplied = None
+        if args.operation == "verify":
+            supplied = _bounded_file(args.manifest, MAX_MANIFEST_BYTES)
+            if (_sha(supplied) != args.manifest_sha256 or
+                    not manifest_structure_within_budget(supplied, depth_limit=4,
+                                                         field_limit=6 + MAX_MANIFEST_FIELDS)):
+                raise ReviewError("manifest_or_inventory_mismatch")
+            try:
+                candidate = json.loads(supplied.decode("ascii"), object_pairs_hook=_unique)
+                if (type(candidate) is not dict or set(candidate) !=
+                        {"schema", "archive_sha256", "root", "profile", "store_bytes", "scope"}
+                        or candidate["schema"] != SCHEMA or candidate["archive_sha256"] != args.archive_sha256
+                        or candidate["root"] != args.root or candidate["profile"] != args.profile
+                        or candidate["scope"] != "declared_master_stores_only"
+                        or type(candidate["store_bytes"]) is not dict
+                        or _canonical(candidate) + b"\n" != supplied):
+                    raise ValueError("invalid_manifest_shape")
+                metadata = candidate["store_bytes"]
+                if (set(metadata) != {"schema", "stores"} or metadata["schema"] != BYTE_SCHEMA
+                        or type(metadata["stores"]) is not dict
+                        or set(metadata["stores"]) != set(_required(args.profile).values())):
+                    raise ValueError("invalid_manifest_inventory")
+                total = 0
+                for entry in metadata["stores"].values():
+                    if (type(entry) is not dict or set(entry) != {"sha256", "byte_length"}
+                            or type(entry["sha256"]) is not str or not _SHA.fullmatch(entry["sha256"])
+                            or type(entry["byte_length"]) is not int
+                            or not 0 <= entry["byte_length"] <= MAX_TOTAL_BYTES):
+                        raise ValueError("invalid_manifest_entry")
+                    total += entry["byte_length"]
+                    if total > MAX_TOTAL_BYTES:
+                        raise ValueError("manifest_store_budget_exceeded")
+            except (ValueError, TypeError, RecursionError, UnicodeError):
+                raise ReviewError("manifest_or_inventory_mismatch") from None
         archive = _bounded_file(args.archive, MAX_ARCHIVE_BYTES)
         generated, stores, required, byte_manifest = _review_archive(
             archive, args.archive_sha256, args.root, args.profile)
         if args.operation == "prepare":
             stdout.write(generated.decode("ascii"))
             return 0
-        supplied = _bounded_file(args.manifest, MAX_MANIFEST_BYTES)
-        if _sha(supplied) != args.manifest_sha256 or generated != supplied:
+        if generated != supplied:
             raise ReviewError("manifest_or_inventory_mismatch")
         raw_manifest = _canonical(byte_manifest)
         checked = review_backup_bytes(raw_manifest, expected_manifest_sha256=_sha(raw_manifest),

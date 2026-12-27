@@ -33,7 +33,7 @@ EVIDENCE_PINS = {
     "BATCH_02_SOURCE_PINS.json": "4c2bd10df2e5dcc354dba3dc01b8d796090edea4",
     "REPAIR_BATCH_03.md": "09071a5629c8bf88b57e4b85fccf8aa6eba389e6",
     "REPAIR_BATCH_04.md": "72b0188569e2dc62bb3b7a0f18e9b6dc216ab344",
-    "TRANSACTION_CLOSURES.md": "86f75d2d1ed2afabee33fa97e8ad3a40aaa6bd0d",
+    "TRANSACTION_CLOSURES.md": "fbf577dccbc2f684e09b075dc004918bf1512091",
     "TRANSACTION_CLOSURES_BATCH_24.md": "caec8fef0ed5db26ecc416d32f6aee307c88f31b",
     "TRANSACTION_CLOSURES_BATCH_23.md": "e557fd92aacc230ac8e50b164e1bf9398c9014ee",
     "TRANSACTION_CLOSURES_BATCH_22.md": "8213a97f9ce037e0aac92569392cf9e27b046cdc",
@@ -97,6 +97,7 @@ FUNCTIONAL_INTEGRATIONS = {
 }
 COMPLETED_PARTIAL_CLOSURES = {"PR37-039": "TRANSACTION_CLOSURES.md", "PR37-035": "TRANSACTION_CLOSURES.md", "PR37-037": "TRANSACTION_CLOSURES.md"}
 LOCAL_CLOSURES = {
+    "PR37-430": ("TRANSACTION_CLOSURES.md", 5, 34, "Actual bounded backup manifest admission rejects oversize/deep/wide input before decoding or archive work; wider host acceptance pending"),
     "PR37-039": ("TRANSACTION_CLOSURES.md", 7, 23, "Actual native topology metadata and dashboard refresh/age/expanded drilldown; actual browser/peer/host pending"),
     "PR37-463": ("TRANSACTION_CLOSURES.md", 5, 15, "Actual native calendar timeline allocation reduction measured with full ordered result parity, instrumented peak RSS; wider host acceptance pending"),
     "PR37-464": ("TRANSACTION_CLOSURES.md", 5, 9, "Actual bounded synthetic calendar resource-retention probe with steady-state RSS slope and final handle/thread/connection release; wider host acceptance pending"),
@@ -137,7 +138,7 @@ LOCAL_CLOSURES = {
 }
 # Explicitly reviewed standalone report; do not manufacture prior batch evidence.
 STANDALONE_LOCAL_CLOSURES = {"PR37-024": "TRANSACTION_CLOSURES_BATCH_13.md"}
-STANDALONE_OPEN_CLOSURES = {"PR37-463": "TRANSACTION_CLOSURES.md", "PR37-464": "TRANSACTION_CLOSURES.md", "PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-386": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-439": "TRANSACTION_CLOSURES.md", "PR37-454": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-459": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md", "PR37-489": "TRANSACTION_CLOSURES.md"}
+STANDALONE_OPEN_CLOSURES = {"PR37-430": "TRANSACTION_CLOSURES.md", "PR37-463": "TRANSACTION_CLOSURES.md", "PR37-464": "TRANSACTION_CLOSURES.md", "PR37-286": "TRANSACTION_CLOSURES.md", "PR37-373": "TRANSACTION_CLOSURES.md", "PR37-386": "TRANSACTION_CLOSURES.md", "PR37-392": "TRANSACTION_CLOSURES.md", "PR37-393": "TRANSACTION_CLOSURES.md", "PR37-439": "TRANSACTION_CLOSURES.md", "PR37-454": "TRANSACTION_CLOSURES.md", "PR37-456": "TRANSACTION_CLOSURES.md", "PR37-457": "TRANSACTION_CLOSURES.md", "PR37-459": "TRANSACTION_CLOSURES.md", "PR37-460": "TRANSACTION_CLOSURES.md", "PR37-489": "TRANSACTION_CLOSURES.md"}
 CLOSED = "LOCAL_ENGINEERING_CLOSED"
 HEX = re.compile(r"[0-9a-f]{40}")
 ID = re.compile(r"PR37-[0-9]{3}")

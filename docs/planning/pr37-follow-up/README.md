@@ -138,3 +138,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-463 allocation profiling closure](TRANSACTION_CLOSURES.md#pr37-463--allocation-profiling-single-transaction-closure): actual native timeline streams raw result rows; 34.2% lower traced peak allocation, 15.7–15.9% lower instrumented peak RSS, full output parity, 20/20 checks. Thirty-six local closures; broader host acceptance pending.
 
 - [PR37-039 topology dashboard closure](TRANSACTION_CLOSURES.md#pr37-039--topology-control-center-single-transaction-closure): actual native metadata guards and dashboard refresh/age/drilldown fixed, 30/30 selected checks. Thirty-seven local closures; real browser/peer and host acceptance pending.
+
+- [PR37-430 backup input admission closure](TRANSACTION_CLOSURES.md#pr37-430--resourceinput-validation-single-transaction-closure): bounded manifest size/depth/field budget before JSON decode and expensive archive work, 39/39 checks. Thirty-eight local closures; wider host acceptance pending.

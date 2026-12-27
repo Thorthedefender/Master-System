@@ -13,6 +13,7 @@ SCHEMA = "MSC-BACKUP-BYTE-REVIEW-1.0"
 MAX_MANIFEST_BYTES = 65536
 MAX_STORES = 128
 MAX_TOTAL_BYTES = 64 * 1024 * 1024
+MAX_MANIFEST_FIELDS = 2 + 3 * MAX_STORES
 _NAME = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -24,6 +25,45 @@ def _unique(pairs):
             raise ValueError("duplicate_manifest_key")
         result[key] = value
     return result
+
+
+def manifest_structure_within_budget(raw, *, depth_limit, field_limit):
+    """Linear nonallocating structure scan before JSON decoding.
+
+    Both review schemas contain only JSON objects, scalar values and strings.
+    Ignore delimiters inside quoted/escaped strings; JSON decoding still
+    validates grammar and duplicates. No actual payload is included in errors.
+    """
+    if type(raw) is not bytes or not 1 <= len(raw) <= MAX_MANIFEST_BYTES:
+        return False
+    depth = fields = 0
+    quoted = escaped = False
+    for byte in raw:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif byte == 92:
+                escaped = True
+            elif byte == 34:
+                quoted = False
+        elif byte == 34:
+            quoted = True
+        elif byte == 123:
+            depth += 1
+            if depth > depth_limit:
+                return False
+        elif byte == 125:
+            depth -= 1
+            if depth < 0:
+                return False
+        elif byte == 58:
+            fields += 1
+            if fields > field_limit:
+                return False
+        elif byte in (91, 93):
+            # Arrays are absent from both fixed object schemas.
+            return False
+    return depth == 0 and not quoted and not escaped
 
 
 def _digest(value):
@@ -52,6 +92,8 @@ def review_backup_bytes(manifest, *, expected_manifest_sha256, required_stores, 
         return _held("invalid_manifest_input")
     if _digest(manifest) != expected_manifest_sha256:
         return _held("manifest_pin_mismatch")
+    if not manifest_structure_within_budget(manifest, depth_limit=3, field_limit=MAX_MANIFEST_FIELDS):
+        return _held("manifest_structure_budget_exceeded")
     try:
         value = json.loads(manifest.decode("ascii"), object_pairs_hook=_unique)
         if (type(value) is not dict or set(value) != {"schema", "stores"}
@@ -71,7 +113,7 @@ def review_backup_bytes(manifest, *, expected_manifest_sha256, required_stores, 
                 return _held("invalid_store_metadata")
     except (ValueError, TypeError, RecursionError, UnicodeError):
         return _held("invalid_manifest_encoding")
-    if type(stores) is not dict or set(stores) != set(required_stores):
+    if type(stores) is not dict or len(stores) != len(required_stores) or set(stores) != set(required_stores):
         return _held("supplied_inventory_mismatch")
     if any(type(data) is not bytes for data in stores.values()):
         return _held("invalid_store_bytes")

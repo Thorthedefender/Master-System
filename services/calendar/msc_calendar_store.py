@@ -10,6 +10,8 @@ from __future__ import annotations
 import datetime
 import hashlib
 import re
+import shutil
+import stat
 from contextlib import closing, contextmanager
 import threading
 from time import monotonic
@@ -39,6 +41,10 @@ BATCH_MAX_RECORDS = 8
 BATCH_MAX_SECONDS = 4.0
 BATCH_UNIT_SECONDS = 0.75
 BATCH_BUSY_TIMEOUT_MS = 250
+# Conservative engineering reserve for new bounded plain-event units only.
+BATCH_DISK_RESERVE_BYTES = 32 * 1024 * 1024
+BATCH_MIN_WRITE_ESTIMATE = 4 * 1024 * 1024
+BATCH_FIXED_WRITE_OVERHEAD = 1024 * 1024
 AUDIT_GENESIS = "0" * 64
 AUDIT_REVIEW_LIMIT = 10000
 AUDIT_SHA = re.compile(r"[0-9a-f]{64}\Z")
@@ -83,6 +89,12 @@ def calendar_capability_inventory() -> dict[str, Any]:
 
 def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+class BatchCapacityHeld(ValueError):
+    def __init__(self, report):
+        super().__init__(report["reason"])
+        self.report = report
 
 
 class CalendarStore:
@@ -504,6 +516,50 @@ class CalendarStore:
         item["metadata"] = self._decode(item.pop("metadata_json"))
         return item
 
+    def batch_capacity_preview(self) -> dict[str, Any]:
+        """Observe local capacity without selecting cleanup or claiming reservation.
+
+        A conservative estimate for one bounded plain-event unit, not a
+        physical quota or SQLite worst-case guarantee. No records enumerated,
+        no eligibility inferred, no deletion or other authority conferred.
+        """
+        result = {"schema":"MSC-CALENDAR-BATCH-CAPACITY-1.0", "status":"held",
+                  "reason":"disk_capacity_observation_unavailable",
+                  "required_reserve_bytes":BATCH_DISK_RESERVE_BYTES,
+                  "observed_available_bytes":None, "required_available_bytes":None,
+                  "existing_store_bytes":None, "observed_sidecar_bytes":None,
+                  "estimated_pending_write_bytes":None,
+                  "retention_eligible_bytes":None, "deletion_authorized":False,
+                  "space_reserved":False, "physical_capacity_guaranteed":False,
+                  "grants_authority":False}
+        def size(path, *, required=False):
+            try:
+                item = path.lstat()
+            except FileNotFoundError:
+                if required:
+                    raise
+                return 0
+            if not stat.S_ISREG(item.st_mode) or item.st_nlink != 1:
+                raise ValueError("invalid_calendar_capacity_object")
+            return item.st_size
+        try:
+            main = size(self.db_path, required=True)
+            sidecars = sum(size(Path(str(self.db_path) + extension))
+                           for extension in ("-wal", "-journal", "-shm"))
+            free = shutil.disk_usage(self.db_path.parent).free
+            if type(free) is not int or free < 0:
+                raise ValueError("invalid_calendar_capacity")
+            estimate = max(BATCH_MIN_WRITE_ESTIMATE,
+                           2 * (main + sidecars) + BATCH_FIXED_WRITE_OVERHEAD)
+            required = BATCH_DISK_RESERVE_BYTES + estimate
+        except (OSError, ValueError, TypeError):
+            return result
+        return {**result, "status":"admitted" if free >= required else "held",
+                "reason":None if free >= required else "disk_reserve_insufficient",
+                "observed_available_bytes":free, "required_available_bytes":required,
+                "existing_store_bytes":main, "observed_sidecar_bytes":sidecars,
+                "estimated_pending_write_bytes":estimate}
+
     def add_event(
         self,
         *,
@@ -583,6 +639,14 @@ class CalendarStore:
                 if _batch_receipt_only:
                     return self._batch_event_receipt(c, existing, actor, True)
                 return self._event_detail(c, existing, deduplicated=True)
+
+            # Batch units already hold the writer reservation, and a verified
+            # replay has returned above without requiring new capacity. Hold
+            # before the first new effect; never attempt cleanup to make room.
+            if _batch_receipt_only:
+                capacity = self.batch_capacity_preview()
+                if capacity["status"] != "admitted":
+                    raise BatchCapacityHeld(capacity)
 
             if supersedes_id:
                 prior = c.execute(
@@ -705,7 +769,7 @@ class CalendarStore:
         digest = hashlib.sha256(raw).hexdigest()
         if expected_batch_sha256 is not None and expected_batch_sha256 != digest:
             raise ValueError("calendar_batch_checkpoint_mismatch")
-        receipts, reason = [], None
+        receipts, reason, capacity_hold = [], None, None
         deadline = monotonic() + BATCH_MAX_SECONDS
         for index, row in enumerate(normalized):
             if monotonic() >= deadline:
@@ -716,6 +780,10 @@ class CalendarStore:
                     source_kind=source_kind, actor=actor, event_kind="event", **row,
                     _batch_deadline=min(deadline, monotonic() + BATCH_UNIT_SECONDS),
                     _batch_receipt_only=True)
+            except BatchCapacityHeld as error:
+                capacity_hold = error.report
+                reason = capacity_hold["reason"]
+                break
             except (ValueError, KeyError, sqlite3.Error):
                 reason = "record_held"
                 break
@@ -736,7 +804,7 @@ class CalendarStore:
                              "replayed":event["deduplicated"],
                              "audit_receipt_sha256":event["audit_receipt_sha256"]})
         return {"schema":"MSC-CALENDAR-BATCH-1.0", "status":"complete" if reason is None else "held",
-                "reason":reason, "batch_sha256":digest, "receipts":receipts,
+                "reason":reason, "capacity_hold":capacity_hold, "batch_sha256":digest, "receipts":receipts,
                 "next_index":len(receipts), "record_count":len(normalized),
                 "transaction_max_records":1, "busy_limit_ms":BATCH_BUSY_TIMEOUT_MS,
                 "cooperative_unit_budget_ms":int(BATCH_UNIT_SECONDS * 1000),

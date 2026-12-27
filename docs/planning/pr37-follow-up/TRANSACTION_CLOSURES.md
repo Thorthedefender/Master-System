@@ -83,7 +83,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 
 | PR37-483 | LOCAL_ENGINEERING_CLOSED — manual native fresh-store versus existing-store migration/readiness benchmark, three paired fixtures | Cold OS cache, process/runtime startup and deployed host acceptance pending. |
 
-**Local engineering closures: 56/500. Formal VERIFIED: 0/500.** Twenty-three were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+| PR37-032 | LOCAL_ENGINEERING_CLOSED — actual bounded lifecycle timeline retains typed fault receipts, marks invalid rows without altering journal | Native process/worker stop, bootstrap and deployed-host acceptance pending. |
+
+**Local engineering closures: 57/500. Formal VERIFIED: 0/500.** Twenty-four were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -453,3 +455,9 @@ Local benchmark scope: actual registered Master database startup migrations and 
 Actual isolated measurement: fresh total 10.45–14.45 ms, existing total 11.01–11.81 ms; all three pairs retained exact checkpoint projections; no timing improvement claim. Four new and 16 prior fixture checks passed (20/20), including migration denial before readiness, held readiness and unsupported CLI inputs. No fixed host timing budget, process launch, actual services, OS cache claim or owner path. Synthetic evidence gate holds formal host acceptance.
 
 Source pins: command `9523789f70c337bac0e9f851b482a3df5de5d710`, label `3497a43169ad76ecc5ff8bf5e85676153452881c`, tests `fdf4430f11ef13403bf52ee65037aa15abaff8d6`. Deployed cold startup and formal acceptance remain pending.
+
+## PR37-032 — Lifecycle evidence
+
+Original local journal scope: structured start/readiness/stop/fault timeline, bounded retention and failed stop visible. Native lifecycle snapshot now validates the fixed receipt vocabulary/field types, labels receipt-ID order rather than wall chronology, and reports the sampled/invalid rows separately. Invalid sampled receipts are omitted, unaffected valid receipts remain visible with partial status; missing database reports unknown counts without creation. Shape checks do not authenticate records. No lifecycle admission, worker control, replay, deletion policy or process-launch change.
+
+Actual disposable coordinator witness: repeated starts/stops retained exactly 256 journal receipts, read page 32 with explicit more retained; failed worker stop remains visible after subsequent generation boot; corrupt reason marker held without rewriting source bytes; backward wall times preserve commit receipt order, missing file remains absent. 15/15 selected fixture methods (four new, eleven previous lifecycle invariants rerun; no claim the earlier shared PR37-010/032 group is distinct). Original bootstrap/real worker behavior and live host acceptance remain pending; declared native persisted journal/local scope complete. Source `22f713ede05d3a82fbc39111dcf7e14eb4928187`, test `8dfd0f937659af2f34d115df40fa7a2f581e8d8e`. Original related PR37-010 not closed.

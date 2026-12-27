@@ -52,6 +52,36 @@ def _validate_fault(fault):
         raise ValueError("invalid_lifecycle_fault")
 
 
+_RECEIPT_REASONS = MappingProxyType({
+    "booting": frozenset({"start_requested","recovered_unclean_generation"}),
+    "running": frozenset({"local_ready","local_schema_access_verified"}),
+    "degraded": frozenset({"local_degraded"}) | frozenset(_READY_REASONS-{"local_schema_access_verified"}),
+    "draining": frozenset({"shutdown_requested"}) | frozenset(_FAULT_REASONS),
+    "stopped": frozenset({"clean_shutdown"}),
+    "interrupted": frozenset({"request_and_worker_timeout","request_drain_timeout","worker_stop_timeout"}) | frozenset(_FAULT_REASONS),
+})
+
+
+def _typed_receipt(row):
+    data=dict(row)
+    stage=data.get("stage")
+    reason=data.get("reason")
+    recovered=data.get("recovered_stage")
+    if (type(stage) is not str or type(reason) is not str or reason not in _RECEIPT_REASONS.get(stage,())
+            or type(data.get("entrypoint")) is not str or data["entrypoint"] not in ENTRYPOINTS
+            or any(type(data.get(f)) is not int or not 0<=data[f]<=_MAX_GENERATION
+                   for f in ("receipt_id","generation","recorded_ms","active_requests"))
+            or data["receipt_id"]==0 or data["generation"]==0):
+        return None
+    if stage=="booting":
+        if (reason=="start_requested" and recovered is not None) or (
+                reason=="recovered_unclean_generation" and recovered not in _TRANSITIONS.keys()-{"stopped"}):
+            return None
+    elif recovered is not None:
+        return None
+    return data
+
+
 class LifecycleCoordinator:
     def __init__(self, root, entrypoint):
         if entrypoint not in ENTRYPOINTS:
@@ -193,13 +223,19 @@ class LifecycleCoordinator:
                 rows = con.execute("""SELECT receipt_id,generation,entrypoint,stage,reason,
                     recorded_ms,active_requests,recovered_stage FROM master_lifecycle_journal
                     ORDER BY receipt_id DESC LIMIT ?""", (TIMELINE_LIMIT + 1,)).fetchall()
-                return {"status": "available", "newest_first": True,
-                        "receipts": [dict(row) for row in rows[:TIMELINE_LIMIT]],
+                projected=[_typed_receipt(row) for row in rows[:TIMELINE_LIMIT]]
+                invalid=sum(row is None for row in projected)
+                return {"status": "partial" if invalid else "available", "newest_first": True,
+                        "ordering":"receipt_id_desc_not_wall_clock",
+                        "receipts": [row for row in projected if row is not None],
+                        "sampled_rows":len(projected),"invalid_sampled_rows":invalid,
                         "more_retained": len(rows) > TIMELINE_LIMIT,
                         "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
-                        "complete_history": False}
+                        "complete_history": False,"live_status_verified":False,
+                        "receipt_shape_checked_not_authenticated":True}
         except (OSError, sqlite3.Error):
             return {"status": "unavailable", "receipts": [], "more_retained": None,
+                    "sampled_rows":None,"invalid_sampled_rows":None,"live_status_verified":False,
                     "retention_limit": JOURNAL_LIMIT, "page_limit": TIMELINE_LIMIT,
                     "complete_history": False}
 

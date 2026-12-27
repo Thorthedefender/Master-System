@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location(
     "pr51_evidence_index", Path(__file__).resolve().parents[1] / "scripts/pr51_evidence_index.py"
@@ -64,9 +65,9 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_local_closures_remain_separate_from_formal_acceptance_and_original_status(self):
         report = INDEX.build_index(self.inputs)
-        self.assertEqual(report["local_engineering_closed"], 56)
-        self.assertEqual(report["local_engineering_not_closed"], 444)
-        self.assertEqual(report["additional_distinct_closure_checks"], 293)
+        self.assertEqual(report["local_engineering_closed"], 57)
+        self.assertEqual(report["local_engineering_not_closed"], 443)
+        self.assertEqual(report["additional_distinct_closure_checks"], 297)
         self.assertEqual(report["formal_verified"], 0)
         for id_ in ("PR37-004", "PR37-006", "PR37-009", "PR37-011", "PR37-016", "PR37-017", "PR37-019", "PR37-020", "PR37-021", "PR37-022", "PR37-023", "PR37-024", "PR37-025", "PR37-026", "PR37-031", "PR37-033", "PR37-034", "PR37-036", "PR37-038", "PR37-041"):
             row = report["transactions"][id_]
@@ -293,6 +294,18 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
         self.assertEqual(row["closure"]["new_selected_methods"],4)
 
+    def test_lifecycle_journal_original_partial_closed_without_promoting_shared_row(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-032"]
+        self.assertEqual(row["original_status"],"IMPLEMENTED_VALIDATION_PENDING")
+        self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)
+        self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+        self.assertEqual(row["closure"]["formal_acceptance"],"PENDING")
+        self.assertEqual(row["closure"]["new_selected_methods"],4)
+        self.assertEqual(report["transactions"]["PR37-010"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        with patch.dict(INDEX.COMPLETED_ORIGINAL_PARTIAL_CLOSURES,{},clear=True):
+            self.assert_rejected(self.inputs)
+
     def test_rollout_closure_counts_and_separate_standalone_evidence(self):
         rows = INDEX.build_index(self.inputs)["transactions"]
         for id_, new, old in (("PR37-023", 3, 2), ("PR37-024", 5, 0)):
@@ -347,8 +360,9 @@ class EvidenceIndexTests(unittest.TestCase):
         c = rows["PR37-033"]["closure"]
         self.assertEqual((c["new_selected_methods"], c["previous_methods_rerun"]), (5, 6))
         self.assertEqual(c["report"], "TRANSACTION_CLOSURES_BATCH_17.md")
-        for id_ in ("PR37-010", "PR37-032"):
-            self.assertEqual(rows[id_]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(rows["PR37-010"]["local_engineering_status"], "NOT_CLOSED_IN_PR51")
+        self.assertEqual(rows["PR37-032"]["closure"]["report"],"TRANSACTION_CLOSURES.md")
+        self.assertEqual(rows["PR37-032"]["closure"]["formal_acceptance"],"PENDING")
 
     def test_changed_lifecycle_evidence_rejected(self):
         self.assert_rejected(self.modify("TRANSACTION_CLOSURES_BATCH_17.md", b"PR37-033", b"PR37-999"))
@@ -367,7 +381,7 @@ class EvidenceIndexTests(unittest.TestCase):
     def test_supplemental_partial_does_not_promote_or_double_count(self):
         report = INDEX.build_index(self.inputs)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
-        self.assertEqual(report["local_engineering_closed"],56)
+        self.assertEqual(report["local_engineering_closed"],57)
         for id_, new, old in (("PR37-035",2,2),("PR37-037",3,4)):
             row=report["transactions"][id_]
             self.assertEqual(row["follow_up_evidence"]["evidence_state"],INDEX.PARTIAL)

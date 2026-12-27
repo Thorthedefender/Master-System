@@ -1045,7 +1045,9 @@ class CalendarStore:
         return sql, tuple(args)
 
     def _timeline_rows(self, c, sql, args):
-        return [self._event_detail(c, row) for row in c.execute(sql, tuple(args)).fetchall()]
+        # Consume the bounded result cursor directly: the decoded result list
+        # remains the same, but raw metadata/row objects are not all retained.
+        return [self._event_detail(c, row) for row in c.execute(sql, tuple(args))]
 
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))

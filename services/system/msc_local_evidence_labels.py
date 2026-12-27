@@ -19,6 +19,7 @@ _SOURCES = MappingProxyType({
     "fixture_restore_drill": _Source("synthetic_fixture","disposable_local_fixture","persistent_fixture_restore",1),
     "calendar_event_volume": _Source("synthetic_fixture","disposable_local_fixture","calendar_event_volume",1),
     "calendar_leak_probe": _Source("synthetic_fixture","disposable_local_fixture","calendar_resource_retention",1),
+    "calendar_allocation_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_allocation",1),
     "calendar_profile": _Source("synthetic_fixture","disposable_local_fixture","calendar_timeline_query",1),
     "backup_review": _Source("supplied_snapshot","local_offline_review","backup_archive_review",1),
     "sqlite_health": _Source("unattested_local_observation","local_database_inspection","sqlite_health",1),

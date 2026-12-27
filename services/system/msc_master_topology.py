@@ -9,6 +9,7 @@ from collections import deque, OrderedDict
 from threading import Lock
 from datetime import datetime, timezone
 import math
+import json
 
 from services.system.msc_master_ownership import ENTRYPOINTS
 from services.system.msc_master_inventory import component_inventory
@@ -18,6 +19,7 @@ TOPOLOGY_PATH = "/api/master/topology"
 MAX_NODES = 128
 MAX_EDGES = 256
 MAX_DERIVED_CACHE = 8
+MAX_DERIVED_CACHE_BYTES = 256 * 1024
 _DERIVED_CACHE = OrderedDict()
 _DERIVED_LOCK = Lock()
 _DERIVED_NODE_FIELDS = ("id","kind","configured","health","reachability","storage","blocked_reason","source_revision","freshness")
@@ -93,9 +95,9 @@ def _derived_topology(rows, edges):
         return dependency_graph(rows,edges),False
     key = (node_values,edge_values)
     with _DERIVED_LOCK:
-        hit=_DERIVED_CACHE.get(key)
-        reused=hit is not None
-        if hit is None:
+        cached=_DERIVED_CACHE.get(key)
+        reused=cached is not None
+        if cached is None:
             projected=[dict(zip(_DERIVED_NODE_FIELDS,row)) for row in node_values]
             declared=[dict(zip(_DERIVED_EDGE_FIELDS,row)) for row in edge_values]
             derived=dependency_graph(projected,declared)
@@ -103,10 +105,17 @@ def _derived_topology(rows, edges):
             hit=(tuple(derived["cycle_nodes"]),
                  tuple((r["node"],r["reason"],tuple(r["potential_dependents"])) for r in derived["concerns"]),
                  tuple(r["id"] for r in derived["nodes"] if r["id"] not in known))
-            _DERIVED_CACHE[key]=hit
-            if len(_DERIVED_CACHE)>MAX_DERIVED_CACHE:
-                _DERIVED_CACHE.popitem(last=False)
+            # Deterministic encoded key+value bytes, not a claim about exact
+            # Python allocator overhead. An oversized computed projection is
+            # returned intact, not retained or truncated to fit.
+            cost=len(json.dumps((key,hit),ensure_ascii=True,separators=(",",":")).encode("ascii"))
+            if cost<=MAX_DERIVED_CACHE_BYTES:
+                while _DERIVED_CACHE and (len(_DERIVED_CACHE)>=MAX_DERIVED_CACHE or
+                     sum(entry[1] for entry in _DERIVED_CACHE.values())+cost>MAX_DERIVED_CACHE_BYTES):
+                    _DERIVED_CACHE.popitem(last=False)
+                _DERIVED_CACHE[key]=(hit,cost)
         else:
+            hit,cost=cached
             _DERIVED_CACHE.move_to_end(key)
     cycles,concerns,missing=hit
     graph={"nodes":[*rows,*({"id":key,"kind":"missing_dependency","configured":None,
@@ -207,6 +216,8 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
     graph, reused = _derived_topology(rows, edges)
     graph["derived_projection_cache_reused"] = reused
     graph["cache_scope"] = "redacted_structural_analysis_only"
+    graph["derived_cache_limits"] = {"entries":MAX_DERIVED_CACHE,"encoded_payload_bytes":MAX_DERIVED_CACHE_BYTES,
+                                      "allocator_heap_bytes_verified":False}
     graph["observation_generated_at"] = observed_at
     graph["source_revision_scope"] = "process_local_probe_completion"
     graph["all_required_healthy"] = False

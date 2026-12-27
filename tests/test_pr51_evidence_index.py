@@ -417,13 +417,19 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],24)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],32)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
             self.assertEqual(row["original_status"],"OPEN")
             self.assertEqual(row["functional_integration"]["status"],"MANUAL_LOCAL_COMMAND_COMPLETE")
             self.assertEqual(row["local_engineering_status"],INDEX.CLOSED)
+
+    def test_deployment_awareness_index_not_closed(self):
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-282"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"LOCAL_READ_ONLY_PROJECTION_COMPLETE")
 
     def test_changed_functional_integration_evidence_rejected(self):
         self.assert_rejected(self.modify("FUNCTIONAL_DELIVERABLE_BATCH_30.md", b"PR37-382", b"PR37-999"))

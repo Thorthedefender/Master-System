@@ -18,8 +18,10 @@
   const short = value => value ? String(value).slice(0,12) : '—';
   async function req(url,options={}){const r=await fetch(url,{cache:'no-store',...options});let p={};try{p=await r.json();}catch(_){if(!options.method||options.method==='GET')throw Error('Invalid response');}if(!r.ok)throw new Error(p.detail||p.error||`${r.status} ${r.statusText}`);return p;}
   const post=(url,body={})=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null,reviewOverviewSnapshot=null,refreshOutstanding=0,topologyOutstanding=0;
+  let autoTimer=null,nodeModels={},activeDrawerNode=null,refreshEpoch=0,topologySample=null,topologyReceived=0,sourceEvidenceSnapshot=null,reviewOverviewSnapshot=null,deploymentOverviewSnapshot=null,refreshOutstanding=0,topologyOutstanding=0;
 
+  const observedRevision=value=>typeof value==='string'&&/^[0-9a-f]{40}$/.test(value)?value:'unknown';
+  const observedCheckerState=value=>['CURRENT','UPDATE_AVAILABLE','ERROR','DIVERGED','BLOCKED_DIRTY'].includes(value)?value:'unknown';
   function setNode(id,state,detail){const root=$(id);if(!root)return;if(state==='online')state='responding';root.dataset.state=state;const badge=root.querySelector('[data-role="state"]'),text=root.querySelector('[data-role="detail"]');if(badge)badge.textContent=state.toUpperCase();if(text)text.textContent=detail;}
   function metric(id,value,tone=''){const root=$(id);if(!root)return;root.textContent=value;root.className=`value ${tone}`.trim();}
   function activityItem(kind,title,detail,at,tone=''){return `<div class="activity-item"><span class="activity-dot ${tone}"></span><div><strong>${esc(title)}</strong><span>${esc(detail)}</span><small>${esc(stamp(at))}</small></div><em>${esc(kind)}</em></div>`;}
@@ -65,7 +67,7 @@
     if(failed>0)items.push(['Delivery failures',`${failed} recorded handoff attempt${failed===1?'':'s'} failed in the returned sample.`,'/master/ingest','bad']);
     if(worldError!==null&&worldError>=.45)items.push(['Prediction calibration',`Average resolved prediction error is ${Math.round(worldError*100)}%. Review model assumptions and outcomes.`,'/master/world','warn']);
     if(openPred>0)items.push(['Open predictions',`${openPred} explicit prediction${openPred===1?' is':'s are'} waiting for observed outcomes.`,'/master/world','good']);
-    if(updates?.state_connected===true&&updates.status==='UPDATE_AVAILABLE')items.push(['Runtime update available','The PC is behind the latest CI-approved deployment commit.','/master/updates','good']);
+    if(updates?.deployment_observation?.checker_state==='UPDATE_AVAILABLE')items.push(['Updater target differs','The recorded checkout differs from the approved target; actual running runtime is unverified.','/master/updates','good']);
     if(updates?.state_connected===true&&['ERROR','DIVERGED','BLOCKED_DIRTY'].includes(updates.status))items.push(['Updater needs attention',updates.checker?.detail||updates.status,'/master/updates','bad']);
     $('attention').innerHTML=(incomplete?'<div class="notice">Partial source evidence. Missing or malformed status is unknown; other observed attention items remain below.</div>':'')+
       (items.length?items.map(([title,text,href,tone])=>`<a class="attention-row ${tone}" href="${href}"><strong>${esc(title)}</strong><span>${esc(text)}</span><b>Open →</b></a>`).join(''):
@@ -89,7 +91,7 @@
       adapters:{kicker:'Handoff',title:'Destination Adapters',state:configured===null?'offline':configured?'online':'blocked',summary:adapterCounts?`${configured}/${adapterCounts.total} observed downstream adapters are configured.`:'Adapter inventory unavailable.',metrics:[['Configured',adapterCounts?`${configured}/${adapterCounts.total}`:'unknown'],['Ready sample',listCount(ready)],['Delivered sample',deliveryCount(deliveries)]],details:[['Boundary','Destination-specific API delivery with receipt/idempotency semantics.']],actions:[{label:'Open node',href:'/master/node?node=adapters',primary:true},{label:'Adapter queue',href:'/master/ingest'}]},
       sandbox:{kicker:'Receipt',title:'Handoff Lab',state:sandbox?'online':'offline',summary:sandbox?`${number(sandbox.receipts_total)} delivery receipts are recorded in the non-authoritative sandbox.`:'Receipt sandbox is unavailable.',metrics:[['Receipts',number(sandbox?.receipts_total)],['People seen',number(sandbox?.people_seen)],['Recent sample',listCount(receipts)]],details:[['Storage','Receipt metadata only; delivered file bytes are not exposed by this surface.']],actions:[{label:'Open node',href:'/master/node?node=sandbox',primary:true},{label:'Handoff Lab',href:'/master/handoff-lab'}]},
       connector:{kicker:'Edge',title:'Secure Connector',state:'degraded',summary:'Trusted edge status is resolved from the current device session.',metrics:[['State','CHECKING'],['Authentication','Not verified here'],['Master exposure','Not verified here']],details:[['Boundary','Connector is the trust boundary; Master is not published directly.']],actions:[{label:'Open Connector',href:'/master/connector',primary:true},{label:'Remote access',href:'/master/remote'}]},
-      updates:{kicker:'Lifecycle',title:'Update Center',state:updates?.status==='CURRENT'?'responding':(updates?.status==='ERROR'?'error':'degraded'),summary:updates?.state_connected?(updates.checker?.detail||`Update channel is ${updates.status}.`):'Update Center is online; Windows host telemetry is not connected yet.',metrics:[['State',updates?.status||'NOT CONNECTED'],['Local',short(updates?.runtime?.local_sha)],['Approved',short(updates?.runtime?.approved_sha)]],details:[['Channel',updates?.channel||'deploy-approved'],['Last check',stamp(updates?.runtime?.last_check)],['Safety','CI-approved target · health gate · rollback.']],actions:[{label:'Open Update Center',href:'/master/updates',primary:true}]}
+      updates:{kicker:'Lifecycle',title:'Update Center',state:updates?.deployment_observation?.checker_state==='ERROR'?'error':'degraded',summary:'Updater records only; actual running revision, image and live readiness unknown.',metrics:[['Checker record',observedCheckerState(updates?.deployment_observation?.checker_state)],['Checkout record',observedRevision(updates?.deployment_observation?.checkout_revision)],['Approved target',observedRevision(updates?.deployment_observation?.approved_target_revision)]],details:[['Channel',updates?.channel||'deploy-approved'],['Last check',stamp(updates?.runtime?.last_check)],['Safety','CI-approved target · health gate · rollback.']],actions:[{label:'Open Update Center',href:'/master/updates',primary:true}]}
     };
   }
 
@@ -224,6 +226,28 @@
       ' Draft/deferred proposals remain review candidates; an approved record does not prove execution or deployment. Use the existing owner control surface to inspect decisions.';
     if(panel.textContent!==text)panel.textContent=text;
   }
+  function renderDeploymentOverview(){
+    const panel=$('dashboard-deployment-overview');if(!panel)return;
+    const sample=deploymentOverviewSnapshot;
+    const unavailable='Deployment observation unavailable or refreshing. Actual running revision, image and live readiness unknown.';
+    if(!sample||sample.epoch!==refreshEpoch){panel.textContent=unavailable;return;}
+    const {started,report}=sample;
+    if(!report||report.schema!=='MSC-DEPLOYMENT-OBSERVATION-1.0'||report.actual_runtime_verified!==false||
+       report.actual_running_revision!==null||report.actual_running_image!==null||report.live_readiness!=='unknown'||
+       report.grants_authority!==false){panel.textContent=unavailable;return;}
+    const sha=x=>typeof x==='string'&&/^[0-9a-f]{40}$/.test(x)?x:'unknown';
+    const state=(v,allowed)=>allowed.includes(v)?v:'unknown';
+    const checkout=sha(report.checkout_revision),target=sha(report.approved_target_revision),record=sha(report.recorded_deployed_revision);
+    const alignment=target==='unknown'||record==='unknown'?'unknown':target===record?'record matches target':'record differs from target';
+    const elapsed=(performance.now()-started)/1000;
+    const stale=!Number.isFinite(elapsed)||elapsed<0||elapsed>=30;
+    const text=(stale?'Historical response sample. ':'Local response age '+Math.floor(elapsed)+'s. ')+
+      'Recorded checkout: '+checkout+' · Approved target record: '+target+' · Recorded deployed: '+record+
+      ' · Attempted revision: '+sha(report.attempted_revision)+' · Recorded rollback: '+sha(report.recorded_rollback_revision)+
+      ' · Alignment: '+alignment+' · Deployment record: '+state(report.recorded_deployment_state,['DEPLOYED','HEALTHY','ROLLED_BACK','ROLLBACK_UNHEALTHY','FAILED','ERROR','DEPLOYING'])+
+      ' · Actual running revision, image and live readiness unknown. Records do not establish actual deployment or authority.';
+    if(panel.textContent!==text)panel.textContent=text;
+  }
   async function refresh({quiet=false}={}){
     refreshOutstanding++;
     try{
@@ -231,7 +255,7 @@
     loadTopology(epoch,quiet);
     if(!quiet)$('message').textContent='Refreshing dashboard…';
     const started=performance.now();
-    sourceEvidenceSnapshot=null;renderSourceEvidence();reviewOverviewSnapshot=null;renderReviewOverview();
+    sourceEvidenceSnapshot=null;renderSourceEvidence();reviewOverviewSnapshot=null;renderReviewOverview();deploymentOverviewSnapshot=null;renderDeploymentOverview();
     if($('overall'))$('overall').textContent='REFRESHING';
     metric('system-state','REFRESHING','warn');
     const results=await Promise.allSettled(DASHBOARD_SOURCES.map(([,url])=>req(url)));
@@ -239,6 +263,7 @@
     const val=i=>sourceValue(results[i]);
     sourceEvidenceSnapshot={started,rows:DASHBOARD_SOURCES.map(([label],i)=>({label,available:val(i)!==null}))};
     const master=val(0),health=val(1),decisions=list(val(2)?.items),proposals=list(val(3)?.items),ingest=val(4),adapters=list(val(5)?.adapters),ready=list(val(6)?.envelopes),events=list(val(7)?.events),deliveries=list(val(8)?.deliveries),people=val(9),sandbox=val(10),receipts=list(val(11)?.receipts),updates=val(12),fabric=val(13),brain=val(14),logic=val(15),memory=val(16),world=val(17),identity=val(18),learning=val(19),medical=val(20),generation=val(21);
+    deploymentOverviewSnapshot={epoch,started,report:updates?.deployment_observation};renderDeploymentOverview();
     reviewOverviewSnapshot={epoch,started,
       proposals:projectReviewSample(proposals,'status',['draft','deferred','approved','rejected','completed']),
       decisions:projectReviewSample(decisions,'action',['approve','reject','defer'])};
@@ -255,7 +280,7 @@
     setNode('node-learning',learning?(pendingState(learning.summary?.pending)):'offline',learning?`${number(learning.summary?.sources)} sources · ${number(learning.summary?.observations)} candidates · ${number(learning.summary?.pending)} pending`:'Learning Fabric unavailable');
     setNode('node-medical',medical?'online':'offline',medical?`${number(medical.summary?.events)} events · ${number(medical.summary?.people)} people · ${number(medical.summary?.attachments)} attachments`:'Medical Node unavailable');
     setNode('node-generators',generation?(pendingState(generation.summary?.review_required)):'offline',generation?`${number(generation.summary?.writing)} writing · ${number(generation.summary?.video)} video · ${number(generation.summary?.review_required)} review/provider`:'Generator registry unavailable');
-    setNode('node-ingest',ingestOnline?'online':'offline',ingestOnline?`${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_review_required??queue.artifacts_review_required)} review`:'Ingest API unavailable');setNode('node-people',identityOnline?(pendingState(identity.summary?.pending_review)):'offline',identityOnline?`${number(identity.summary?.people)} people · ${number(identity.summary?.assertions)} assertions · ${number(identity.summary?.pending_review)} pending`:'Human Identity store unavailable');setNode('node-adapters',configured===null?'offline':configured?'online':'blocked',adapterCounts?`${configured}/${adapterCounts.total} observed configured · ${listCount(ready)} ready in sample`:'Adapter inventory unavailable');setNode('node-sandbox',sandboxOnline?'online':'offline',sandboxOnline?`${number(sandbox.receipts_total)} receipts · ${number(sandbox.people_seen)} people seen`:'Receipt sandbox unavailable');setNode('node-connector','degraded','Secure Connector status is loading from the trusted edge');setNode('node-updates',updates?.status==='CURRENT'?'online':(updates?.status==='ERROR'?'offline':'degraded'),updates?.state_connected?`${updates.status} · approved ${short(updates.runtime?.approved_sha)}`:'Host updater telemetry not connected yet');
+    setNode('node-ingest',ingestOnline?'online':'offline',ingestOnline?`${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_review_required??queue.artifacts_review_required)} review`:'Ingest API unavailable');setNode('node-people',identityOnline?(pendingState(identity.summary?.pending_review)):'offline',identityOnline?`${number(identity.summary?.people)} people · ${number(identity.summary?.assertions)} assertions · ${number(identity.summary?.pending_review)} pending`:'Human Identity store unavailable');setNode('node-adapters',configured===null?'offline':configured?'online':'blocked',adapterCounts?`${configured}/${adapterCounts.total} observed configured · ${listCount(ready)} ready in sample`:'Adapter inventory unavailable');setNode('node-sandbox',sandboxOnline?'online':'offline',sandboxOnline?`${number(sandbox.receipts_total)} receipts · ${number(sandbox.people_seen)} people seen`:'Receipt sandbox unavailable');setNode('node-connector','degraded','Secure Connector status is loading from the trusted edge');setNode('node-updates','degraded',updates?.deployment_observation?`Updater record: ${observedCheckerState(updates.deployment_observation.checker_state)} · actual runtime unknown`:'Updater record unavailable; actual runtime unknown');
     $('runtime-note').textContent=masterOnline?`Master ${master.current_version||'runtime'} · ${master.route_count??'—'} routes · safe mode ${String(master.safe_mode)}`:'Master runtime status is unavailable.';$('ingest-note').textContent=ingestOnline?`Ingest ${ingest.mode||'STAGE_ONLY'} · ${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_quarantine??queue.artifacts_quarantine)} quarantine`:'Ingest is unavailable; its dedicated UI can still fall back to fixture mode.';
     renderAdapters(adapters);renderAttention(queue,ready,adapters,deliveries,people,updates,world,learning);renderActivity(decisions,proposals,events,deliveries,receipts,updates,memory,world,brain);buildNodeModels({master,health,ingest,adapters,ready,people,identity,learning,medical,generation,sandbox,receipts,updates,deliveries,fabric,brain,logic,memory,world});if(activeDrawerNode)openDrawer(activeDrawerNode);
     $('last-refresh').textContent=new Date().toLocaleTimeString();$('overall').textContent=aggregate;$('overall').dataset.state='degraded';$('overall').className=`pill status-pill ${'warn'}`;if(!quiet)$('message').textContent=`${availableCount} of ${DASHBOARD_SOURCES.length} sampled source responses available. See source evidence and topology for gaps.`;
@@ -302,5 +327,6 @@
   setInterval(refreshTopologyAge,1000);
   setInterval(renderSourceEvidence,1000);
   setInterval(renderReviewOverview,1000);
+  setInterval(renderDeploymentOverview,1000);
   ensureUpdatesNav();ensureUpdateNode();ensureDrawer();bindNodeCards();$('refresh').onclick=()=>refresh().catch(e=>$('message').textContent=`Refresh failed: ${e.message}`);$('health').onclick=runHealth;$('scan').onclick=scanIngest;$('auto').onclick=toggleAuto;refresh().catch(e=>$('message').textContent=`Initial load failed: ${e.message}`);
 })();

@@ -81,7 +81,9 @@ Reviewed base `b99e29e88ff23222831181281de59bb843478312`. Owner directed a shift
 
 | PR37-353 | LOCAL_ENGINEERING_CLOSED — versioned liveness/boot-readiness/dependency observations, historical age and bounded startup deadline | Native live HTTP/peer checks, deployed host acceptance pending. |
 
-**Local engineering closures: 55/500. Formal VERIFIED: 0/500.** Twenty-three were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
+| PR37-483 | LOCAL_ENGINEERING_CLOSED — manual native fresh-store versus existing-store migration/readiness benchmark, three paired fixtures | Cold OS cache, process/runtime startup and deployed host acceptance pending. |
+
+**Local engineering closures: 56/500. Formal VERIFIED: 0/500.** Twenty-three were already implementation-submitted; PR37-276, PR37-286, PR37-292, PR37-353, PR37-372, PR37-373, PR37-374, PR37-382, PR37-385, PR37-386, PR37-392, PR37-393, PR37-430, PR37-431, PR37-432, PR37-439, PR37-451, PR37-454, PR37-455, PR37-456, PR37-457, PR37-459, PR37-460, PR37-462, PR37-463, PR37-464, PR37-466, PR37-467, PR37-478, PR37-479, PR37-483, PR37-489 and PR37-493 were OPEN in the frozen handoff and are implemented and locally closed in PR51. The frozen ledger remains 120 implemented-validation-pending, 64 partial and 316 open. No transaction is represented as full production acceptance.
 
 ## PR37-021 — Configuration schema
 
@@ -443,3 +445,11 @@ Local scope: separate liveness, readiness, dependencies and degraded capabilitie
 Six new selected fixture methods and seven previous regression methods passed (13/13). Actual missing disposable SQLite store leaves write gate held despite responding liveness; a readable fixture gives historical positive boot evidence, invalid timeout and late results held, malformed/unmanaged observations unknown. Actual health-route branch is executed from source AST with local stub transport; all inherited entrypoints delegate to their parent. Separate peer report tests use injected missing observations, not actual HTTP. Full runtime, live dependency and owner/host acceptance remain pending.
 
 Source pins: readiness `46b6bb47cad09ede5db8c5a776056379dd53f01f`, native server `5f78b4d4c67cbca4276ac6830e90e66562016023`, tests `fab10827820d87b602fba9b8997b5062c297554d`. No production access or approval.
+
+## PR37-483 — Cold startup benchmark
+
+Local benchmark scope: actual registered Master database startup migrations and BootReadiness on three fresh and existing disposable store pairs. Fixed manual command `python -m services.system.msc_startup_timing_fixture` measures separate migration/readiness and total elapsed times, reports min/max/mean, and checks durable five-step checkpoints, intact schema and read-only integrity observation. Existing-store pass applies no new migrations; same logical checkpoint projection. This distinguishes fresh store from existing store, not cold OS cache from warm process or actual runtime launch.
+
+Actual isolated measurement: fresh total 10.45–14.45 ms, existing total 11.01–11.81 ms; all three pairs retained exact checkpoint projections; no timing improvement claim. Four new and 16 prior fixture checks passed (20/20), including migration denial before readiness, held readiness and unsupported CLI inputs. No fixed host timing budget, process launch, actual services, OS cache claim or owner path. Synthetic evidence gate holds formal host acceptance.
+
+Source pins: command `9523789f70c337bac0e9f851b482a3df5de5d710`, label `3497a43169ad76ecc5ff8bf5e85676153452881c`, tests `fdf4430f11ef13403bf52ee65037aa15abaff8d6`. Deployed cold startup and formal acceptance remain pending.

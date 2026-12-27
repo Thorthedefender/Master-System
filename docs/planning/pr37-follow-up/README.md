@@ -132,3 +132,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-037 native read integrity closure](TRANSACTION_CLOSURES.md#pr37-037--corruption-detection-single-transaction-closure): exact native selected-health read holds inconsistent aggregate or partial scope, preserves unaffected shape-validated checks; 15/15 local checks. Thirty-three local closures; sync/proxy and actual host acceptance pending.
 
 - [PR37-454 event volume closure](TRANSACTION_CLOSURES.md#pr37-454--event-volume-baseline-single-transaction-closure): actual bounded calendar fixture replay, measured duplicates/effects/bytes with stable persisted results; 14/14 checks. Thirty-four local closures total; host/fabric acceptance pending.
+
+- [PR37-464 resource retention closure](TRANSACTION_CLOSURES.md#pr37-464--long-run-leak-detection-single-transaction-closure): actual 6000-cycle synthetic native calendar probe tracked RSS, handles, threads and managed connections; 14/14 checks. Thirty-five local closures; deployed workload acceptance pending.

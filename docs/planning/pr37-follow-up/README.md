@@ -148,3 +148,5 @@ The [canonical ledger](https://github.com/Thorthedefender/Master-System/blob/dd6
 - [PR37-493 historical migration closure](TRANSACTION_CLOSURES.md#pr37-493--historical-migration-test-single-transaction-closure): exact pinned PR36 base DDL, 26 historical rows across 13 tables preserved through candidate migration/reopen; 25/25 checks. Forty-one local closures; actual image/host acceptance pending.
 
 - [PR37-382 native migration preflight closure](TRANSACTION_CLOSURES.md#pr37-382--migration-preflight-single-transaction-closure): incompatible existing planned schema held before checkpoint or earlier DDL, exact fixture bytes preserved; 29/29 checks. Forty-two local closures; actual host acceptance pending.
+
+- [PR37-385 backup integrity closure](TRANSACTION_CLOSURES.md#pr37-385--backup-integrity-single-transaction-closure): actual archive receipt binds exact independently reviewed archive/manifest/store pins; invalid or incomplete input holds copy, 54/54 checks. Forty-three local closures; owner restore and host gates pending.

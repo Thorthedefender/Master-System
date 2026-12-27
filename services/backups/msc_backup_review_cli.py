@@ -260,7 +260,8 @@ def _rehearse_sqlite_copies(stores, required):
 def _receipt(status, reason=None, **extra):
     return {"schema": SCHEMA, "status": status, "reason": reason,
             **labeled_local_evidence("backup_review"),
-            "scope": "declared_master_stores_only", "archive_content_execution_supported": False,
+            "scope": "declared_master_stores_only", "verified_byte_evidence": None,
+            "archive_content_execution_supported": False,
             "archive_disk_extraction_supported": False, "restore_authorized": False,
             "restore_performed": False, "live_host_verified": False, **extra}
 
@@ -345,8 +346,18 @@ def main(argv=None, *, stdout=None):
                                       required_stores=required, stores=stores)
         if checked.get("bytes_verified") is not True:
             raise ReviewError("store_integrity_held")
+        # Bind a successful offline byte review to the exact independently
+        # pinned archive and reviewed complete inventory. A held verification
+        # never obtains this evidence, and this receipt grants no restore.
+        evidence = {"schema":"MSC-BACKUP-VERIFIED-BYTES-1.0",
+                    "archive_sha256": args.archive_sha256,
+                    "reviewed_manifest_sha256": args.manifest_sha256,
+                    "store_manifest_sha256": _sha(raw_manifest),
+                    "checked_store_count": len(required),
+                    "authenticity_verified": False, "restore_authorized": False}
         result = _receipt("verified_supplied_archive", checked_store_count=len(required),
-                          bytes_verified=True, authenticity_verified=False, archive_content_policy=content_policy)
+                          bytes_verified=True, authenticity_verified=False, archive_content_policy=content_policy,
+                          verified_byte_evidence=evidence)
         if args.sqlite_integrity:
             integrity = _review_sqlite_integrity(stores, required)
             result["sqlite_integrity"] = integrity

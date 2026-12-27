@@ -41,11 +41,11 @@ test('malformed record may not be displayed as recorded activity',async()=>{
 });
 test('failed current refresh clears all prior records and counters',async()=>{
  const f=fixture(), p=f.load();f.resolveAll(0,f.known());await p;
- assert.match(f.el('events').innerHTML,/example/);
+ assert.match(f.el('events').innerHTML,/DECISION #1/);
  const q=f.load();f.pending[4].reject(new Error('Synthetic unavailable'));await q;
  assert.equal(f.el('status').textContent,'ERROR');
  assert.equal(f.el('m-decisions').textContent,'—');
- assert.doesNotMatch(f.el('events').innerHTML,/example/);
+ assert.doesNotMatch(f.el('events').innerHTML,/DECISION #1/);
 });
 test('older failed response cannot overwrite newer successful snapshot',async()=>{
  const f=fixture(), old=f.load(), newer=f.load();f.resolveAll(4,f.known());await newer;
@@ -58,7 +58,7 @@ test('older successful response cannot overwrite newer failed snapshot',async()=
  f.resolveAll(0,f.known());await old;
  assert.equal(f.el('status').textContent,'ERROR');
  assert.equal(f.el('m-decisions').textContent,'—');
- assert.doesNotMatch(f.el('events').innerHTML,/example/);
+ assert.doesNotMatch(f.el('events').innerHTML,/DECISION #1/);
 });
 test('unknown issue status cannot count as a known closed issue',async()=>{
  const f=fixture(), p=f.load();const sets=f.known();sets[3]={items:[{title:'Unknown issue'}]};
@@ -84,7 +84,7 @@ test('returned mixed-offset timestamps sort by actual instant, not wall-clock te
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('Later')<html.indexOf('Earlier'));
+ assert.ok(html.indexOf('DECISION #2')<html.indexOf('DECISION #1'));
  assert.match(html,/Created: 2026-12-26T09:00:00Z/);
 });
 test('undated and impossible timestamps are labeled unknown below dated rows',async()=>{
@@ -97,8 +97,8 @@ test('undated and impossible timestamps are labeled unknown below dated rows',as
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('Real time')<html.indexOf('Missing time'));
- assert.ok(html.indexOf('Real time')<html.indexOf('Impossible day'));
+ assert.ok(html.indexOf('DECISION #4')<html.indexOf('DECISION #1'));
+ assert.ok(html.indexOf('DECISION #4')<html.indexOf('DECISION #2'));
  assert.equal((html.match(/Time unavailable/g)||[]).length,3);
  assert.match(f.el('message').textContent,/3 without a comparable timestamp/);
 });
@@ -110,7 +110,7 @@ test('updated timestamp fallback is visibly identified, not mistaken for creatio
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('DECISION · Fallback')<html.indexOf('DECISION · Created'));
+ assert.ok(html.indexOf('DECISION #1')<html.indexOf('DECISION #2'));
  assert.match(html,/Updated: 2026-12-26T08:01:02.123456\+00:00/);
  assert.match(html,/Created: 2026-12-26T08:00:00Z/);
 });
@@ -121,7 +121,7 @@ test('known timestamp rows have priority under the bounded display limit',async(
   {action:'Dated row',created_at:'2026-12-26T08:00:00Z'}
  ]};
  f.resolveAll(0,sets);await p;
- assert.match(f.el('events').innerHTML,/Dated row/);
+ assert.match(f.el('events').innerHTML,/DECISION #101 · unknown/);
  assert.equal((f.el('events').innerHTML.match(/class="event"/g)||[]).length,100);
  assert.match(f.el('message').textContent,/100 without a comparable timestamp/);
 });
@@ -133,7 +133,7 @@ test('timestamp handling preserves fractional order across differing offsets',as
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('Late microsecond')<html.indexOf('Early microsecond'));
+ assert.ok(html.indexOf('DECISION #2')<html.indexOf('DECISION #1'));
 });
 test('equivalent timestamps preserve input order and no unsupported numeric epoch is guessed',async()=>{
  const f=fixture(), p=f.load(), sets=f.empty();
@@ -144,8 +144,8 @@ test('equivalent timestamps preserve input order and no unsupported numeric epoc
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('First tied record')<html.indexOf('Second tied record'));
- assert.match(html,/Ambiguous numeric record[^<]*<\/strong><span>Time unavailable<\/span>/);
+ assert.ok(html.indexOf('DECISION #1')<html.indexOf('DECISION #2'));
+ assert.match(html,/DECISION #3 · unknown<\/strong><span>Time unavailable<\/span>/);
 });
 test('invalid offset and hour are not classified as dated records',async()=>{
  const f=fixture(), p=f.load(), sets=f.empty();
@@ -156,7 +156,61 @@ test('invalid offset and hour are not classified as dated records',async()=>{
  ]};
  f.resolveAll(0,sets);await p;
  const html=f.el('events').innerHTML;
- assert.ok(html.indexOf('Valid zero')<html.indexOf('Invalid zone'));
+ assert.ok(html.indexOf('DECISION #3')<html.indexOf('DECISION #1'));
  assert.equal((html.match(/Time unavailable/g)||[]).length,2);
  assert.match(html,/Created: 1970-01-01T00:00:00Z/);
+});
+
+test('accountability reports exact returned proposal and decision states, not grants',async()=>{
+ const f=fixture(),p=f.load(),sets=f.empty();
+ sets[0]={items:[{action:'approve'},{action:'reject'},{action:'defer'},{action:'unknown marker'}]};
+ sets[1]={items:['draft','approved','rejected','deferred','completed','mystery'].map(status=>({status}))};
+ f.resolveAll(0,sets);await p;
+ const message=f.el('accountability').textContent;
+ assert.match(message,/draft 1, deferred 1, approved 1, rejected 1, completed 1, unknown 1/);
+ assert.match(message,/approve 1, reject 1, defer 1, unknown 1/);
+ assert.match(message,/Active grants and stop state not observed/);
+ assert.match(message,/do not establish current authorization/);
+ assert.match(f.el('message').textContent,/Source freshness and decision authenticity are not verified/);
+});
+test('accountability timeline never renders raw supplied note, target, source or title',async()=>{
+ const f=fixture(),p=f.load(),sets=f.empty();
+ const marker='PRIVATE-fixture-marker';
+ sets[0]={items:[{action:'approve',target:marker,note:marker,source:marker}]};
+ sets[1]={items:[{status:marker,title:marker,summary:marker}]};
+ sets[2]={items:[{status:'done',title:marker,message:marker}]};
+ sets[3]={items:[{status:'open',title:marker,message:marker}]};
+ f.resolveAll(0,sets);await p;
+ assert.doesNotMatch(f.el('events').innerHTML,/PRIVATE-fixture-marker/);
+ assert.doesNotMatch(f.el('accountability').textContent,/PRIVATE-fixture-marker/);
+ assert.match(f.el('events').innerHTML,/DECISION #1 · approve/);
+ assert.match(f.el('events').innerHTML,/PROPOSAL #1 · unknown/);
+});
+test('failed refresh clears prior accountability summary',async()=>{
+ const f=fixture(),p=f.load(),sets=f.empty();sets[1]={items:[{status:'approved'}]};
+ f.resolveAll(0,sets);await p;assert.match(f.el('accountability').textContent,/approved 1/);
+ const q=f.load();assert.match(f.el('accountability').textContent,/unavailable/);
+ f.pending[4].reject(new Error('private fixture'));await q;
+ assert.match(f.el('accountability').textContent,/unavailable/);
+ assert.doesNotMatch(f.el('accountability').textContent,/approved 1|private fixture/);
+});
+test('unrecognized issue state holds count instead of pretending resolved',async()=>{
+ const f=fixture(),p=f.load(),sets=f.empty();sets[3]={items:[{status:'typo-private'}]};
+ f.resolveAll(0,sets);await p;
+ assert.equal(f.el('m-issues').textContent,'—');
+ assert.equal(f.el('status').textContent,'ERROR');
+ assert.doesNotMatch(f.el('accountability').textContent,/typo-private/);
+});
+test('inventory exceeding native 200-row response bound stays unknown',async()=>{
+ const f=fixture(),p=f.load(),sets=f.empty();sets[1]={items:Array.from({length:201},()=>({status:'draft'}))};
+ f.resolveAll(0,sets);await p;
+ assert.equal(f.el('m-proposals').textContent,'—');
+ assert.match(f.el('accountability').textContent,/unavailable/);
+});
+test('earlier successful response cannot overwrite newer accountability data',async()=>{
+ const f=fixture(),first=f.load(),last=f.load(),sets=f.empty();
+ sets[1]={items:[{status:'draft'}]};f.resolveAll(4,sets);await last;
+ const stale=f.empty();stale[1]={items:[{status:'approved'}]};f.resolveAll(0,stale);await first;
+ assert.match(f.el('accountability').textContent,/draft 1/);
+ assert.match(f.el('accountability').textContent,/approved 0/);
 });

@@ -22,6 +22,24 @@ def typed_equal(a,b):
 
 
 def build_graph(evidence,world):
+    if type(evidence) is not dict or type(world) is not dict:
+        raise ValueError("invalid_claim_projection")
+    for field in ("observations","declarations","hypotheses"):
+        rows=evidence.get(field)
+        if type(rows) is not list:
+            raise ValueError("invalid_claim_projection")
+        if len(rows)>MAX_CLAIMS:
+            raise ValueError("contradiction_scan_budget_exceeded")
+        if any(type(row) is not dict or "key" not in row or "value" not in row for row in rows):
+            raise ValueError("invalid_claim_projection")
+    entities=world.get("relevant_entities",[])
+    if type(entities) is not list or (world.get("snapshot") is not None and type(world["snapshot"]) is not dict):
+        raise ValueError("invalid_claim_projection")
+    if len(entities)>MAX_CLAIMS:
+        raise ValueError("contradiction_scan_budget_exceeded")
+    if any(type(entity) is not dict or any(entity.get(field) is not None and type(entity[field]) is not dict
+            for field in ("freshness","temporal")) for entity in entities):
+        raise ValueError("invalid_claim_projection")
     groups={}
     count=0
     used=0
@@ -33,7 +51,12 @@ def build_graph(evidence,world):
         claim={"value":value,"value_type":type(value).__name__,"source":lane,
                "authority":source_descriptor(lane,identity),"origin":origin,
                "status":status,"verified":False}
-        claim["claim_id"]=hashlib.sha256(canonical([address,claim])).hexdigest()
+        try:
+            # Preserve the exact reviewed values rather than mutable source objects.
+            claim=json.loads(canonical(claim))
+            claim["claim_id"]=hashlib.sha256(canonical([address,claim])).hexdigest()
+        except (TypeError,ValueError,UnicodeError,RecursionError,OverflowError):
+            raise ValueError("invalid_claim_projection") from None
         count+=1
         used+=len(canonical([address,claim]))
         if count>MAX_CLAIMS or used>MAX_BYTES:

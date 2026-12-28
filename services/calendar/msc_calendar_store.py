@@ -1550,11 +1550,16 @@ class CalendarStore:
         with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
             c.row_factory=sqlite3.Row
             c.execute("PRAGMA query_only=ON")
-            rows=c.execute("SELECT event_id,event_kind,start_at,end_at,status,updated_at "
+            rows=c.execute("SELECT event_id,event_kind,start_at,end_at,status,updated_at,timezone,all_day "
                 "FROM events WHERE person_id=? AND status!='superseded' "
                 "ORDER BY start_at,event_id LIMIT ?",(person_id,MAX_REVIEW_ROWS+1)).fetchall()
-        return project_page([dict(row) for row in rows],scope=["calendar",person_id],
+        from services.calendar.msc_calendar_temporal import chronological_review
+        # A truncated input cannot establish absolute chronology.
+        values=[dict(row) for row in rows] if len(rows)>MAX_REVIEW_ROWS else chronological_review(rows)
+        result=project_page(values,scope=["calendar","chronological-review-v2",person_id],
                             limit=limit,offset=offset,snapshot=snapshot)
+        result["ordering"]="timed_instants_then_date_precision_then_held"
+        return result
 
     def timeline(
         self,

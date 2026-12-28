@@ -74,3 +74,44 @@ def validate_interval(start: str, end: str | None, zone_name: str, all_day: bool
     last = _instant(end, zone) if end is not None else None
     if last is not None and last < first:
         raise ValueError("calendar end precedes start")
+
+
+def chronological_review(rows):
+    """Order bounded scoped observations without assigning instants to dates.
+
+    Date-precision rows retain their original date, not a guessed midnight.
+    Malformed or ambiguous historical timing is displayed as held. Raw timing
+    metadata still participates in the hidden revision pin.
+    """
+    import hashlib
+    import json
+    projected=[]
+    for source in rows:
+        row=dict(source)
+        original=dict(row)
+        zone=row.pop("timezone")
+        marker=row.pop("all_day")
+        start,end=row["start_at"],row["end_at"]
+        try:
+            if type(marker) is not int or marker not in (0,1):
+                raise ValueError("invalid stored all-day marker")
+            validate_interval(start,end,zone,bool(marker))
+            if _DATE.fullmatch(start):
+                row["time_precision"]="date"
+                row["start_utc"]=None
+                key=(1,start,row["event_id"])
+            else:
+                instant=_instant(start,calendar_zone(zone))
+                row["time_precision"]="instant"
+                row["start_utc"]=instant.isoformat()
+                key=(0,instant.isoformat(timespec="microseconds"),row["event_id"])
+        except (ValueError,TypeError,OverflowError):
+            row["time_precision"]="held"
+            row["start_at"]=row["end_at"]=row["start_utc"]=None
+            key=(2,"",row["event_id"])
+        # project_page strips this field from emitted items. Pin exact raw
+        # historical time/revision even if different invalid values are held.
+        row["updated_at"]=hashlib.sha256(json.dumps(original,sort_keys=True,default=str,
+            separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
+        projected.append((key,row))
+    return [row for _,row in sorted(projected,key=lambda item:item[0])]

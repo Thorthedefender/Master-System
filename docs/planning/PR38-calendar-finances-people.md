@@ -602,3 +602,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-043 locally closed for existing non-executing synthetic preview contract (8/8 local tests), no Lab transport/execution. 7/431 locally closed; 4 inherited local closures and 7 reinforced partial so far. Actual host/owner acceptance pending.
 
 - Carryover PR37-044 locally closed for existing non-applying synthetic result review, 16/16 combined request/result fixture checks. 8/431 locally closed (5 inherited, 3 PR38 new), no producer/dispatch/application or owner/host acceptance.
+
+- Carryover PR37-047 locally closed: actual shared isolated bootstrap projection, 5/5 tests and immutable exclusion policy; no real HTTP/host evidence. 9/431 locally closed (6 inherited, 3 PR38 new), 7 inherited reinforced partial so far.

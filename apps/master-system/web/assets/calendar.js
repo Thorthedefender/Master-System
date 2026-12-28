@@ -3,6 +3,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state = {people:[], calendar:null, personId:''};
   const pendingReviews = new Set();
+  const pendingManual = new Set();
   const timelinePageSize=25, timelineStatuses=['all','confirmed','tentative','completed','cancelled','superseded'];
   let timelinePage=0, timelineFilter='all';
 
@@ -85,8 +86,8 @@
     $('calendar-capabilities').textContent=known ?
       'Local: calendar and timeline views; owner-reviewed calendar creation, events, candidate review, reminder records and dependencies. Unavailable: external calendar sync, invitations and external reminder delivery.' :
       'Calendar capabilities unavailable or incompatible. Local calendar write requests are held.';
-    $('calendar-add').disabled=!canRequestCalendarWrite('create_calendar');
-    $('event-add').disabled=!canRequestCalendarWrite('create_event');
+    $('calendar-add').disabled=!canRequestCalendarWrite('create_calendar')||pendingManual.has('calendar');
+    $('event-add').disabled=!canRequestCalendarWrite('create_event')||pendingManual.has('event');
     for(const selector of ['[data-candidate-action]','[data-candidate-target]']){
       document.querySelectorAll(selector).forEach(b=>b.disabled=!canRequestCalendarWrite('review_candidate') || pendingReviews.has(b.dataset.id));
     }
@@ -195,31 +196,84 @@
     }
   }
 
+  function knownZone(value){
+    if(typeof value!=='string'||!value||value.length>120||!/^[A-Za-z][-+A-Za-z0-9_]*(?:\/[-+A-Za-z0-9_]+)*$/.test(value))return false;
+    try{new Intl.DateTimeFormat('en-US',{timeZone:value}).format(0);return true;}catch(_){return false;}
+  }
+  function validLocalDate(value,allDay){
+    if(typeof value!=='string')return false;
+    const match=/^(\d{4}-\d{2}-\d{2})(?:T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,6})?)?)?$/.exec(value);
+    if(!match||match[0]!==value||match[1].startsWith('0000')||(allDay?!!match[2]:!match[2]))return false;
+    const date=new Date(match[1]+'T00:00:00Z');
+    return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===match[1];
+  }
+  function wallKey(value,allDay){
+    if(allDay)return value;
+    const [base,fraction='']=value.split('.');
+    return (base.length===16?base+':00':base)+'.'+fraction.padEnd(6,'0');
+  }
+  function currentFormScope(){
+    return state.calendar?.person_id===(state.personId||null);
+  }
+  function uncertainManual(id,message){
+    clearCalendarView('Write outcome unavailable. Refresh before retrying.');
+    setMode('ERROR','bad');$(id).textContent=message;
+  }
   async function addCalendar(){
-    if(!canRequestCalendarWrite('create_calendar')){ $('calendar-result').textContent='Calendar capability unavailable; no request sent.'; return; }
+    if(pendingManual.has('calendar'))return;
+    if(!canRequestCalendarWrite('create_calendar')||!currentFormScope()){ $('calendar-result').textContent='Calendar capability unavailable; no request sent.'; return; }
     const person=$('calendar-person').value, name=$('calendar-name').value.trim(), timezone=$('calendar-timezone').value.trim();
-    if(!person||!name||!timezone){ $('calendar-result').textContent='Person, name, and timezone are required.'; return; }
+    if(!name||name.length>300||!knownZone(timezone)||!state.people.some(p=>p.person_id===person)||(state.personId&&person!==state.personId)){
+      $('calendar-result').textContent='Choose a current person, calendar name and valid named timezone. No request sent.'; return;
+    }
+    const before=refreshRevision,scope=state.personId,current=()=>before===refreshRevision&&scope===state.personId;
+    pendingManual.add('calendar');renderCapabilities();
     try {
       const x=await post('/api/calendar/calendars',{person_id:person,name,timezone,metadata:{entry_mode:'owner_manual'}});
+      if(!current())return;
+      if(x?.ok!==true||x.calendar?.person_id!==person||!nonempty(x.calendar?.calendar_id)||
+         x.calendar?.name!==name||x.calendar?.timezone!==timezone){
+        uncertainManual('calendar-result','Calendar creation not confirmed. Refresh before retrying.');return;
+      }
       $('calendar-result').textContent='Created '+x.calendar.name+' · '+x.calendar.calendar_id;
       $('calendar-name').value=''; await refresh();
-    } catch(error){ $('calendar-result').textContent='Calendar creation not confirmed. Refresh before retrying.'; }
+    } catch(error){if(current())uncertainManual('calendar-result','Calendar creation not confirmed. Refresh before retrying.');}
+    finally{pendingManual.delete('calendar');renderCapabilities();}
   }
 
   async function addEvent(){
-    if(!canRequestCalendarWrite('create_event')){ $('event-result').textContent='Calendar capability unavailable; no request sent.'; return; }
-    const option=$('event-calendar').selectedOptions?.[0];
-    const calendarId=$('event-calendar').value, personId=option?.dataset.person, title=$('event-title').value.trim(), start=$('event-start').value;
-    if(!calendarId||!personId||!title||!start){ $('event-result').textContent='Calendar, title, and start time are required.'; return; }
+    if(pendingManual.has('event'))return;
+    if(!canRequestCalendarWrite('create_event')||!currentFormScope()){ $('event-result').textContent='Calendar capability unavailable; no request sent.'; return; }
+    const calendarId=$('event-calendar').value,option=$('event-calendar').selectedOptions?.[0];
+    const chosen=(state.calendar.calendars||[]).find(c=>c.calendar_id===calendarId);
+    const title=$('event-title').value.trim(),start=$('event-start').value,end=$('event-end').value||null;
+    const timezone=$('event-timezone').value.trim(),allDay=$('event-all-day')?.checked===true;
+    const kind=$('event-kind').value,location=$('event-location').value.trim()||null;
+    if(!chosen||chosen.status!=='active'||chosen.person_id!==option?.dataset.person||
+       (state.personId&&chosen.person_id!==state.personId)||!title||title.length>500||
+       !['event','appointment','meeting','task','deadline','availability','travel','commitment'].includes(kind)||
+       (location!==null&&location.length>1000)||!knownZone(timezone)||
+       !validLocalDate(start,allDay)||(end!==null&&(!validLocalDate(end,allDay)||wallKey(end,allDay)<wallKey(start,allDay)||(allDay&&end===start)))){
+      $('event-result').textContent='Choose a current active calendar, title, valid dates and named timezone. No request sent.'; return;
+    }
+    // The service checks timezone folds/gaps and actual instants; this form does not guess an offset.
+    const before=refreshRevision,scope=state.personId,current=()=>before===refreshRevision&&scope===state.personId;
+    pendingManual.add('event');renderCapabilities();
     try {
       const x=await post('/api/calendar/events',{
-        calendar_id:calendarId, person_id:personId, event_kind:$('event-kind').value, title,
-        start_at:start, end_at:$('event-end').value||null, timezone:$('event-timezone').value.trim(),
-        location:$('event-location').value.trim()||null, source_kind:'manual', metadata:{entry_mode:'owner_manual'}
+        calendar_id:calendarId, person_id:chosen.person_id, event_kind:kind, title,
+        start_at:start, end_at:end, all_day:allDay, timezone,
+        location, source_kind:'manual', metadata:{entry_mode:'owner_manual'}
       });
+      if(!current())return;
+      if(x?.ok!==true||x.event?.calendar_id!==calendarId||x.event?.person_id!==chosen.person_id||
+          x.event?.status!=='confirmed'||!nonempty(x.event?.event_id)){
+        uncertainManual('event-result','Event creation not confirmed. Refresh before retrying.');return;
+      }
       $('event-result').textContent='Confirmed '+x.event.event_id+'. No external calendar action was performed.';
       $('event-title').value=''; $('event-location').value=''; await refresh();
-    } catch(error){ $('event-result').textContent='Event creation not confirmed. Refresh before retrying.'; }
+    } catch(error){if(current())uncertainManual('event-result','Event creation not confirmed. Refresh before retrying.');}
+    finally{pendingManual.delete('event');renderCapabilities();}
   }
 
   async function reviewCandidate(id,action){
@@ -269,6 +323,11 @@
   $('person').onchange=e=>{state.personId=e.target.value;refresh();};
   $('calendar-add').onclick=addCalendar;
   $('event-add').onclick=addEvent;
+  if($('event-all-day'))$('event-all-day').onchange=e=>{
+    const allDay=e.target.checked===true;
+    for(const id of ['event-start','event-end']){$(id).value='';$(id).type=allDay?'date':'datetime-local';}
+    $('event-result').textContent=allDay?'Enter explicit start and optional exclusive end date.':'Enter local date/time in the selected named timezone.';
+  };
   $('event-calendar').onchange=e=>{ const option=e.target.selectedOptions?.[0]; if(option?.dataset.timezone) $('event-timezone').value=option.dataset.timezone; };
   refresh();
 })();

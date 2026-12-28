@@ -2,6 +2,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state = {people:[], calendar:null, personId:''};
+  const pendingReviews = new Set();
 
   async function req(url, options={}) {
     const response = await fetch(url, {cache:'no-store', ...options});
@@ -81,7 +82,9 @@
       'Calendar capabilities unavailable or incompatible. Local calendar write requests are held.';
     $('calendar-add').disabled=!canRequestCalendarWrite('create_calendar');
     $('event-add').disabled=!canRequestCalendarWrite('create_event');
-    document.querySelectorAll('[data-candidate-action]').forEach(b=>b.disabled=!canRequestCalendarWrite('review_candidate'));
+    for(const selector of ['[data-candidate-action]','[data-candidate-target]']){
+      document.querySelectorAll(selector).forEach(b=>b.disabled=!canRequestCalendarWrite('review_candidate') || pendingReviews.has(b.dataset.id));
+    }
   }
 
   function render(){
@@ -92,8 +95,10 @@
     $('m-upcoming').textContent=state.personId ? data.events.filter(x=>x.status==='confirmed'||x.status==='tentative').length : '—';
 
     $('candidates').innerHTML=(data.candidates||[]).length ? (data.candidates||[]).map(c=>{
+      const eligible=(data.calendars||[]).filter(cal=>!c.person_id||cal.person_id===c.person_id);
+      const choices=eligible.map(cal=>'<option value="'+esc(cal.calendar_id)+'">'+esc(cal.name)+' · '+esc(personName(cal.person_id))+'</option>').join('');
       const actions=c.status==='pending'
-        ? '<div class="actions"><button class="btn primary" data-candidate-action="approved" data-id="'+esc(c.candidate_id)+'">Approve</button><button class="btn" data-candidate-action="rejected" data-id="'+esc(c.candidate_id)+'">Reject</button><button class="btn" data-candidate-action="outdated" data-id="'+esc(c.candidate_id)+'">Outdated</button></div>'
+        ? '<label>Choose calendar for approval <select data-candidate-target data-id="'+esc(c.candidate_id)+'"><option value="">Choose calendar…</option>'+choices+'</select></label><div class="actions"><button class="btn primary" data-candidate-action="approved" data-id="'+esc(c.candidate_id)+'">Approve</button><button class="btn" data-candidate-action="rejected" data-id="'+esc(c.candidate_id)+'">Reject</button><button class="btn" data-candidate-action="outdated" data-id="'+esc(c.candidate_id)+'">Outdated</button></div>'
         : '';
       return '<div class="cal-item candidate '+esc(c.status)+'"><strong>'+esc(c.title)+' · '+esc(c.event_kind)+'</strong><span class="cal-time">'+esc(timeText(c))+'</span><small>'+esc(c.location||'no location')+' · confidence '+esc(c.confidence)+' · '+esc(c.status)+'</small><small class="source">'+esc(c.source_kind)+' · '+esc(c.source_ref)+'</small>'+actions+'</div>';
     }).join('') : '<div class="notice">No extracted calendar candidates in this scope.</div>';
@@ -175,18 +180,42 @@
 
   async function reviewCandidate(id,action){
     const candidate=(state.calendar?.candidates||[]).find(x=>x.candidate_id===id);
-    if(!canRequestCalendarWrite('review_candidate') || candidate?.status!=='pending'){ $('message').textContent='Candidate unavailable; no request sent.'; return; }
+    if(!canRequestCalendarWrite('review_candidate') || candidate?.status!=='pending' ||
+       !['approved','rejected','outdated'].includes(action) || pendingReviews.has(id)){
+      return;
+    }
+    let body={action,note:''};
+    if(action==='approved'){
+      const select=Array.from(document.querySelectorAll('[data-candidate-target]')).find(x=>x.dataset.id===id);
+      const chosen=(state.calendar?.calendars||[]).find(c=>c.calendar_id===select?.value && (!candidate.person_id||c.person_id===candidate.person_id));
+      if(!chosen){ $('message').textContent='Choose a calendar for this candidate before approving. No request sent.'; return; }
+      body={...body,calendar_id:chosen.calendar_id,person_id:chosen.person_id};
+    }
+    const before=refreshRevision, scope=state.personId;
+    const current=()=>before===refreshRevision && scope===state.personId;
+    pendingReviews.add(id);
+    renderCapabilities();
+    $('message').textContent='Submitting the selected candidate review…';
     try {
-      let body={action,note:''};
-      if(action==='approved'){
-        const calendars=(state.calendar?.calendars||[]).filter(c=>!candidate?.person_id||c.person_id===candidate.person_id);
-        if(!calendars.length) throw new Error('Create a calendar for the candidate person before approval.');
-        body={...body,calendar_id:calendars[0].calendar_id,person_id:candidate?.person_id||calendars[0].person_id};
+      const response=await post('/api/calendar/candidates/'+encodeURIComponent(id)+'/review',body);
+      if(!current()) return;
+      if(response?.ok!==true||response.candidate?.candidate_id!==id||response.candidate?.status!==action){
+        clearCalendarView('Review outcome not confirmed. Refresh before retrying.');
+        setMode('ERROR','bad');
+        $('message').textContent='Review outcome not confirmed. Refresh before retrying.';
+        return;
       }
-      await post('/api/calendar/candidates/'+encodeURIComponent(id)+'/review',body);
-      $('message').textContent='Calendar candidate '+action+'.';
-      await refresh();
-    } catch(error){ $('message').textContent='Candidate review failed: '+error.message; }
+      const refreshing=refresh();
+      const expected=refreshRevision;
+      await refreshing;
+      if(expected===refreshRevision && scope===state.personId){
+        $('message').textContent=state.calendar ? 'Calendar candidate '+action+'.' : 'Calendar candidate '+action+'; refreshed state unavailable.';
+      }
+    } catch(error){ if(current()){
+      clearCalendarView('Review outcome unavailable. Refresh before retrying.');setMode('ERROR','bad');
+      $('message').textContent='Candidate review not confirmed: '+error.message+' Refresh before retrying.';
+    } }
+    finally { pendingReviews.delete(id);renderCapabilities(); }
   }
 
   $('refresh').onclick=refresh;

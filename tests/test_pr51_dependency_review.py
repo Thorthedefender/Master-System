@@ -8,12 +8,14 @@ from scripts import pr51_dependency_review as review
 
 
 class DependencyReviewTests(unittest.TestCase):
-    def test_actual_source_range_and_unhashed_version_held(self):
+    def test_actual_hash_locked_source_still_holds_provenance(self):
         result=review.dependency_review()
         self.assertEqual(result["status"],"held")
         self.assertEqual([(r["lane"],r["reason"]) for r in result["lanes"]],
-                         [("connector","mutable_version_range"),("ingest","artifact_hash_not_declared")])
+                         [("connector","artifact_identity_and_provenance_unverified"),("ingest","artifact_identity_and_provenance_unverified")])
         self.assertTrue(all(r["source_review_pin_matched"] for r in result["lanes"]))
+        self.assertEqual([r["declarations"]["exact_with_declared_hash"] for r in result["lanes"]],[3,2])
+        self.assertTrue(all(r["declarations"]["version_ranges"]==0 and r["declarations"]["exact_without_artifact_hash"]==0 for r in result["lanes"]))
         self.assertFalse(result["candidate_artifact_verified"])
         self.assertFalse(result["owner_approved_dependency_identity"])
         self.assertFalse(result["activation_authorized"])

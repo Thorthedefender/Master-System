@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /opt/msc/services/ingest
 
 COPY services/ingest/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# Reviewed Linux/amd64 wheel hashes; unsupported artifact variants fail closed.
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt
 
 COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
 COPY services/ingest/msc_ingest_auto.py ./msc_ingest_auto.py

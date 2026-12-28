@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],192)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],195)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -805,7 +805,7 @@ class EvidenceIndexTests(unittest.TestCase):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-446"]
         self.assertEqual(row["original_status"],"OPEN")
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
-        self.assertEqual(row["functional_integration"]["status"],"OFFLINE_DEPENDENCY_CANDIDATE_REVIEW_PARTIAL")
+        self.assertEqual(row["functional_integration"]["status"],"HASH_LOCKED_DEPENDENCY_PROMOTION_PARTIAL")
 
     def test_changed_functional_integration_evidence_rejected(self):
         self.assert_rejected(self.modify("FUNCTIONAL_DELIVERABLE_BATCH_30.md", b"PR37-382", b"PR37-999"))
@@ -969,6 +969,27 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertFalse(proof["activation_authorized"])
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-446"]
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+
+
+    def test_dependency_promotion_keeps_image_provenance_unverified(self):
+        import hashlib
+        evidence=json.loads(self.inputs["DEPENDENCY_PROMOTION_EVIDENCE_20261227.json"])
+        self.assertTrue(evidence["promotion_authorized"])
+        self.assertTrue(evidence["build_definitions_require_hashes"])
+        self.assertTrue(evidence["offline_pip_install"]["wrong_hash_held"])
+        self.assertFalse(evidence["offline_pip_install"]["package_installed_after_wrong_hash"])
+        for lane, name in (("connector","CONNECTOR_CANDIDATE_LOCK.txt"),("ingest","INGEST_CANDIDATE_LOCK.txt")):
+            self.assertEqual(hashlib.sha256(self.inputs[name]).hexdigest(),
+                             evidence["promoted_requirements"][lane])
+        self.assertTrue(all(b["manifest_config_bytes_verified"] for b in evidence["observed_official_base_identities"]))
+        self.assertFalse(evidence["immutable_base_identity_promoted"])
+        self.assertFalse(evidence["actual_container_image_built"])
+        self.assertFalse(evidence["actual_candidate_image_provenance_verified"])
+        self.assertFalse(evidence["production_activation_authorized"])
+        r=INDEX.build_index(self.inputs)
+        self.assertEqual(r["transactions"]["PR37-446"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(r["formal_verified"],0)
+
 
 
 if __name__ == "__main__":

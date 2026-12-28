@@ -10,8 +10,8 @@ import re
 SCHEMA = "MSC-PR51-DEPENDENCY-REVIEW-1.0"
 _ROOT = Path(__file__).resolve().parents[1]
 _SOURCES = {
-    "connector": ("services/connector/requirements.txt", "8e47fb72a2d5a977a9fe6d86126f665085e9862b4d88dc08287ea129ff39aa3c"),
-    "ingest": ("services/ingest/requirements.txt", "2d638dcbecb61700451ad6103fe27da07c9a94973fec14796ac87fb893ed7c09"),
+    "connector": ("services/connector/requirements.txt", "f598f2845888d5d7036462f35d8c888b22e417fb7d43c369f952ac5891ebacb7"),
+    "ingest": ("services/ingest/requirements.txt", "0f2fa75810aa29aeba0416b7cbd46ebfb76af32bfe11e8dce5bede96311c91fb"),
 }
 _MAX_BYTES = 16384
 _MAX_ROWS = 128

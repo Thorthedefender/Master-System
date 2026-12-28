@@ -5,7 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     MSC_CONNECTOR_MASTER_URL=http://master-system:8000
 WORKDIR /app
 COPY services/connector/requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+# Reviewed Linux/amd64 wheel hashes; unsupported artifact variants fail closed.
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/requirements.txt
 COPY services/connector /app/services/connector
 RUN mkdir -p /data && useradd --system --uid 11001 --home /nonexistent --shell /usr/sbin/nologin mscconnector \
     && chown -R mscconnector:mscconnector /data /app

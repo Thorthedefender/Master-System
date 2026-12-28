@@ -1,4 +1,5 @@
 """PR37-073: replay structured claim dependencies; fail closed on broken steps."""
+import json
 from services.fabric.msc_claim_verification import digest
 from services.fabric.msc_context_budget import canonical
 
@@ -10,7 +11,7 @@ def assess(logical,receipt,ledger):
     if receipt["logic_sha256"]!=digest(logical) or ledger["claim_receipt_sha256"]!=digest(receipt):
         raise ValueError("step_consistency_snapshot_mismatch")
     claims=receipt["claims"]
-    if len(claims)>MAX_CLAIMS:
+    if type(claims) is not list or len(claims)>MAX_CLAIMS:
         raise ValueError("step_consistency_budget")
     by_id={}
     for claim in claims:
@@ -18,7 +19,14 @@ def assess(logical,receipt,ledger):
         if cid in by_id:
             raise ValueError("duplicate_step_id")
         by_id[cid]=claim
-    assumptions={(x["lane"],x["reference"]):x for x in ledger["assumptions"].values()}
+    declared_assumptions=ledger.get("assumptions")
+    if type(declared_assumptions) is not dict or any(type(x) is not dict
+            or type(x.get("lane")) is not str or type(x.get("reference")) is not str
+            or type(x.get("unknown")) is not bool for x in declared_assumptions.values()):
+        raise ValueError("step_consistency_projection_invalid")
+    assumptions={(x["lane"],x["reference"]):x for x in declared_assumptions.values()}
+    if len(assumptions)!=len(declared_assumptions):
+        raise ValueError("step_consistency_projection_invalid")
     raw_steps={}
     for row in logical["trace"]:
         for key,value in row["derived"].items():
@@ -100,4 +108,12 @@ def verify_cycle_steps(cycle):
     return expected
 
 def filter_facts(facts,consistency):
-    return {k:v for k,v in facts.items() if k not in consistency["invalidated_keys"]}
+    if type(facts) is not dict or type(consistency) is not dict:
+        raise ValueError("step_consistency_receipt_invalid")
+    keys=consistency.get("invalidated_keys")
+    if (consistency.get("schema")!=SCHEMA or consistency.get("factual_truth_verified") is not False
+            or consistency.get("grants_authority") is not False
+            or type(keys) is not list or len(keys)>MAX_LINKS or any(type(key) is not str for key in keys)
+            or len(set(keys))!=len(keys) or consistency.get("review_hold") is not bool(keys)):
+        raise ValueError("step_consistency_receipt_invalid")
+    return json.loads(canonical({k:v for k,v in facts.items() if k not in keys}))

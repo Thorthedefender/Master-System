@@ -25,10 +25,22 @@
   }
   function render(row){
     const card=document.createElement('article');card.className='assertion';
-    const name=document.createElement('strong');name.textContent=row.display_label??row.identity_id;card.append(name);
-    const detail=document.createElement('small');detail.textContent=row.kind+' · '+row.state+' · revision '+row.revision;card.append(detail);
+    const active=row.state==='candidate'||row.state==='confirmed';
+    const knownState=['candidate','confirmed','declined','withdrawn','retired','deleted','merged'].includes(row.state);
+    const validKind=row.kind==='person'||row.kind==='entity';
+    const validRevision=Number.isSafeInteger(row.revision)&&row.revision>=1;
+    const validId=typeof row.identity_id==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$(?![\s\S])/u.test(row.identity_id);
+    const validLabel=typeof row.display_label==='string'&&row.display_label.length<=320&&[...row.display_label].length<=160&&
+      !!row.display_label.trim()&&!/\p{C}/u.test(row.display_label);
+    const name=document.createElement('strong');
+    name.textContent=active?(validLabel?row.display_label:validId?row.identity_id:'Label unavailable'):'Redacted record';
+    card.append(name);
+    const detail=document.createElement('small');
+    detail.textContent=(validKind?row.kind:'unknown')+' · '+(knownState?row.state:'unknown')+
+      ' · revision '+(validRevision?row.revision:'unavailable');card.append(detail);
     const actions=document.createElement('div');actions.className='actions';
-    for(const action of (row.state==='candidate'?['confirm','decline','withdraw']:row.state==='confirmed'?['withdraw']:[])){
+    const reviewable=validKind&&validId&&validRevision;
+    for(const action of (reviewable&&row.state==='candidate'?['confirm','decline','withdraw']:reviewable&&row.state==='confirmed'?['withdraw']:[])){
       const b=document.createElement('button');b.className='btn';b.textContent=action;b.onclick=()=>review(row,action);actions.append(b);
     }
     card.append(actions);root.append(card);

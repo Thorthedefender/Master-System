@@ -656,3 +656,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-079 locally closed for UTC order and duration, canonical offsets and DST fixture validity (11/11). 34/431 local closures (31 inherited, 3 new); actual host/owner acceptance pending.
 
 - Carryover PR37-080 locally closed for strict, non-executing structured inference output (11/11). 35/431 local closures (32 inherited, 3 new); full native/host/owner acceptance pending.
+
+- Carryover PR37-081 locally closed for existing synthetic held-out reporting and malformed report guards (9/9). 36/431 local closures (33 inherited, 3 new); actual live calibration/host/owner acceptance not claimed.

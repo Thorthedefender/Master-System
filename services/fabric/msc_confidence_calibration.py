@@ -15,7 +15,7 @@ def digest(v):
     return hashlib.sha256(canonical(v)).hexdigest()
 
 def validate(dataset):
-    if type(dataset) is not dict or set(dataset)!={"revision","origin","cases"} or type(dataset["revision"]) is not str or not dataset["revision"] or dataset["origin"] not in ("synthetic_fixture","owner_labeled"):
+    if type(dataset) is not dict or set(dataset)!={"revision","origin","cases"} or type(dataset["revision"]) is not str or not dataset["revision"].strip() or dataset["origin"] not in ("synthetic_fixture","owner_labeled"):
         raise ValueError("invalid_calibration_dataset")
     cases=dataset["cases"]
     if type(cases) is not list or not 1<=len(cases)<=MAX_CASES:
@@ -25,7 +25,7 @@ def validate(dataset):
     for c in cases:
         if type(c) is not dict or set(c)!={"id","group","split","task_class","label","score","prerequisites_unresolved","conflicts","unsupported"}:
             raise ValueError("invalid_calibration_case")
-        if any(type(c[k]) is not str or not 1<=len(c[k])<=100 for k in ("id","group")) or c["id"] in ids:
+        if any(type(c[k]) is not str or not 1<=len(c[k])<=100 or not c[k].strip() for k in ("id","group")) or c["id"] in ids:
             raise ValueError("duplicate_or_invalid_case")
         ids.add(c["id"])
         if c["split"] not in ("development","held_out") or c["task_class"] not in CLASSES or c["label"] not in ("unknown","reviewable"):
@@ -73,9 +73,30 @@ def report(dataset):
         "minimum_per_label":MIN_PER_LABEL,"probability_calibrated":False,"live_calibration_verified":False,
         "automatic_threshold_change":False,"grants_authority":False}
 
-def drift(previous,current):
-    if any(x.get("schema")!=SCHEMA or x.get("policy_threshold")!=THRESHOLD for x in (previous,current)):
+def _validate_report(value):
+    if (type(value) is not dict or value.get("schema")!=SCHEMA
+            or value.get("policy_threshold")!=THRESHOLD
+            or type(value.get("review_required")) is not bool
+            or any(value.get(key) is not False for key in ("automatic_threshold_change",
+                "live_calibration_verified","probability_calibrated","grants_authority"))
+            or type(value.get("dataset_sha256")) is not str
+            or not re.fullmatch(r"[0-9a-f]{64}",value["dataset_sha256"])
+            or type(value.get("held_out")) is not dict or set(value["held_out"])!=set(CLASSES)):
         raise ValueError("incompatible_calibration_report")
+    for row in value["held_out"].values():
+        if type(row) is not dict or type(row.get("review_threshold_met")) is not bool:
+            raise ValueError("incompatible_calibration_report")
+        for name in ("unknown_review_rate","reviewable_coverage","abstention_rate"):
+            if name not in row or (row[name] is not None and
+                    (type(row[name]) not in (int,float) or not 0<=row[name]<=1)):
+                raise ValueError("incompatible_calibration_report")
+    if value["review_required"]!=any(not row["review_threshold_met"] for row in value["held_out"].values()):
+        raise ValueError("incompatible_calibration_report")
+
+
+def drift(previous,current):
+    _validate_report(previous)
+    _validate_report(current)
     rows={}
     for k in CLASSES:
         a,b=previous["held_out"][k],current["held_out"][k]

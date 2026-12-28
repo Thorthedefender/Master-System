@@ -1491,6 +1491,21 @@ class CalendarStore:
         return preview_window(start=start_at,end=end_at,zone_name=timezone,
             event_rows=[dict(row) for row in rows],travel_buffer_minutes=travel_buffer_minutes)
 
+    def review_timeline_page(self, *, person_id: str, limit: int = 25,
+                             offset: int = 0, snapshot: str | None = None):
+        """Read bounded timeline metadata, with explicit stale-page handling."""
+        from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
+        validate_page(person_id,limit,offset,snapshot)
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            rows=c.execute("SELECT event_id,event_kind,start_at,end_at,status,updated_at "
+                "FROM events WHERE person_id=? AND status!='superseded' "
+                "ORDER BY start_at,event_id LIMIT ?",(person_id,MAX_REVIEW_ROWS+1)).fetchall()
+        return project_page([dict(row) for row in rows],scope=["calendar",person_id],
+                            limit=limit,offset=offset,snapshot=snapshot)
+
     def timeline(
         self,
         *,

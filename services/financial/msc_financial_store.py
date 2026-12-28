@@ -1000,6 +1000,30 @@ class FinancialStore:
                 "ORDER BY obligation_id LIMIT ?",(person_id,currency,MAX_ROWS+1)).fetchall()
         return project_due_dates(rows,start=start,end=end,currency=currency)
 
+    def review_transaction_page(self, *, person_id: str, currency: str,
+                                status: str = "posted", limit: int = 25,
+                                offset: int = 0, snapshot: str | None = None):
+        """Read a fixed bounded scope; no implicit consent or route authorization."""
+        from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
+        validate_page(person_id,limit,offset,snapshot)
+        currency=_currency(currency)
+        if status not in {"posted","pending","superseded","rejected"}:
+            raise ValueError("unsupported_transaction_status")
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            rows=c.execute(
+                "SELECT t.transaction_id,t.occurred_at,t.amount_minor,t.currency,t.transaction_type,"
+                "t.status,t.updated_at FROM transactions t JOIN accounts a ON a.account_id=t.account_id "
+                "WHERE a.person_id=? AND t.currency=? AND t.status=? "
+                "ORDER BY t.occurred_at,t.transaction_id LIMIT ?",
+                (person_id,currency,status,MAX_REVIEW_ROWS+1)).fetchall()
+        # Decimal strings remain exact in web/native clients.
+        projected=[{**dict(row),"amount_minor":str(row["amount_minor"])} for row in rows]
+        return project_page(projected,scope=["financial",person_id,currency,status],
+                            limit=limit,offset=offset,snapshot=snapshot)
+
     def list_transactions(
         self,
         *,

@@ -851,6 +851,30 @@ class Enrollment:
                 "complete":index==len(records),"remaining":len(records)-index,
                 "confirmed":False,"downstream_projection":False}
 
+    def review_enrollment_page(self,scope,*,state=None,limit=25,offset=0,snapshot=None):
+        """Minimal scoped page with no labels and no cross-request snapshot claim."""
+        from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
+        scope.require("view")
+        validate_page(scope.principal,limit,offset,snapshot)
+        if state is not None and state not in STATES:
+            raise ValueError("invalid_state")
+        allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+        rows=[]
+        if allowed:
+            with closing(self.store.connect()) as c:
+                c.execute("BEGIN")
+                sql=("SELECT identity_id,kind,state,revision,updated_at FROM identity_enrollment "
+                     "WHERE project=? AND principal=? AND subject_key IN ("+
+                     ",".join("?" for _ in allowed)+")")
+                args=[scope.project,scope.principal,*allowed]
+                if state is not None:
+                    sql+=" AND state=?"
+                    args.append(state)
+                rows=c.execute(sql+" ORDER BY identity_id LIMIT ?",(*args,MAX_REVIEW_ROWS+1)).fetchall()
+        return project_page([dict(row) for row in rows],
+                            scope=["identity",grant_fingerprint(scope),state],
+                            limit=limit,offset=offset,snapshot=snapshot)
+
     def page(self,scope,*,after="",limit=50,state=None,export=False):
         scope.require("view")
         if type(limit) is not int or not 1<=limit<=100 or not isinstance(after,str) or (after and not KEY.fullmatch(after)):

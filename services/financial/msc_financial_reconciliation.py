@@ -26,6 +26,10 @@ def integer(value):
     return n
 
 
+def _recorded_amount_valid(value):
+    return type(value) is int and STORAGE_MIN <= value <= STORAGE_MAX
+
+
 def clean_statement(value: dict) -> dict:
     if type(value) is not dict or set(value)!={"source_kind","currency","opening_minor","closing_minor","rows"}:
         raise ValueError("invalid statement preview shape")
@@ -65,6 +69,8 @@ def project_statement(clean: dict, ledger_rows: list[dict]) -> dict:
             status="not_observed_in_selected_account"
         elif len(observed)!=1:
             status="held_ambiguous_receipt"
+        elif not _recorded_amount_valid(observed[0]["amount_minor"]):
+            status="held_invalid_recorded_amount"
         elif observed[0]["currency"]!=clean["currency"] or observed[0]["amount_minor"]!=item["amount_minor"]:
             status="held_conflicting_fact"
         elif observed[0]["status"]!="posted":
@@ -103,16 +109,18 @@ def project_transfer_pair(debit: dict, credit: dict, *, max_days: int = 3) -> di
     if any(not isinstance(x,dict) for x in values):
         raise ValueError("transfer review requires two records")
     def day(value):
-        if not isinstance(value,str) or len(value)<10:
+        if not isinstance(value,str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?)?",value):
             raise ValueError("transaction date unavailable")
         # Use recorded calendar-day precision, not timezone conversion.
         if len(value)==10:
             return date.fromisoformat(value)
         return datetime.fromisoformat(value).date()
-    debit_minor=integer(debit["amount_minor"])
-    credit_minor=integer(credit["amount_minor"])
+    debit_minor=debit["amount_minor"]
+    credit_minor=credit["amount_minor"]
     reason=None
-    if debit["transaction_id"]==credit["transaction_id"] or debit["account_id"]==credit["account_id"]:
+    if not all(_recorded_amount_valid(x) for x in (debit_minor,credit_minor)):
+        reason="invalid_recorded_amount"
+    elif debit["transaction_id"]==credit["transaction_id"] or debit["account_id"]==credit["account_id"]:
         reason="distinct_accounts_required"
     elif any(x["status"]!="posted" or x["transaction_type"]!="transfer" for x in values):
         reason="posted_transfer_records_required"

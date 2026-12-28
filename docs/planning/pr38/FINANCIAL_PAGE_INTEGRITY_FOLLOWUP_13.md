@@ -1,0 +1,5 @@
+# PR38-13 — financial review page historical integrity
+
+Exact parent 8dd7b16ef4a95e8cc1b65bc803f387fc7f0b92a8. Three regressions reproduced: malformed persisted amount was emitted as available, account/transaction currency disagreement was not held, and missing database raised an operational error. The scoped read-only page now refuses malformed persisted amount/type/time or contradictory account currency without exposing raw fields or claiming an exact count; unavailable storage produces a static held receipt and is never recreated. Date-only precision remains date-only; timestamp requires an explicit offset. Other person scope is unaffected. Existing page row cap and snapshot semantics are unchanged.
+
+103/103 selected disposable Finance store, forecast, planning, review page and Finance–Calendar tests passed; 3 new tests include multiple malformed value cases. No database migration, financial action, external network, live data, or native authority change. Revert this candidate if needed. PARTIAL: native UI/API cross-node snapshots, versioned compatibility and real authorization/owner acceptance remain pending.

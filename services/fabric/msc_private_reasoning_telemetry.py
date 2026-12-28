@@ -28,9 +28,12 @@ def _prune(now):
     _SAMPLES.extend(retained)
 
 def _duration(start,end):
-    return max(0,min(MAX_MS,int((end-start)*1000)))
+    return int(max(0,min(MAX_MS,(end-start)*1000)))
 
 def _close(state,now):
+    if not math.isfinite(now) or not math.isfinite(state["started"]) or now<state["started"]:
+        state["clock_valid"]=False
+        return
     if state["stage"] is not None:
         state["durations"][state["stage"]]+=_duration(state["started"],now)
         state["durations"][state["stage"]]=min(MAX_MS,state["durations"][state["stage"]])
@@ -49,7 +52,7 @@ def measure(lane):
     if type(lane) is not str or lane not in LANES:
         raise ValueError("invalid_telemetry_lane")
     now=time.monotonic()
-    state={"lane":lane,"stage":None,"started":now,"durations":{k:0 for k in STAGES},"outcome":"incomplete"}
+    state={"lane":lane,"stage":None,"started":now,"clock_valid":math.isfinite(now),"durations":{k:0 for k in STAGES},"outcome":"incomplete"}
     token=_ACTIVE.set(state)
     try:
         yield
@@ -66,7 +69,7 @@ def measure(lane):
             _close(state,end)
             with _LOCK:
                 _prune(end)
-                if math.isfinite(end):
+                if state["clock_valid"] and math.isfinite(end):
                     _SAMPLES.append((end,lane,dict(state["durations"]),state["outcome"]))
         finally:
             _ACTIVE.reset(token)

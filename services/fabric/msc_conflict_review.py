@@ -57,18 +57,25 @@ def _policy(environ):
         raise PermissionError("conflict_review_policy_invalid") from None
 
 def authorize(headers,*,environ=None,now=None):
-    if hasattr(headers,"get_all"):
-        values=headers.get_all("Authorization",[])
-    else:
-        value=headers.get("Authorization")
+    get_all=getattr(headers,"get_all",None)
+    get=getattr(headers,"get",None)
+    if callable(get_all):
+        values=get_all("Authorization",[])
+    elif callable(get):
+        value=get("Authorization")
         values=[] if value is None else [value]
-    if len(values)!=1 or type(values[0]) is not str or not values[0].startswith("Bearer "):
+    else:
+        raise PermissionError("conflict_review_grant_required")
+    if type(values) not in (list,tuple) or len(values)!=1 or type(values[0]) is not str or not values[0].startswith("Bearer "):
         raise PermissionError("conflict_review_grant_required")
     token=values[0][7:]
     if not 32<=len(token)<=512 or not token.isascii() or any(not 33<=ord(c)<=126 for c in token):
         raise PermissionError("conflict_review_grant_required")
     digest=hashlib.sha256(token.encode("ascii")).hexdigest()
-    now=now or datetime.now(timezone.utc)
+    if now is None:
+        now=datetime.now(timezone.utc)
+    if not isinstance(now,datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise PermissionError("conflict_review_time_invalid")
     matches=[r for r in _policy(os.environ if environ is None else environ)
              if hmac.compare_digest(r["token_sha256"],digest)]
     if len(matches)!=1 or datetime.fromisoformat(matches[0]["expires_at"])<=now:

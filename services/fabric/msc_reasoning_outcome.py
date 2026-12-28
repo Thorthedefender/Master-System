@@ -79,13 +79,23 @@ def success(result):
     """Completed candidates can still be held; no raw reasoning in this receipt."""
     cycle=result["cycle"]
     ev=cycle["evidence"]
-    if (cycle["contradiction_graph"]["count"] or ev["multi_goal_context"]["conflicts"]
-        or ev["multi_goal_context"].get("independent_inference",{}).get("cross_goal_conflicts")
-        or ev.get("goal_arbitration",{}).get("conflicts")):
+    count=cycle["contradiction_graph"]["count"]
+    conflicts=ev["multi_goal_context"]["conflicts"]
+    independent=ev["multi_goal_context"].get("independent_inference",{})
+    arbitration=ev.get("goal_arbitration",{})
+    missing=ev["missing_information"]["prerequisites_unresolved"]
+    permitted=ev["abstention"]["candidate_review_permitted"]
+    if (type(count) is not int or count<0 or type(conflicts) is not list
+            or type(independent) is not dict or type(arbitration) is not dict
+            or type(independent.get("cross_goal_conflicts",[])) is not list
+            or type(arbitration.get("conflicts",[])) is not list
+            or type(missing) is not bool or type(permitted) is not bool):
+        raise ValueError("invalid_reasoning_outcome_receipt")
+    if (count or conflicts or independent.get("cross_goal_conflicts") or arbitration.get("conflicts")):
         code="conflicting_evidence"
-    elif ev["missing_information"]["prerequisites_unresolved"]:
+    elif missing:
         code="missing_context"
-    elif not ev["abstention"]["candidate_review_permitted"]:
+    elif not permitted:
         code="review_held"
     else:
         code="candidate_review_only"

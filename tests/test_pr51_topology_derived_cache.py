@@ -52,3 +52,32 @@ class TopologyDerivedCacheTests(unittest.TestCase):
             self.project(revision=f"fixture:{i+10}")
         self.assertEqual(len(topology._DERIVED_CACHE),topology.MAX_DERIVED_CACHE)
         self.assertFalse(self.project()["derived_projection_cache_reused"])
+
+    def test_unrevisioned_current_projection_bypasses_cache(self):
+        for missing in (None,""," "):
+            rows=self.fixture(revision=missing)["components"]
+            first,reused=topology._derived_topology(rows,[])
+            self.assertFalse(reused)
+            second,reused=topology._derived_topology(rows,[])
+            self.assertFalse(reused)
+            self.assertEqual(first,second)
+        self.assertEqual(len(topology._DERIVED_CACHE),0)
+
+    def test_returned_node_mutation_does_not_modify_source_observation(self):
+        rows=self.fixture()["components"]
+        first,_=topology._derived_topology(rows,[])
+        first["nodes"][0]["health"]="unhealthy"
+        self.assertEqual(rows[0]["health"],"healthy")
+        second,reused=topology._derived_topology(rows,[])
+        self.assertTrue(reused)
+        self.assertEqual(second["nodes"][0]["health"],"healthy")
+
+    def test_declared_edge_change_invalidates_even_with_same_observations(self):
+        rows=self.fixture()["components"]
+        first,_=topology._derived_topology(rows,[])
+        edges=[{"dependent":"fixture-peer","dependency":"missing-fixture",
+                "kind":"fixture","source":"fixture"}]
+        second,reused=topology._derived_topology(rows,edges)
+        self.assertFalse(reused)
+        self.assertNotEqual(first["concerns"],second["concerns"])
+        self.assertEqual(second,topology.dependency_graph(rows,edges))

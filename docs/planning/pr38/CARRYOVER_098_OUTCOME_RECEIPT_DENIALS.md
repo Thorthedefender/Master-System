@@ -1,0 +1,3 @@
+# PR37-098 — malformed outcome receipt denial
+
+Status: PARTIAL. Six failing malformed subcases reproduced in existing completed-outcome reporting. Require typed conflict counts/lists and strict review flags before reporting a completed candidate. Six unchanged tests (including all 12 failure categories, raw-marker suppression and no automatic retry) and three added methods pass (9/9). No new response permissions or native worker invocation. Actual HTTP handlers, client compatibility and host diagnostics pending. Pure synthetic runner denies network/subprocess/SQLite. No publication, CI or deployment.

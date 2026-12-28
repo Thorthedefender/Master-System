@@ -60,8 +60,11 @@ class Scope:
     actions: frozenset
     sources: tuple
     privacy_subjects: frozenset = frozenset()
+    not_before: datetime | None = None
+    expires_at: datetime | None = None
 
     def require(self,action):
+        _check_grant_window(self.not_before,self.expires_at)
         if action not in self.actions:
             raise PermissionError("scope_action_denied")
 
@@ -71,6 +74,23 @@ class Scope:
         if len(matches)!=1:
             raise PermissionError("source_not_authorized")
         return matches[0]
+
+
+def _grant_time(value):
+    if type(value) is not str or len(value)>80:
+        raise ValueError("invalid_grant_time")
+    instant=datetime.fromisoformat(value)
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise ValueError("invalid_grant_time")
+    return instant.astimezone(timezone.utc)
+
+
+def _check_grant_window(not_before,expires_at):
+    now=datetime.now(timezone.utc)
+    if not_before is not None and expires_at is not None and not_before>=expires_at:
+        raise PermissionError("scope_auth_required")
+    if (not_before is not None and now<not_before) or (expires_at is not None and now>=expires_at):
+        raise PermissionError("scope_auth_required")
 
 
 def authorize(header,project):
@@ -88,6 +108,13 @@ def authorize(header,project):
         if len(matches)!=1:
             raise PermissionError("scope_auth_required")
         grant=matches[0]
+        if "revoked" in grant and type(grant["revoked"]) is not bool:
+            raise ValueError()
+        if grant.get("revoked",False):
+            raise PermissionError("scope_auth_required")
+        not_before=_grant_time(grant["not_before"]) if "not_before" in grant else None
+        expires_at=_grant_time(grant["expires_at"]) if "expires_at" in grant else None
+        _check_grant_window(not_before,expires_at)
         principal=opaque(grant["principal"])
         actions=grant["actions"]
         sources=grant["sources"]
@@ -124,7 +151,7 @@ def authorize(header,project):
         privacy=grant.get("privacy_subject_keys",[])
         if not isinstance(privacy,list) or len(privacy)>100:
             raise ValueError()
-        return Scope(project,principal,frozenset(actions),tuple(clean),frozenset(opaque(x) for x in privacy))
+        return Scope(project,principal,frozenset(actions),tuple(clean),frozenset(opaque(x) for x in privacy),not_before,expires_at)
     except PermissionError:
         raise
     except (KeyError,TypeError,ValueError):
@@ -237,9 +264,16 @@ def install(conn):
 
 
 def grant_fingerprint(scope):
-    return digest({"project":scope.project,"principal":scope.principal,
+    value={"project":scope.project,"principal":scope.principal,
         "actions":sorted(scope.actions),"sources":sorted(scope.sources,key=lambda x:x["source_id"]),
-        "privacy_subjects":sorted(scope.privacy_subjects)})
+        "privacy_subjects":sorted(scope.privacy_subjects)}
+    # Keep receipts for legacy unbounded declarations compatible, but bind
+    # newly declared windows to their exact normalized reviewed bounds.
+    if scope.not_before is not None:
+        value["not_before"]=scope.not_before.isoformat()
+    if scope.expires_at is not None:
+        value["expires_at"]=scope.expires_at.isoformat()
+    return digest(value)
 
 
 class Enrollment:
@@ -817,6 +851,30 @@ class Enrollment:
                 "complete":index==len(records),"remaining":len(records)-index,
                 "confirmed":False,"downstream_projection":False}
 
+    def review_enrollment_page(self,scope,*,state=None,limit=25,offset=0,snapshot=None):
+        """Minimal scoped page with no labels and no cross-request snapshot claim."""
+        from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
+        scope.require("view")
+        validate_page(scope.principal,limit,offset,snapshot)
+        if state is not None and state not in STATES:
+            raise ValueError("invalid_state")
+        allowed=sorted({x["subject_key"] for x in scope.sources}|scope.privacy_subjects)
+        rows=[]
+        if allowed:
+            with closing(self.store.connect()) as c:
+                c.execute("BEGIN")
+                sql=("SELECT identity_id,kind,state,revision,updated_at FROM identity_enrollment "
+                     "WHERE project=? AND principal=? AND subject_key IN ("+
+                     ",".join("?" for _ in allowed)+")")
+                args=[scope.project,scope.principal,*allowed]
+                if state is not None:
+                    sql+=" AND state=?"
+                    args.append(state)
+                rows=c.execute(sql+" ORDER BY identity_id LIMIT ?",(*args,MAX_REVIEW_ROWS+1)).fetchall()
+        return project_page([dict(row) for row in rows],
+                            scope=["identity",grant_fingerprint(scope),state],
+                            limit=limit,offset=offset,snapshot=snapshot)
+
     def page(self,scope,*,after="",limit=50,state=None,export=False):
         scope.require("view")
         if type(limit) is not int or not 1<=limit<=100 or not isinstance(after,str) or (after and not KEY.fullmatch(after)):
@@ -843,8 +901,17 @@ class Enrollment:
             return {"schema":SCHEMA,"items":items,"next_after":rows[limit-1]["identity_id"] if len(rows)>limit else None,
                 "complete":len(rows)<=limit,"redacted_export":export,"snapshot_across_pages":False}
 
-    def validate_reference(self,scope,source_id,reference):
+    def validate_reference(self,scope,source_id,reference,*,expected_subject_id=None,expected_subject_revision=None,expected_review_sha256=None):
         """Read-only, exact association validation; never assign fallback IDs."""
+        pinned=expected_subject_id is not None or expected_subject_revision is not None
+        if expected_review_sha256 is not None and (not pinned
+                or type(expected_review_sha256) is not str
+                or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+            raise ValueError("invalid_reference_review_digest")
+        if pinned:
+            opaque(expected_subject_id)
+            if type(expected_subject_revision) is not int or expected_subject_revision<0:
+                raise ValueError("invalid_reference_review_revision")
         scope.require("validate_reference")
         source=scope.source(source_id)
         if opaque(reference) not in source["reference_ids"]:
@@ -857,6 +924,7 @@ class Enrollment:
             if len(rows)>100:
                 return {"state":"held","reason":"association_limit_exceeded","subjects":[],"participants":[]}
             active=[]
+            reviewed_members=[]
             blocked=0
             for row in rows:
                 if row["state"]!="active":
@@ -874,12 +942,34 @@ class Enrollment:
                     if person["subject_key"] not in allowed:
                         raise PermissionError()
                     active.append((row["identity_id"],row["role"]))
+                    reviewed_members.append((row["identity_id"],row["role"],person["revision"]))
                 except (PermissionError,KeyError):
                     blocked+=1
             subjects=sorted({i for i,r in active if r=="subject"})
             participants=sorted({i for i,r in active if r=="participant"})
             if blocked or len(subjects)>1:
                 return {"state":"held","reason":"revoked_or_unverified_reference","subjects":[],"participants":[]}
+            if pinned:
+                if subjects!=[expected_subject_id]:
+                    return {"state":"held","reason":"reference_review_changed","subjects":[],"participants":[]}
+                # Same read snapshot as the association verification above.
+                subject=self._confirmed(c,scope,expected_subject_id)
+                if subject["revision"]!=expected_subject_revision:
+                    return {"state":"held","reason":"reference_review_changed","subjects":[],"participants":[]}
+                # Pin the complete verified membership and member revisions,
+                # not merely the primary subject. Nothing about the members
+                # is projected into the review receipt.
+                proof=digest(["identity-reference-review-v2",
+                    scope.project,scope.principal,source_id,digest(reference),
+                    expected_subject_id,expected_subject_revision,grant_fingerprint(scope),
+                    reviewed_members])
+                if expected_review_sha256 is not None and expected_review_sha256!=proof:
+                    return {"state":"held","reason":"reference_review_changed",
+                            "subjects":[],"participants":[]}
+                return {"state":"review_required","review_sha256":proof,
+                    "prior_review_matches":expected_review_sha256 is not None,
+                    "read_only":True,"downstream_projection":False,
+                    "grants_authority":False}
             return {"state":"confirmed" if active else "unresolved","subjects":subjects,"participants":participants,
                 "primary_subject":subjects[0] if len(subjects)==1 else None,"fallback_used":False,
                 "legacy_projection_permitted":False,"confirmed_scoped_binding":bool(active),

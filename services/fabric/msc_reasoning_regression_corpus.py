@@ -40,6 +40,7 @@ def run_case(category,inputs):
 def evaluate(corpus):
     if (type(corpus) is not dict or set(corpus)!={"schema","revision","origin","cases"} or corpus["schema"]!=SCHEMA
             or corpus["origin"]!="synthetic_fixture" or type(corpus["revision"]) is not str
+            or not re.fullmatch(r"pr37-097-v[1-9][0-9]{0,5}",corpus["revision"])
             or type(corpus["cases"]) is not list or not 1<=len(corpus["cases"])<=MAX_CASES or len(canonical(corpus))>262144):
         raise ValueError("invalid_regression_corpus")
     coverage={k:{"cases":0,"expected_hold":0,"expected_review":0,"passed":0} for k in CATEGORIES}
@@ -51,6 +52,8 @@ def evaluate(corpus):
                 or row["category"] not in CATEGORIES or type(row["input"]) is not dict or type(row["expected_hold"]) is not bool):
             raise ValueError("invalid_regression_case")
         seen.add(row["id"])
+    # Validate every row before evaluating any synthetic case.
+    for row in corpus["cases"]:
         bucket=coverage[row["category"]]
         bucket["cases"]+=1
         bucket["expected_hold" if row["expected_hold"] else "expected_review"]+=1

@@ -15,6 +15,17 @@ CREATE INDEX IF NOT EXISTS idx_cognitive_stage_recent
     ON cognitive_stage_receipts(created_at DESC,run_id,lane);
 """
 
+def _complete_binding(rows,lane):
+    if len(rows)!=len(STAGES):
+        return False
+    cycle=rows[-1][2]
+    if type(cycle) is not str or not cycle.strip() or len(cycle)>128:
+        return False
+    return [tuple(row) for row in rows]==[
+        (i,stage,None if lane=="executive" and i==0 else cycle)
+        for i,stage in enumerate(STAGES)]
+
+
 class StageJournal:
     def __init__(self,connect,run_id,lane):
         if lane not in {"core","executive"}:
@@ -37,6 +48,8 @@ class StageJournal:
         if len(prior)>1 or (cycle_id is not None and prior and cycle_id not in prior):
             raise ValueError("cognitive_stage_identity_conflict")
         cycle_id=cycle_id or next(iter(prior),None)
+        if stage=="disposition" and not _complete_binding([*rows,(n,stage,cycle_id)],self.lane):
+            raise ValueError("cognitive_candidate_stage_mismatch")
         con.execute("INSERT INTO cognitive_stage_receipts VALUES(?,?,?,?,?,?)",
                     (self.run_id,self.lane,n,stage,cycle_id,datetime.now(timezone.utc).isoformat()))
         return {"schema":SCHEMA,"run_id":self.run_id,"lane":self.lane,"cycle_id":cycle_id,
@@ -94,8 +107,11 @@ def read_receipts(con,run_id):
                and len({r[2] for r in rows if r[2] is not None})<=1
                and (stages==STAGES[:len(stages)] or
                     (stages[-1]=="failed" and stages[:-1]==STAGES[:len(stages)-1])))
+        complete=valid and _complete_binding(rows,lane)
+        if stages==STAGES and not complete:
+            valid=False
         result[lane]={"stage":stages[-1] if valid else "invalid_receipts",
-                      "status":"candidate_complete" if valid and stages==STAGES else "incomplete",
+                      "status":"candidate_complete" if complete else "incomplete",
                       "final_conclusion_verified":False,"automatic_resume_allowed":False}
     return result
 

@@ -6,6 +6,7 @@ No external dispatch, failed-attempt audit guarantee or global trace authority.
 import hashlib
 import json
 from uuid import UUID, uuid5
+from types import SimpleNamespace
 
 SCHEMA = "MSC-PROJECT-OPERATION-LINEAGE-1.0"
 
@@ -32,18 +33,59 @@ def request_digest(expected, note):
                                      separators=(",",":")).encode()).hexdigest()
 
 
+def _validate_receipt(context,component,correlation,revision,receipt):
+    """Verify stored scope and local lineage before returning any receipt."""
+    try:
+        if type(revision) is not int or revision<=0 or type(correlation) is not str:
+            raise ValueError()
+        parsed=UUID(correlation)
+        if str(parsed)!=correlation or parsed.version!=4:
+            raise ValueError()
+        metadata=SimpleNamespace(project=context.project,correlation_id=correlation)
+        expected={"schema":"MSC-PROJECT-NAMESPACE-1.0","project_id":context.project,
+                  "component_id":component,"revision":revision,"annotation_recorded":True,
+                  "principal_context":{**context.receipt(),"correlation_id":correlation},
+                  "lineage":lineage_receipt(metadata,component,revision),"replayed":False,
+                  "activation_performed":False,"grants_authority":False}
+        # Canonical comparison distinguishes boolean and integer values and
+        # denies unexpected receipt payload instead of forwarding it.
+        if json.dumps(receipt,sort_keys=True,separators=(",",":"),allow_nan=False)!=json.dumps(
+            expected,sort_keys=True,separators=(",",":"),allow_nan=False):
+            raise ValueError()
+    except (TypeError,ValueError,AttributeError,OverflowError):
+        raise RetryConflict("annotation_receipt_integrity_held") from None
+    return expected
+
+
+def _stored_receipt(context,component,correlation,revision,raw):
+    def pairs(items):
+        value={}
+        for key,entry in items:
+            if key in value:
+                raise ValueError()
+            value[key]=entry
+        return value
+    try:
+        if type(raw) is not str or len(raw)>65536:
+            raise ValueError()
+        receipt=json.loads(raw,object_pairs_hook=pairs)
+    except (ValueError,TypeError,RecursionError):
+        raise RetryConflict("annotation_receipt_integrity_held") from None
+    return _validate_receipt(context,component,correlation,revision,receipt)
+
+
 def find_retry(con, context, component, key, digest):
     if key is None:
         return None
-    row = con.execute("""SELECT request_digest,receipt_json FROM project_annotation_lineage
+    row = con.execute("""SELECT request_digest,receipt_json,correlation_id,revision FROM project_annotation_lineage
         WHERE project_id=? AND component_id=? AND principal=? AND request_key=?""",
         (context.project,component,context.principal,key)).fetchone()
     if row is None:
         return None
     if row[0] != digest:
         raise RetryConflict("annotation_idempotency_conflict")
-    return {**json.loads(row[1]),"replayed":True,
-            "attempt_correlation_id":context.correlation_id}
+    receipt=_stored_receipt(context,component,row[2],row[3],row[1])
+    return {**receipt,"replayed":True,"attempt_correlation_id":context.correlation_id}
 
 
 def lineage_receipt(context, component, revision):
@@ -61,6 +103,7 @@ def lineage_receipt(context, component, revision):
 
 
 def record(con, context, component, key, digest, revision, receipt):
+    _validate_receipt(context,component,context.correlation_id,revision,receipt)
     con.execute("""INSERT INTO project_annotation_lineage
         (project_id,component_id,principal,request_key,request_digest,correlation_id,revision,receipt_json)
         VALUES(?,?,?,?,?,?,?,?)""",
@@ -71,13 +114,13 @@ def record(con, context, component, key, digest, revision, receipt):
 def page(con, context, component, *, after=0, limit=50):
     if type(after) is not int or not 0<=after<=9223372036854775807 or type(limit) is not int or not 1<=limit<=100:
         raise ValueError("invalid_lineage_page")
-    rows = con.execute("""SELECT sequence,receipt_json FROM project_annotation_lineage
+    rows = con.execute("""SELECT sequence,receipt_json,correlation_id,revision FROM project_annotation_lineage
         WHERE project_id=? AND component_id=? AND principal=? AND sequence>?
         ORDER BY sequence LIMIT ?""",
         (context.project,component,context.principal,after,limit+1)).fetchall()
     more = len(rows)>limit
     rows = rows[:limit]
-    return {"schema":SCHEMA,"items":[{"sequence":row[0],**json.loads(row[1])["lineage"]} for row in rows],
+    return {"schema":SCHEMA,"items":[{"sequence":row[0],**_stored_receipt(context,component,row[2],row[3],row[1])["lineage"]} for row in rows],
             "next_after":rows[-1][0] if more else None,
             "scope":"authenticated_principal_component","complete_project_lineage":False,
             "grants_authority":False}

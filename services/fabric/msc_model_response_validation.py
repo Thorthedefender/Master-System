@@ -5,6 +5,7 @@ authorized by a response. This validator is review-only, not an executor.
 """
 import hashlib
 import json
+import re
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_claim_verification import verify_claims
 from services.fabric.msc_contradiction_graph import build_graph
@@ -36,7 +37,9 @@ def authorize_review(item):
             "dispatch_allowed":False,"grants_authority":False}
 
 def validate(raw,*,run_id,request_digest):
-    require(type(raw) is bytes and 0<len(raw)<=MAX_BYTES)
+    require(type(raw) is bytes and 0<len(raw)<=MAX_BYTES
+            and type(run_id) is str and 1<=len(run_id)<=256 and bool(run_id.strip())
+            and type(request_digest) is str and re.fullmatch(r"[0-9a-f]{64}",request_digest) is not None)
     def unique(pairs):
         out={}
         for k,v in pairs:
@@ -52,7 +55,10 @@ def validate(raw,*,run_id,request_digest):
     require(type(value) is dict and set(value)=={"schema","run_id","request_sha256","proposals"}
             and value["schema"]==SCHEMA and value["run_id"]==run_id and value["request_sha256"]==request_digest
             and type(value["proposals"]) is list and 1<=len(value["proposals"])<=MAX_ITEMS)
-    require(len(canonical(value))<=MAX_BYTES)
+    try:
+        require(len(canonical(value))<=MAX_BYTES)
+    except (ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
+        raise ValueError("model_response_validation_failed") from None
     checked=[authorize_review(x) for x in value["proposals"]]
     return {"schema":SCHEMA,"response_sha256":digest(value),"request_sha256":request_digest,
             "proposal_count":len(checked),"authorization_checks":checked,"accepted_for_review_only":True,

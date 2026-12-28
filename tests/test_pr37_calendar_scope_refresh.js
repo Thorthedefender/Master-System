@@ -13,7 +13,7 @@ function make(){
   const get=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',innerHTML:'',className:'',value:'',selectedOptions:[]});return nodes.get(id);};
   const context={document:{getElementById:get,querySelectorAll:()=>[]},fetch:(url,options)=>{
     assert.equal(options.method,undefined,'read-only fixture');
-    return new Promise((resolve,reject)=>calls.push({url,resolve:data=>resolve({ok:true,json:async()=>data}),reject}));
+    return new Promise((resolve,reject)=>calls.push({url,resolve:data=>resolve({ok:true,json:async()=>data}),reject,fail:(status,detail)=>resolve({ok:false,status,json:async()=>({detail})})}));
   }};
   vm.runInNewContext(isolated,context);
   return {get,calls,...context.fixture};
@@ -121,4 +121,36 @@ test('bounded selected timeline distinguishes total event count from shown confi
  const f=make(), req=await begin(f,'a'), value=data('a');value.summary.events=250;
  req.call.resolve(value);await req.pending;
  assert.equal(f.get('mode').textContent,'LIVE');assert.equal(f.get('m-events').textContent,250);assert.equal(f.get('m-upcoming').textContent,1);
+});
+
+test('expired session clears stale identity labels and offers explicit recovery',async()=>{
+ const f=make();const a=await begin(f,'a');a.call.resolve(data('a'));await a.pending;
+ const pending=f.refresh();f.calls[2].fail(401,'private-fixture-marker');await pending;
+ assert.equal(f.get('mode').textContent,'SESSION REQUIRED');
+ assert.match(f.get('message').textContent,/sign in/i);
+ assert.doesNotMatch(f.get('message').textContent,/private-fixture-marker/);
+ assert.doesNotMatch(f.get('person').innerHTML,/value="a"/);
+ assert.doesNotMatch(f.get('calendar-person').innerHTML,/value="b"/);
+ assert.equal(f.get('event-calendar').innerHTML,'');
+});
+test('scope denial clears previously returned identity options',async()=>{
+ const f=make(), req=await begin(f,'a');req.call.fail(403,'private-fixture-marker');await req.pending;
+ assert.equal(f.get('mode').textContent,'ACCESS HELD');
+ assert.doesNotMatch(f.get('message').textContent,/private-fixture-marker/);
+ assert.doesNotMatch(f.get('person').innerHTML,/value="a"/);
+ assert.equal(f.get('m-events').textContent,'—');
+});
+test('transport failure never echoes arbitrary exception content',async()=>{
+ const f=make(), req=await begin(f,'a');req.call.reject(new Error('private-fixture-marker'));await req.pending;
+ assert.equal(f.get('mode').textContent,'ERROR');
+ assert.doesNotMatch(f.get('message').textContent,/private-fixture-marker/);
+ assert.match(f.get('message').textContent,/refresh/i);
+});
+test('successful fresh response restores only current labels after session expiry',async()=>{
+ const f=make();const a=await begin(f,'a');a.call.fail(401,'fixture');await a.pending;
+ assert.equal(f.get('mode').textContent,'SESSION REQUIRED');
+ const b=await begin(f,'b');b.call.resolve(data('b'));await b.pending;
+ assert.equal(f.get('mode').textContent,'LIVE');
+ assert.match(f.get('events').innerHTML,/Event b/);
+ assert.doesNotMatch(f.get('events').innerHTML,/Event a/);
 });

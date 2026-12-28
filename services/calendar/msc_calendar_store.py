@@ -12,7 +12,7 @@ import hashlib
 import re
 import shutil
 import stat
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import threading
 from time import monotonic
 import sqlite3
@@ -23,6 +23,9 @@ from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
 from services.calendar.msc_calendar_queue_baseline import queue_baseline
+from services.calendar.msc_calendar_temporal import calendar_zone, validate_interval
+from services.calendar.msc_calendar_recurrence import preview_recurrence
+from services.calendar.msc_calendar_availability import MAX_EVENTS, preview_window
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -495,9 +498,11 @@ class CalendarStore:
         timezone: str,
         confidence: float,
     ) -> tuple[str, str, str, str | None, int, str, float]:
+        if type(start_at) is not str or (end_at is not None and type(end_at) is not str) or not (type(all_day) is bool or type(all_day) is int and all_day in (0,1)):
+            raise ValueError("invalid calendar interval metadata")
         kind = str(event_kind or "").strip().lower()
         title = str(title or "").strip()
-        start_at = str(start_at or "").strip()
+        start_at = start_at.strip()
         end = str(end_at).strip() if end_at else None
         timezone = str(timezone or "").strip()
         confidence = float(confidence)
@@ -507,6 +512,7 @@ class CalendarStore:
             raise ValueError("title, start_at, and timezone are required")
         if not 0 <= confidence <= 1:
             raise ValueError("confidence must be between 0 and 1")
+        validate_interval(start_at, end, timezone, bool(all_day))
         return kind, title, start_at, end, 1 if all_day else 0, timezone, confidence
 
     def create_calendar(
@@ -523,6 +529,7 @@ class CalendarStore:
         timezone = str(timezone or "").strip()
         if not person_id or not name or not timezone:
             raise ValueError("person_id, name, and timezone are required")
+        calendar_zone(timezone)
         calendar_id = "cal-" + uuid.uuid4().hex
         ts = now()
         with self._managed_connect() as c:
@@ -621,6 +628,7 @@ class CalendarStore:
         actor: str = "owner",
         _batch_deadline=None,
         _batch_receipt_only: bool = False,
+        _review_connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         # Preserve the exact requested plain projection before normalization;
         # check it within the same transaction as the event and audit receipt.
@@ -647,13 +655,21 @@ class CalendarStore:
             raise ValueError("unsupported event status")
         if not person_id or not source_kind or not source_ref:
             raise ValueError("person_id, source_kind, and source_ref are required")
+        if len(source_ref)>1200:
+            raise ValueError("calendar source reference exceeds stored length")
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
-        connection = (self._managed_connect() if _batch_deadline is None
-                      else self._managed_connect(deadline=_batch_deadline))
+        if _review_connection is not None:
+            if _batch_deadline is not None or _batch_receipt_only or not _review_connection.in_transaction:
+                raise ValueError("invalid calendar review transaction")
+            # Candidate review owns this transaction and its rollback.
+            connection = nullcontext(_review_connection)
+        else:
+            connection = (self._managed_connect() if _batch_deadline is None
+                          else self._managed_connect(deadline=_batch_deadline))
         with connection as c:
-            if _batch_receipt_only:
+            if _review_connection is None:
                 c.execute("BEGIN IMMEDIATE")
             calendar = c.execute(
                 "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
@@ -680,7 +696,35 @@ class CalendarStore:
                     raise ValueError("calendar_event_source_scope_conflict")
                 if _batch_receipt_only:
                     return self._batch_event_receipt(c, existing, actor, True, batch_expected)
+                required = {
+                    "event_kind":kind,"title":title[:500],"start_at":start_at,"end_at":end_at,
+                    "all_day":all_day_int,"timezone":timezone[:120],"status":status,"confidence":confidence,
+                    "supersedes_id":supersedes_id,
+                }
+                supplied = {
+                    "description":str(description)[:8000] if description else None,
+                    "location":str(location)[:1000] if location else None,
+                    "recurrence_rule":str(recurrence_rule)[:1000] if recurrence_rule else None,
+                    "source_sha256":str(source_sha256).lower()[:128] if source_sha256 else None,
+                    "metadata_json":json.dumps(metadata,sort_keys=True,default=str) if metadata is not None else None,
+                }
+                if (any(existing[key]!=value for key,value in required.items()) or
+                        any(value is not None and existing[key]!=value for key,value in supplied.items())):
+                    raise ValueError("calendar_event_source_conflict")
+                if participants is not None:
+                    expected=sorted(self._participant_values(participants), key=lambda row:(row[3],row[0]))
+                    observed=[tuple(row) for row in c.execute(
+                        "SELECT participant_key,person_id,display_name,role,response_status,source "
+                        "FROM event_participants WHERE event_id=? ORDER BY role,participant_key",
+                        (existing["event_id"],)).fetchall()]
+                    if expected!=observed:
+                        raise ValueError("calendar_event_source_conflict")
                 return self._event_detail(c, existing, deduplicated=True)
+            if c.execute(
+                "SELECT 1 FROM events WHERE source_kind=? AND source_ref=? AND status='superseded' LIMIT 1",
+                (source_kind,source_ref),
+            ).fetchone() is not None:
+                raise ValueError("historical calendar source requires review")
 
             # Batch units already hold the writer reservation, and a verified
             # replay has returned above without requiring new capacity. Hold
@@ -752,6 +796,161 @@ class CalendarStore:
             if _batch_receipt_only:
                 return self._batch_event_receipt(c, row, actor, False, batch_expected)
             return self._event_detail(c, row, deduplicated=False)
+
+    def _cancellation_snapshot(self, c, event_id: str, person_id: str):
+        row = c.execute(
+            "SELECT * FROM events WHERE event_id=? AND person_id=?", (event_id, person_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError("calendar event unavailable")
+        if row["status"] not in {"tentative", "confirmed"}:
+            raise ValueError("calendar event is not cancellable")
+        # Refuse excessively large review material before materializing
+        # related records. Identifiers and SQL are fixed to this store.
+        for sql in (
+            "SELECT 1 FROM event_participants WHERE event_id=? LIMIT 2049",
+            "SELECT 1 FROM event_reminders WHERE event_id=? AND status='active' LIMIT 2049",
+            "SELECT 1 FROM event_dependencies WHERE event_id=? LIMIT 2049",
+        ):
+            if len(c.execute(sql,(event_id,)).fetchall())>2048:
+                raise ValueError("cancellation review evidence exceeds bound")
+        raw_metadata = row["metadata_json"]
+        if type(raw_metadata) is not str or len(raw_metadata) > 250000:
+            raise ValueError("cancellation review metadata unavailable")
+        try:
+            metadata = json.loads(raw_metadata)
+            if type(metadata) is not dict:
+                raise ValueError("invalid metadata")
+            # A valid JSON object must also round-trip without nonfinite values.
+            json.dumps(metadata, allow_nan=False)
+        except (ValueError, TypeError, RecursionError):
+            raise ValueError("cancellation review metadata unavailable") from None
+        if type(row["all_day"]) is not int or row["all_day"] not in (0,1):
+            raise ValueError("cancellation review all-day marker unavailable")
+        calendar = c.execute(
+            "SELECT calendar_id,person_id,status,timezone,updated_at FROM calendars WHERE calendar_id=?",
+            (row["calendar_id"],),
+        ).fetchone()
+        if (calendar is None or calendar["status"]!="active" or calendar["person_id"]!=person_id
+                or type(calendar["updated_at"]) is not str or not calendar["updated_at"].strip()):
+            raise ValueError("cancellation review calendar unavailable")
+        event = self._event_detail(c,row)
+        incoming = [dict(x) for x in c.execute(
+            "SELECT * FROM event_dependencies WHERE depends_on_event_id=? "
+            "ORDER BY event_id,relation LIMIT 2049", (event_id,),
+        ).fetchall()]
+        if len(incoming)>2048 or len(event["dependencies"])>2048 or len(event["reminders"])>2048:
+            raise ValueError("cancellation review evidence exceeds bound")
+        digest = hashlib.sha256(json.dumps(
+            {"schema":"calendar-cancellation-review-v2","event":event,"incoming_dependencies":incoming,
+             "calendar":dict(calendar),"metadata_sha256":hashlib.sha256(raw_metadata.encode("utf-8")).hexdigest()},
+            sort_keys=True,separators=(",",":"),ensure_ascii=True,default=str).encode("ascii")).hexdigest()
+        return event, incoming, digest
+
+    def preview_cancellation(self, *, event_id: str, person_id: str) -> dict[str, Any]:
+        """Local owner review snapshot. No write or external action."""
+        if not person_id:
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            event,incoming,digest=self._cancellation_snapshot(c,event_id,person_id)
+        return {"status":"ready_for_review","event_id":event_id,"review_sha256":digest,
+            "active_reminders":len(event["reminders"]),
+            "outgoing_dependencies":len(event["dependencies"]),
+            "incoming_dependencies":len(incoming),"event_changed":False,"external_action":False}
+
+    def cancel_reviewed_event(self, *, event_id: str, person_id: str,
+                              expected_review_sha256: str, confirm: bool,
+                              actor: str) -> dict[str, Any]:
+        """Record a cancelled successor under an exact locally reviewed snapshot."""
+        if confirm is not True or not isinstance(expected_review_sha256,str) or not AUDIT_SHA.fullmatch(expected_review_sha256):
+            raise ValueError("explicit exact cancellation review required")
+        if not isinstance(actor,str) or not actor.strip() or not person_id:
+            raise ValueError("calendar cancellation reviewer and person required")
+        with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            event,_,digest=self._cancellation_snapshot(c,event_id,person_id)
+            if digest != expected_review_sha256:
+                raise ValueError("cancellation review evidence changed")
+            replacement=self.add_event(
+                calendar_id=event["calendar_id"],person_id=person_id,
+                event_kind=event["event_kind"],title=event["title"],description=event["description"],
+                start_at=event["start_at"],end_at=event["end_at"],all_day=event["all_day"],
+                timezone=event["timezone"],location=event["location"],recurrence_rule=event["recurrence_rule"],
+                status="cancelled",source_kind="calendar_cancellation",source_ref="cancel:"+event_id+":"+digest,
+                source_sha256=None,confidence=event["confidence"],
+                metadata={"superseded_metadata":event["metadata"],"cancellation_review_sha256":digest},
+                supersedes_id=event_id,participants=event["participants"],actor=actor,
+                _review_connection=c,
+            )
+            if replacement["deduplicated"]:
+                raise ValueError("cancellation recovery review required")
+        return {"status":"cancelled","event":replacement,"external_action":False}
+
+    def _correction_plan(self,c,event_id,person_id,changes):
+        """Build exact manual correction evidence from a current local snapshot."""
+        allowed={"title","start_at","end_at","all_day","timezone","location"}
+        if type(changes) is not dict or not changes or not set(changes)<=allowed:
+            raise ValueError("explicit supported correction fields required")
+        if changes.get("all_day",False) is not True and changes.get("all_day",False) is not False:
+            raise ValueError("explicit all-day marker required")
+        event,incoming,prior_digest=self._cancellation_snapshot(c,event_id,person_id)
+        if event["recurrence_rule"]:
+            raise ValueError("recurring event requires separate recurrence review")
+        original={key:event[key] for key in sorted(allowed)}
+        proposed={**original,**changes}
+        title,location=proposed["title"],proposed["location"]
+        if (type(title) is not str or not title.strip() or title!=title.strip() or len(title)>500
+                or (location is not None and (type(location) is not str or not location.strip()
+                    or location!=location.strip() or len(location)>1000))):
+            raise ValueError("bounded explicit correction text required")
+        for key in ("start_at","timezone"):
+            value=proposed[key]
+            if type(value) is not str or not value or len(value)>120:
+                raise ValueError("bounded explicit time fields required")
+        if proposed["end_at"] is not None and (type(proposed["end_at"]) is not str or len(proposed["end_at"])>120):
+            raise ValueError("bounded explicit time fields required")
+        if proposed==original:
+            raise ValueError("correction has no changed fact")
+        validate_interval(proposed["start_at"],proposed["end_at"],proposed["timezone"],proposed["all_day"])
+        digest=hashlib.sha256(json.dumps({"schema":"calendar-correction-review-v1","prior":prior_digest,
+                                         "proposed":proposed},sort_keys=True,separators=(",",":"),
+                                        ensure_ascii=True).encode("ascii")).hexdigest()
+        return event,incoming,proposed,digest
+
+    def preview_event_correction(self, *, event_id: str, person_id: str, changes: dict) -> dict:
+        """Local read-only preview for an explicitly selected non-recurring event."""
+        if type(person_id) is not str or not person_id.strip():
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            event,incoming,proposed,digest=self._correction_plan(c,event_id,person_id,changes)
+        return {"status":"ready_for_review","event_id":event_id,"review_sha256":digest,"proposed":proposed,
+                "active_reminders":len(event["reminders"]),"outgoing_dependencies":len(event["dependencies"]),
+                "incoming_dependencies":len(incoming),"event_changed":False,"external_action":False}
+
+    def correct_reviewed_event(self, *, event_id: str, person_id: str, changes: dict,
+                               expected_review_sha256: str, confirm: bool, actor: str) -> dict:
+        """Record a manually reviewed successor; no invitation or dependency reassignment."""
+        if (confirm is not True or type(expected_review_sha256) is not str or
+                not AUDIT_SHA.fullmatch(expected_review_sha256) or type(person_id) is not str or not person_id.strip()
+                or type(actor) is not str or not actor.strip() or len(actor)>200):
+            raise ValueError("explicit exact correction review required")
+        with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            event,_,proposed,digest=self._correction_plan(c,event_id,person_id,changes)
+            if digest!=expected_review_sha256:
+                raise ValueError("correction review evidence changed")
+            replacement=self.add_event(
+                calendar_id=event["calendar_id"],person_id=person_id,event_kind=event["event_kind"],
+                description=event["description"],status=event["status"],source_kind="calendar_correction",
+                source_ref="correct:"+event_id+":"+digest,confidence=event["confidence"],
+                metadata={"superseded_metadata":event["metadata"],"correction_review_sha256":digest},
+                supersedes_id=event_id,participants=event["participants"],actor=actor,
+                _review_connection=c,**proposed)
+            if replacement["deduplicated"]:
+                raise ValueError("correction recovery review required")
+        return {"status":"corrected","event":replacement,"external_action":False}
 
     def _batch_event_receipt(self, c, event, actor, replayed, expected_projection):
         # Same transaction: require the matching recorded effect and its
@@ -854,7 +1053,9 @@ class CalendarStore:
                 "cooperative_batch_budget_ms":int(BATCH_MAX_SECONDS * 1000),
                 "grants_authority":False, "automatic_retry":False}
 
-    def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
+    @staticmethod
+    def _participant_values(participants):
+        values=[]
         seen: set[tuple[str, str]] = set()
         for raw in participants:
             if not isinstance(raw, dict):
@@ -875,18 +1076,15 @@ class CalendarStore:
             if identity in seen:
                 continue
             seen.add(identity)
+            values.append((key[:300], person_id, display_name[:300] if display_name else None, role, response, source))
+        return values
+
+    def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
+        for key,person_id,display_name,role,response,source in self._participant_values(participants):
             c.execute(
-                """
-                INSERT INTO event_participants(
-                    event_id,participant_key,person_id,display_name,role,
-                    response_status,source,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    event_id, key[:300], person_id,
-                    display_name[:300] if display_name else None,
-                    role, response, source, ts, ts,
-                ),
+                "INSERT INTO event_participants(event_id,participant_key,person_id,display_name,role,"
+                "response_status,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                (event_id,key,person_id,display_name,role,response,source,ts,ts),
             )
 
     def add_reminder(
@@ -897,20 +1095,29 @@ class CalendarStore:
         method: str = "notification",
         actor: str = "owner",
     ) -> dict[str, Any]:
-        minutes_before = int(minutes_before)
         method = str(method or "").strip().lower()
-        if minutes_before < 0:
-            raise ValueError("minutes_before must be non-negative")
+        if type(minutes_before) is not int or not 0 <= minutes_before <= 2**63-1:
+            raise ValueError("minutes_before must be a non-negative integer within storage bounds")
         if method not in REMINDER_METHODS:
             raise ValueError("unsupported reminder method")
         reminder_id = "cal-reminder-" + uuid.uuid4().hex
         ts = now()
         with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             if c.execute(
-                "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
+                "SELECT 1 FROM events WHERE event_id=? AND status IN ('tentative','confirmed')",
                 (event_id,),
             ).fetchone() is None:
-                raise KeyError(event_id)
+                raise KeyError("active calendar event unavailable")
+            existing = c.execute(
+                "SELECT * FROM event_reminders WHERE event_id=? AND minutes_before=? "
+                "AND method=? AND status='active' LIMIT 2",
+                (event_id, minutes_before, method),
+            ).fetchall()
+            if len(existing)>1:
+                raise ValueError("duplicate historical reminders require review")
+            if existing:
+                return dict(existing[0])
             c.execute(
                 "INSERT INTO event_reminders VALUES(?,?,?,?,?,?)",
                 (reminder_id, event_id, minutes_before, method, "active", ts),
@@ -926,6 +1133,68 @@ class CalendarStore:
             ).fetchone()
         return dict(row)
 
+    def _dependency_check(self, c, event_id: str, depends_on_event_id: str, relation: str):
+        """Read transaction snapshot; hold uncertain or cyclic dependency graphs."""
+        if not isinstance(event_id, str) or not event_id or not isinstance(depends_on_event_id, str) or not depends_on_event_id:
+            return "held", "event_required", None
+        if event_id == depends_on_event_id:
+            return "held", "dependency_cycle", None
+        if not isinstance(relation, str) or not relation.strip() or len(relation) > 120:
+            return "held", "invalid_relation", None
+        source = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (event_id,)).fetchone()
+        target = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (depends_on_event_id,)).fetchone()
+        if source is None or target is None:
+            return "held", "event_unavailable", None
+        active = {"tentative", "confirmed", "completed"}
+        if source["status"] not in active or target["status"] not in active:
+            return "held", "event_inactive", None
+        if source["person_id"] != target["person_id"]:
+            return "held", "dependency_scope_review_required", None
+        existing = c.execute(
+            "SELECT * FROM event_dependencies WHERE event_id=? AND depends_on_event_id=? AND relation=?",
+            (event_id, depends_on_event_id, relation),
+        ).fetchone()
+        # DFS over the existing edge direction. A shared acyclic ancestor is
+        # not a cycle. Refuse a new edge if the relevant graph is incomplete,
+        # exceeds the bound, or contains a pre-existing active-stack cycle.
+        colors = {}
+        stack = [(depends_on_event_id, False)]
+        edges = 0
+        while stack:
+            node, departing = stack.pop()
+            if departing:
+                colors[node] = "finished"
+                continue
+            if node == event_id or colors.get(node) == "visiting":
+                return "held", "dependency_cycle", None
+            if colors.get(node) == "finished":
+                continue
+            if len(colors) >= 512:
+                return "held", "dependency_graph_limit", None
+            row = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (node,)).fetchone()
+            if row is None or row["status"] not in active or row["person_id"] != source["person_id"]:
+                return "held", "dependency_graph_review_required", None
+            colors[node] = "visiting"
+            children = c.execute(
+                "SELECT depends_on_event_id FROM event_dependencies WHERE event_id=? LIMIT ?",
+                (node, 2048-edges+1),
+            ).fetchall()
+            edges += len(children)
+            if edges > 2048:
+                return "held", "dependency_graph_limit", None
+            stack.append((node, True))
+            stack.extend((x["depends_on_event_id"], False) for x in children)
+        return ("existing" if existing else "ready_for_review"), None, existing
+
+    def preview_dependency(self, event_id: str, depends_on_event_id: str, *,
+                           relation: str = "depends_on") -> dict[str, Any]:
+        """Local read-only preview; commit always independently rechecks."""
+        relation = relation.strip() if isinstance(relation,str) else relation
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            status, reason, _ = self._dependency_check(c,event_id,depends_on_event_id,relation)
+        return {"status":status,"reason":reason,"dependency_created":False,"grants_authority":False}
+
     def add_dependency(
         self,
         event_id: str,
@@ -934,17 +1203,17 @@ class CalendarStore:
         relation: str = "depends_on",
         actor: str = "owner",
     ) -> dict[str, Any]:
-        if event_id == depends_on_event_id:
-            raise ValueError("event cannot depend on itself")
-        relation = str(relation or "depends_on").strip()[:120]
+        relation = relation.strip() if isinstance(relation,str) else relation
         ts = now()
         with self._managed_connect() as c:
-            for item in (event_id, depends_on_event_id):
-                if c.execute(
-                    "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
-                    (item,),
-                ).fetchone() is None:
-                    raise KeyError(item)
+            c.execute("BEGIN IMMEDIATE")
+            status, reason, existing = self._dependency_check(c,event_id,depends_on_event_id,relation)
+            if status == "held":
+                if reason == "event_unavailable":
+                    raise KeyError("calendar dependency event unavailable")
+                raise ValueError(reason)
+            if existing is not None:
+                return dict(existing)
             c.execute(
                 "INSERT INTO event_dependencies VALUES(?,?,?,?)",
                 (event_id, depends_on_event_id, relation, ts),
@@ -1070,8 +1339,21 @@ class CalendarStore:
         if not source_kind or not source_ref:
             raise ValueError("source_kind and source_ref are required")
         candidate_person = str(person_id).strip() if person_id else None
+        if len(source_ref) > 1200:
+            raise ValueError("candidate source reference exceeds stored length")
+        # Compare the normalized, persisted fact and provenance, not just a
+        # matching source identifier. An amended source requires a new review.
+        projection = {
+            "event_kind": kind, "title": title[:500],
+            "start_at": start_at, "end_at": end_at, "all_day": all_day_int,
+            "timezone": timezone[:120], "location": str(location)[:1000] if location else None,
+            "recurrence_rule": str(recurrence_rule)[:1000] if recurrence_rule else None,
+            "confidence": confidence, "source_sha256": str(source_sha256).lower()[:128] if source_sha256 else None,
+            "payload_json": json.dumps(payload or {}, sort_keys=True, default=str),
+        }
         ts = now()
         with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             existing = c.execute(
                 "SELECT * FROM calendar_candidates WHERE source_kind=? AND source_ref=?",
                 (source_kind, source_ref),
@@ -1079,6 +1361,8 @@ class CalendarStore:
             if existing is not None:
                 if existing["person_id"] != candidate_person:
                     raise ValueError("calendar_candidate_source_scope_conflict")
+                if any(existing[key] != value for key, value in projection.items()):
+                    raise ValueError("calendar_candidate_source_revision_conflict")
                 return self._candidate_row(existing)
             candidate_id = "cal-candidate-" + uuid.uuid4().hex
             c.execute(
@@ -1093,13 +1377,10 @@ class CalendarStore:
                 (
                     candidate_id,
                     candidate_person,
-                    kind, title[:500], start_at, end_at, all_day_int,
-                    timezone[:120],
-                    str(location)[:1000] if location else None,
-                    str(recurrence_rule)[:1000] if recurrence_rule else None,
-                    confidence, source_kind, source_ref[:1200],
-                    str(source_sha256).lower()[:128] if source_sha256 else None,
-                    json.dumps(payload or {}, sort_keys=True, default=str),
+                    projection["event_kind"], projection["title"], projection["start_at"],
+                    projection["end_at"], projection["all_day"], projection["timezone"],
+                    projection["location"], projection["recurrence_rule"], projection["confidence"],
+                    source_kind, source_ref, projection["source_sha256"], projection["payload_json"],
                     "pending", None, None, None, ts, ts,
                 ),
             )
@@ -1131,6 +1412,9 @@ class CalendarStore:
         if not reviewer:
             raise ValueError("reviewer is required")
         with self._managed_connect() as c:
+            # Reserve the write transaction before reading the pending state.
+            # Event, decision, and audit evidence must commit together.
+            c.execute("BEGIN IMMEDIATE")
             row = c.execute(
                 "SELECT * FROM calendar_candidates WHERE candidate_id=?",
                 (candidate_id,),
@@ -1140,42 +1424,54 @@ class CalendarStore:
             current = self._candidate_row(row)
             if current["status"] != "pending":
                 raise ValueError("calendar candidate is already reviewed")
+            # A review is not an implicit subject correction or repair of a
+            # previously interrupted historical review. Preserve that evidence.
+            requested_person = str(person_id or "").strip()
+            if current.get("person_id") and requested_person and current["person_id"] != requested_person:
+                raise ValueError("calendar candidate subject requires separate correction review")
+            if c.execute(
+                "SELECT 1 FROM events WHERE source_kind=? AND source_ref=? LIMIT 1",
+                ("calendar_candidate", candidate_id),
+            ).fetchone() is not None:
+                raise ValueError("pending candidate already has an event; review recovery required")
 
-        resulting_event_id = None
-        if action == "approved":
-            resolved_person = str(person_id or current.get("person_id") or "").strip()
-            if not resolved_person or not calendar_id:
-                raise ValueError("approved calendar candidate requires person_id and calendar_id")
-            payload = current.get("payload") if isinstance(current.get("payload"), dict) else {}
-            event = self.add_event(
-                calendar_id=calendar_id,
-                person_id=resolved_person,
-                event_kind=current["event_kind"],
-                title=current["title"],
-                description=str(payload.get("description") or ""),
-                start_at=current["start_at"],
-                end_at=current.get("end_at"),
-                all_day=bool(current.get("all_day")),
-                timezone=current["timezone"],
-                location=current.get("location"),
-                recurrence_rule=current.get("recurrence_rule"),
-                status="confirmed",
-                source_kind="calendar_candidate",
-                source_ref=candidate_id,
-                source_sha256=current.get("source_sha256"),
-                confidence=float(current["confidence"]),
-                metadata={
-                    "candidate_source_kind": current["source_kind"],
-                    "candidate_source_ref": current["source_ref"],
-                    "candidate_payload": payload,
-                },
-                participants=payload.get("participants") if isinstance(payload.get("participants"), list) else [],
-                actor=reviewer,
-            )
-            resulting_event_id = event["event_id"]
+            resulting_event_id = None
+            if action == "approved":
+                resolved_person = str(person_id or current.get("person_id") or "").strip()
+                if not resolved_person or not calendar_id:
+                    raise ValueError("approved calendar candidate requires person_id and calendar_id")
+                payload = current.get("payload") if isinstance(current.get("payload"), dict) else {}
+                event = self.add_event(
+                    calendar_id=calendar_id,
+                    person_id=resolved_person,
+                    event_kind=current["event_kind"],
+                    title=current["title"],
+                    description=str(payload.get("description") or ""),
+                    start_at=current["start_at"],
+                    end_at=current.get("end_at"),
+                    all_day=bool(current.get("all_day")),
+                    timezone=current["timezone"],
+                    location=current.get("location"),
+                    recurrence_rule=current.get("recurrence_rule"),
+                    status="confirmed",
+                    source_kind="calendar_candidate",
+                    source_ref=candidate_id,
+                    source_sha256=current.get("source_sha256"),
+                    confidence=float(current["confidence"]),
+                    metadata={
+                        "candidate_source_kind": current["source_kind"],
+                        "candidate_source_ref": current["source_ref"],
+                        "candidate_payload": payload,
+                    },
+                    participants=payload.get("participants") if isinstance(payload.get("participants"), list) else [],
+                    actor=reviewer,
+                    _review_connection=c,
+                )
+                if event.get("deduplicated"):
+                    raise ValueError("pending candidate already has an event; review recovery required")
+                resulting_event_id = event["event_id"]
 
-        ts = now()
-        with self._managed_connect() as c:
+            ts = now()
             c.execute(
                 """
                 UPDATE calendar_candidates
@@ -1267,6 +1563,68 @@ class CalendarStore:
             if row is None:
                 raise KeyError(event_id)
             return self._event_detail(c, row)
+
+    def preview_event_occurrences(self, *, event_id: str, person_id: str,
+                                  exclude_dates: list[str] | None = None,
+                                  limit: int = 128) -> dict[str, Any]:
+        """Read-only projection of an explicitly selected event.
+
+        Internal store primitive only. The caller retains authorization
+        responsibility; this adds no route, writes or scheduling actions.
+        """
+        with self._managed_connect(audit_read=True) as c:
+            row = c.execute(
+                "SELECT start_at,timezone,all_day,recurrence_rule,status "
+                "FROM events WHERE event_id=? AND person_id=?", (event_id, person_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError("calendar event unavailable")
+            if row["status"] in {"cancelled", "superseded"}:
+                raise ValueError("calendar event inactive")
+            values = dict(row)
+        return preview_recurrence(start=values["start_at"], zone_name=values["timezone"],
+            all_day=bool(values["all_day"]), rule=values["recurrence_rule"],
+            exclude_dates=exclude_dates, limit=limit)
+
+    def preview_availability(self, *, person_id: str, start_at: str, end_at: str,
+                             timezone: str, travel_buffer_minutes: int = 0) -> dict[str, Any]:
+        """Read-only local availability evidence; no external schedule action."""
+        if not isinstance(person_id, str) or not person_id.strip():
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            if c.execute(
+                "SELECT 1 FROM calendars WHERE person_id=? AND status='active' LIMIT 1",
+                (person_id,),
+            ).fetchone() is None:
+                raise KeyError("calendar unavailable")
+            rows = c.execute(
+                "SELECT start_at,end_at,timezone,all_day,recurrence_rule "
+                "FROM events WHERE person_id=? AND status IN ('tentative','confirmed') "
+                "ORDER BY event_id LIMIT ?", (person_id, MAX_EVENTS+1),
+            ).fetchall()
+        return preview_window(start=start_at,end=end_at,zone_name=timezone,
+            event_rows=[dict(row) for row in rows],travel_buffer_minutes=travel_buffer_minutes)
+
+    def review_timeline_page(self, *, person_id: str, limit: int = 25,
+                             offset: int = 0, snapshot: str | None = None):
+        """Read bounded timeline metadata, with explicit stale-page handling."""
+        from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
+        validate_page(person_id,limit,offset,snapshot)
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            rows=c.execute("SELECT event_id,event_kind,start_at,end_at,status,updated_at,timezone,all_day "
+                "FROM events WHERE person_id=? AND status!='superseded' "
+                "ORDER BY start_at,event_id LIMIT ?",(person_id,MAX_REVIEW_ROWS+1)).fetchall()
+        from services.calendar.msc_calendar_temporal import chronological_review
+        # A truncated input cannot establish absolute chronology.
+        values=[dict(row) for row in rows] if len(rows)>MAX_REVIEW_ROWS else chronological_review(rows)
+        result=project_page(values,scope=["calendar","chronological-review-v2",person_id],
+                            limit=limit,offset=offset,snapshot=snapshot)
+        result["ordering"]="timed_instants_then_date_precision_then_held"
+        return result
 
     def timeline(
         self,

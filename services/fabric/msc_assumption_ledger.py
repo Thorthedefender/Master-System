@@ -26,7 +26,7 @@ def build_ledger(*,run_id,goal,constraints,observations,runtime_facts,claim_rece
             lane,key=ref["lane"],ref["reference"]
             if lane=="earlier_hypothesis":
                 parent=dependencies.get(key)
-                if parent is None or parent["unresolved"]:
+                if parent is None or parent["unresolved"] or parent["value_sha256"]!=ref["value_sha256"]:
                     unresolved=True
                 if parent is not None:
                     direct.update(parent["assumption_ids"])
@@ -43,7 +43,7 @@ def build_ledger(*,run_id,goal,constraints,observations,runtime_facts,claim_rece
             raise ValueError("duplicate_assumption_dependency")
         unresolved=unresolved or claim["status"]!="provenance_linked_hypothesis" or not direct
         entry={"assumption_ids":sorted(direct),"unresolved":unresolved}
-        dependencies[cid]=entry
+        dependencies[cid]={**entry,"value_sha256":claim["value_sha256"]}
         claims[slot]={"claim_id":cid,"value_sha256":claim["value_sha256"],**entry}
     result={"schema":SCHEMA,"run_id":run_id,"assumptions":assumptions,"claims":claims,
             "plan_dependency_ids":sorted(assumptions),"rule_projection_sha256":claim_receipt["logic_sha256"],
@@ -57,6 +57,7 @@ def build_ledger(*,run_id,goal,constraints,observations,runtime_facts,claim_rece
 def validate(ledger):
     if (type(ledger) is not dict or ledger.get("schema")!=SCHEMA
             or ledger.get("grants_authority") is not False
+            or ledger.get("historical_snapshot_only") is not True
             or ledger.get("revision")!=digest({k:v for k,v in ledger.items() if k!="revision"})):
         raise ValueError("assumption_ledger_integrity")
     return ledger
@@ -81,7 +82,13 @@ def compare_revisions(previous,current):
 def verify_cycle_ledger(cycle):
     evidence=cycle["evidence"]
     ledger=validate(evidence["assumption_ledger"])
-    runtime={x["key"]:x["value"] for x in evidence["declarations"]}
+    declarations=evidence.get("declarations")
+    if type(declarations) is not list or any(type(row) is not dict or type(row.get("key")) is not str
+                or "value" not in row for row in declarations):
+        raise ValueError("assumption_ledger_integrity")
+    runtime={x["key"]:x["value"] for x in declarations}
+    if len(runtime)!=len(declarations):
+        raise ValueError("assumption_ledger_integrity")
     expected=build_ledger(run_id=cycle["runtime_context"]["run_id"],goal=cycle["goal"],
         constraints=cycle["constraints"],observations=cycle["observations"],runtime_facts=runtime,
         claim_receipt=evidence["claim_verification"])

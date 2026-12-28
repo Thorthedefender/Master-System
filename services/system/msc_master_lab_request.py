@@ -123,7 +123,9 @@ def request_http(handler, query):
             raise PermissionError("lab_preview_denied")
         authorize_preview(headers[0])
         lengths=handler.headers.get_all("Content-Length",[])
-        if (query or handler.headers.get_all("Transfer-Encoding",[]) or len(lengths)!=1
+        content_types=handler.headers.get_all("Content-Type",[])
+        if (query or handler.headers.get_all("Transfer-Encoding",[]) or
+                handler.headers.get_all("Content-Encoding",[]) or len(content_types)!=1 or len(lengths)!=1
                 or not re.fullmatch(r"[0-9]{1,5}",lengths[0])
                 or not 1<=int(lengths[0])<=MAX_BYTES
                 or handler.headers.get_content_type()!="application/json"):

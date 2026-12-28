@@ -21,6 +21,10 @@ def floor_band(value):
 
 
 def initial_support(memory,reasoning,world_error):
+    if type(world_error) not in (int,float) or not 0<=world_error<=1:
+        raise ValueError("invalid_uncertainty_world_error")
+    if type(memory) is not dict or type(reasoning) is not dict:
+        raise ValueError("uncertainty_record_invalid")
     records=[]
     for lane,items in (("memory",memory.get("items",[])),("association",reasoning.get("associations",[]))):
         if type(items) is not list or len(items)>10:
@@ -47,9 +51,21 @@ def initial_support(memory,reasoning,world_error):
             "grants_authority":False}
 
 
+def _valid_initial(initial):
+    return (type(initial) is dict and initial.get("schema")==SCHEMA
+            and initial.get("statistical_probability") is False
+            and initial.get("independence_verified") is False
+            and initial.get("grants_authority") is False
+            and initial.get("source_repetition_credit") is False
+            and type(initial.get("initial_planning_score_ceiling")) in (int,float)
+            and 0<=initial["initial_planning_score_ceiling"]<=.35)
+
+
 def propagate(initial,*,gaps,conflict_count,derivations_held):
-    if initial.get("schema")!=SCHEMA:
+    if not _valid_initial(initial):
         raise ValueError("invalid_uncertainty_receipt")
+    if type(gaps) is not list or type(conflict_count) is not int or conflict_count<0 or type(derivations_held) is not bool:
+        raise ValueError("invalid_uncertainty_projection")
     reasons=["unverified_source_independence","unverified_calibration"]
     upper=unit(initial["initial_planning_score_ceiling"])
     if gaps:
@@ -70,11 +86,8 @@ def decision_bound(cycle):
     receipt=cycle.get("uncertainty")
     if receipt is None:
         return None
-    if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA
-            or receipt.get("statistical_probability") is not False
-            or receipt.get("independence_verified") is not False
-            or receipt.get("grants_authority") is not False
+    if (not _valid_initial(receipt)
             or type(receipt.get("planning_score_ceiling")) not in (int,float)
-            or not 0<=receipt["planning_score_ceiling"]<=.35):
+            or not 0<=receipt["planning_score_ceiling"]<=receipt["initial_planning_score_ceiling"]):
         raise ValueError("invalid_uncertainty_receipt")
     return min(unit(cycle.get("confidence")),receipt["planning_score_ceiling"])

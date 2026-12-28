@@ -1,0 +1,8 @@
+# PR38-03 — bounded recurring-event preview
+
+**PARTIAL** continuation after temporal validation candidate `6bf0a89c6b388157446534c1ee7879671b7f9199`. The previous store persisted recurrence text but had no occurrence projection. Added an explicitly invoked, person-scoped read-only store preview of a selected active event. Supported finite rule subset: daily/weekly/monthly/yearly with interval and exactly one COUNT or UNTIL; explicit manual date exclusions. Invalid monthly dates/leap days are skipped, not clamped; weekly occurrence wall-clock times follow the named zone, with nonexistent or ambiguous times held for review. Rule parsing, count, output and scanning limits are bounded. The preview creates no events or notifications and grants no authority.
+
+- Seven new synthetic recurrence tests passed: daily/date exception, weekly DST, monthly/yearly skipped dates, UNTIL and output limits, unsupported/unbounded rule rejection, DST gap refusal, read-only store entrypoint and scoped response.
+- **88/88 selected tests** including the preceding 81 temporal, review, baseline, and inherited Calendar regressions. Temporary local stores; audit hook denied external network/subprocess and database/write outside fixtures except explicitly read-only SQLite URIs within the fixture root.
+- No actual public route/UI delivery or recurring event scheduling, no rule rewriting, no external connector or live data, no CI or deployment.
+- The subset does not implement all RRULE fields; date exceptions are preview inputs, not persisted edits. Remaining timeline mixed-text chronology, availability/travel preview, broader recurrence integration/UI and accepted-host checks are pending. Do not mark PR38-03 complete or auto-schedule anything.

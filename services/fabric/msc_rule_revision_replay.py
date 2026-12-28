@@ -27,11 +27,21 @@ def pin(seed,rules,max_rounds,protected,blocked_key,native):
     data["snapshot_sha256"]=digest(data)
     return data
 
-def _compute(snapshot):
-    if (type(snapshot) is not dict or snapshot.get("schema")!=SCHEMA or snapshot.get("engine") not in (ENGINE,LEGACY_ENGINE)
-            or len(canonical(snapshot))>MAX_BYTES+128
-            or snapshot.get("snapshot_sha256")!=digest({k:v for k,v in snapshot.items() if k!="snapshot_sha256"})):
+def _validate_snapshot(snapshot):
+    if (type(snapshot) is not dict or set(snapshot)!={"schema","engine","seed","rules","max_rounds",
+            "protected_keys","blocked_keys","native","snapshot_sha256"}
+            or snapshot.get("schema")!=SCHEMA or snapshot.get("engine") not in (ENGINE,LEGACY_ENGINE)):
         raise ValueError("rule_replay_snapshot_invalid")
+    try:
+        if (len(canonical(snapshot))>MAX_BYTES+128
+                or snapshot.get("snapshot_sha256")!=digest({k:v for k,v in snapshot.items() if k!="snapshot_sha256"})):
+            raise ValueError
+    except (TypeError,ValueError,UnicodeError,RecursionError,OverflowError):
+        raise ValueError("rule_replay_snapshot_invalid") from None
+
+
+def _compute(snapshot):
+    _validate_snapshot(snapshot)
     if (type(snapshot["max_rounds"]) is not int or not 1<=snapshot["max_rounds"]<=16
             or type(snapshot["native"]) is not bool or type(snapshot["seed"]) is not dict or len(snapshot["seed"])>300):
         raise ValueError("rule_replay_settings_invalid")
@@ -57,6 +67,7 @@ def _compute(snapshot):
         **({"counterexample_search":search(rules,facts,None)} if snapshot["native"] else {})}
 
 def compute(snapshot):
+    _validate_snapshot(snapshot)
     from services.fabric.msc_reasoning_deadline import active, compute_worker, checkpoint
     if not active():
         return _compute(snapshot)
@@ -69,7 +80,8 @@ def compute(snapshot):
     return result
 
 def verify(logical,expected_seed=None):
-    snapshot=logical["rule_replay_snapshot"]
+    snapshot=logical.get("rule_replay_snapshot") if type(logical) is dict else None
+    _validate_snapshot(snapshot)
     if expected_seed is not None and canonical(expected_seed)!=canonical(snapshot["seed"]):
         raise ValueError("rule_replay_seed_mismatch")
     from services.fabric.msc_replay_cache import verified_outcome,publish_verified

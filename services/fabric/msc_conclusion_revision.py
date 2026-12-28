@@ -13,6 +13,9 @@ def snapshot(cycle):
     ev=cycle["evidence"]
     ledger=validate_ledger(ev["assumption_ledger"])
     manifest=cycle["context_manifest"]
+    ctx=cycle["runtime_context"]
+    if type(manifest.get("scope_admission_checked")) is not bool or ledger.get("run_id")!=ctx.get("run_id"):
+        raise ValueError("invalid_conclusion_revision_binding")
     # Stable lane/reference addresses, not run-specific evaluation identifiers.
     sources={}
     for row in manifest["items"]:
@@ -29,7 +32,6 @@ def snapshot(cycle):
             raise ValueError("ambiguous_revision_claim")
         claim_slots[slot]={"value_sha256":row["value_sha256"],"status":row["status"],
             "applied":row["applied_in_raw_logic"],"dependency":ledger["claims"][slot]["assumption_ids"]}
-    ctx=cycle["runtime_context"]
     result={"schema":SCHEMA,"cycle_id":cycle["cycle_id"],"run_id":ctx["run_id"],
         "scope_sha256":digest({"project":ctx["project"],"principal":ctx["principal"],"policy_revision":ctx["policy_revision"],
             "scope_admission_checked":manifest["scope_admission_checked"],"scope":manifest["scope"]}),
@@ -58,6 +60,8 @@ def changed(a,b):
 def compare(previous,current):
     # No automatic discovery or retrieval of historical records.
     a,b=verify_cycle_revision(previous),verify_cycle_revision(current)
+    if any(c["context_manifest"]["scope_admission_checked"] is not True for c in (previous,current)):
+        raise ValueError("conclusion_comparison_not_admitted")
     if a["cycle_id"]==b["cycle_id"] or a["scope_sha256"]!=b["scope_sha256"] or a["objective_sha256"]!=b["objective_sha256"]:
         raise ValueError("incompatible_conclusion_revisions")
     ledger=compare_revisions(previous["evidence"]["assumption_ledger"],current["evidence"]["assumption_ledger"])

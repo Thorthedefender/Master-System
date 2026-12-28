@@ -16,26 +16,44 @@ POLICY = MappingProxyType({"runtime_declaration": 40, "world_receipt": 30,
 
 
 def source_descriptor(lane, identity):
-    lane = lane if lane in POLICY else "legacy_unknown"
+    lane = lane if type(lane) is str and lane in POLICY else "legacy_unknown"
     return {"lane": lane, "identity": str(identity)[:300], "rank": POLICY[lane],
             "source_authenticated": False, "authority_granted": False}
 
 
+def _descriptor(candidate):
+    if type(candidate) is not dict:
+        raise ValueError("invalid_review_candidate")
+    meta=candidate.get("authority")
+    if meta is None:
+        meta={}
+    if type(meta) is not dict:
+        raise ValueError("invalid_review_candidate_authority")
+    identity=meta.get("identity",candidate.get("source",""))
+    if type(identity) is not str or len(identity)>300:
+        raise ValueError("invalid_review_source_identity")
+    return source_descriptor(meta.get("lane","legacy_unknown"),identity)
+
+
 def candidate_identity(candidate):
-    meta = candidate.get("authority") or {}
-    return (meta.get("lane", "legacy_unknown"), meta.get("identity", candidate.get("source", "")),
-            json.dumps(candidate.get("value"), sort_keys=True, separators=(",", ":"), default=str))
+    meta=_descriptor(candidate)
+    try:
+        value=json.dumps(candidate.get("value"),sort_keys=True,separators=(",",":"),allow_nan=False)
+    except (TypeError,ValueError,OverflowError):
+        raise ValueError("invalid_review_candidate_value") from None
+    return meta["lane"],meta["identity"],value
 
 
 def review_order(candidates):
     # A repeated report does not create a new independent source or add confidence.
-    unique = {}
+    # Only the canonical non-authorizing descriptor may be returned for review.
+    unique={}
     for item in candidates:
-        marker = candidate_identity(item)
+        marker=candidate_identity(item)
         if marker not in unique:
-            unique[marker] = item
-    return sorted(unique.values(), key=lambda item: (
-        -POLICY.get((item.get("authority") or {}).get("lane"), 0), candidate_identity(item)))
+            unique[marker]={**item,"authority":_descriptor(item)}
+    return sorted(unique.values(),key=lambda item:(
+        -item["authority"]["rank"],candidate_identity(item)))
 
 
 def authority_report(candidates):

@@ -71,6 +71,26 @@ def projection(entity):
         raise TemporalHold("projection_invalid_or_oversized") from None
 
 
+def _validated_history_row(row,entity_id):
+    """Check the exact canonical stored projection before it can support review."""
+    if type(row["revision"]) is not int or row["revision"]<0:
+        raise TemporalHold("history_projection_invalid")
+    times=validate_times({"effective_at":row["effective_at"],"observed_at":row["observed_at"]},row["received_at"])
+    if times!=(row["effective_at"],row["observed_at"],row["received_at"]):
+        raise TemporalHold("history_chronology_invalid")
+    try:
+        stored=row["projection_json"]
+        if type(stored) is not str or len(stored)>MAX_PROJECTION:
+            raise ValueError()
+        entity=json.loads(stored)
+        raw,sha=projection(entity)
+        if raw!=stored or sha!=row["projection_sha256"] or type(entity) is not dict or entity.get("entity_id")!=entity_id:
+            raise ValueError()
+    except (ValueError,TypeError,AttributeError,RecursionError):
+        raise TemporalHold("history_projection_invalid") from None
+    return times,entity
+
+
 def latest(con,entity_id):
     return con.execute("SELECT * FROM world_temporal_observations WHERE entity_id=? ORDER BY revision DESC LIMIT 1",(entity_id,)).fetchone()
 
@@ -83,6 +103,7 @@ def check_write(con,entity_id,times,current):
         return
     if prior is None:
         return
+    _validated_history_row(prior,entity_id)
     if current is None or projection(current)[1]!=prior["projection_sha256"]:
         raise TemporalHold("untracked_current_projection")
     if times[0]<=prior["effective_at"] or times[1]<prior["observed_at"] or times[2]<prior["received_at"]:
@@ -106,9 +127,8 @@ def current_receipt(con,entity,as_of):
     now=timestamp(as_of)
     valid=True
     try:
-        valid=(projection(entity)[1]==row["projection_sha256"] and
-               validate_times({"effective_at":row["effective_at"],"observed_at":row["observed_at"]},row["received_at"])
-               ==(row["effective_at"],row["observed_at"],row["received_at"]) and row["received_at"]<=now)
+        _validated_history_row(row,entity["entity_id"])
+        valid=(projection(entity)[1]==row["projection_sha256"] and row["received_at"]<=now)
     except TemporalHold:
         valid=False
     ttl=TTL.get(entity.get("kind"),TTL["default"])
@@ -132,19 +152,11 @@ def resolve_as_of(con,entity_id,effective_as_of,known_revision):
     chosen=None
     superseded_at=None
     for index,row in enumerate(rows):
-        if index>=MAX_HISTORY or len(row["projection_json"])>MAX_PROJECTION:
+        if index>=MAX_HISTORY:
             raise TemporalHold("history_capacity_or_projection_budget")
-        times=validate_times({"effective_at":row["effective_at"],"observed_at":row["observed_at"]},row["received_at"])
-        if times!=(row["effective_at"],row["observed_at"],row["received_at"]) or (previous and
-            (times[0]<=previous[0] or times[1]<previous[1] or times[2]<previous[2])):
+        times,entity=_validated_history_row(row,entity_id)
+        if previous and (times[0]<=previous[0] or times[1]<previous[1] or times[2]<previous[2]):
             raise TemporalHold("history_chronology_invalid")
-        try:
-            entity=json.loads(row["projection_json"])
-            raw,sha=projection(entity)
-            if raw!=row["projection_json"] or sha!=row["projection_sha256"] or entity.get("entity_id")!=entity_id:
-                raise ValueError()
-        except (ValueError,TypeError,AttributeError,RecursionError):
-            raise TemporalHold("history_projection_invalid") from None
         if times[0]<=cutoff:
             chosen=(row,entity)
         elif chosen is not None and superseded_at is None:

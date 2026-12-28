@@ -10,7 +10,7 @@ def numeric(value):
 
 def truth(actual,op,expected):
     """True/False only on known, well-typed operands; None is unknown."""
-    if actual is None or expected is None or op not in OPS:
+    if actual is None or expected is None or type(op) is not str or op not in OPS:
         return None
     try:
         if op=="exists":
@@ -37,13 +37,26 @@ def truth(actual,op,expected):
     return None
 
 def check_condition(facts,condition):
-    key=condition["fact"]
+    if type(facts) is not dict or type(condition) is not dict:
+        return {"actual":None,"present":False,"truth":"unknown","passed":False}
+    key=condition.get("fact")
     kind=condition.get("kind","premise")
-    actual=facts.get(key)
-    result=truth(actual,condition["op"],condition.get("value")) if kind in KINDS and key in facts else None
+    present=type(key) is str and key in facts
+    actual=facts.get(key) if present else None
+    result=truth(actual,condition.get("op"),condition.get("value")) if type(kind) is str and kind in KINDS and present else None
     passed=(result is False if kind=="unless" else result is True)
-    return {**condition,"actual":actual,"present":key in facts,"truth":"unknown" if result is None else "true" if result else "false",
+    return {**condition,"actual":actual,"present":present,"truth":"unknown" if result is None else "true" if result else "false",
             "passed":passed}
 
 def applicable(checks):
-    return bool(checks) and any(x.get("kind","premise")=="premise" for x in checks) and all(x["passed"] is True for x in checks)
+    if type(checks) is not list or not checks:
+        return False
+    for check in checks:
+        if type(check) is not dict:
+            return False
+        kind=check.get("kind","premise")
+        if (type(kind) is not str or kind not in KINDS or check.get("present") is not True
+                or check.get("passed") is not True
+                or check.get("truth")!=("false" if kind=="unless" else "true")):
+            return False
+    return any(check.get("kind","premise")=="premise" for check in checks)

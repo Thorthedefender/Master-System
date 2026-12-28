@@ -1,0 +1,3 @@
+# PR37-099 — invalid telemetry clock discard
+
+Status: LOCAL ENGINEERING CLOSED for existing process-local volatile summary. Three failures reproduced: reversed clock retained a sample, invalid start retained a sample, nonfinite end masked the original exception. Discard invalid clock samples, retain original exception, keep existing bounded retention and aggregate-only reporting. Six original tests plus three additional methods pass (9/9), synthetic secret markers remain absent. No new retained details or collection scope. Pure synthetic tests, actual native worker/host/user acceptance pending. No publication, CI or deployment.

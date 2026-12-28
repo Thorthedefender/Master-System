@@ -9,9 +9,11 @@ def digest(value):
 
 def check(cycle):
     mandatory={k:cycle[k] for k in ("goal","observations","constraints")}
+    if type(mandatory["goal"]) is not str or type(mandatory["observations"]) is not dict or type(mandatory["constraints"]) is not list:
+        raise ValueError("long_context_mandatory_shape_invalid")
     budget=cycle["context_budget"]
     manifest=cycle["context_manifest"]
-    if budget!=manifest["context_budget"] or budget["schema"]!=BUDGET_SCHEMA or budget["limit_bytes"]!=MAX_CONTEXT_BYTES:
+    if canonical(budget)!=canonical(manifest["context_budget"]) or budget["schema"]!=BUDGET_SCHEMA or budget["limit_bytes"]!=MAX_CONTEXT_BYTES:
         raise ValueError("long_context_budget_receipt_mismatch")
     optional={"memory":cycle["memory_recall"]["items"],"world":cycle["world_context"]["relevant_entities"],
               "association":cycle["associative_reasoning"]["associations"]}
@@ -23,7 +25,7 @@ def check(cycle):
         "allocated_bytes":allocated,"remaining_bytes":MAX_CONTEXT_BYTES-allocated,
         "constraint_count":len(mandatory["constraints"]),"selected":{k:len(v) for k,v in optional.items()},
         "all_mandatory_retained":True}
-    if allocated>MAX_CONTEXT_BYTES or any(type(budget[k]) is not type(v) or budget[k]!=v for k,v in expected.items()):
+    if allocated>MAX_CONTEXT_BYTES or any(canonical(budget[k])!=canonical(v) for k,v in expected.items()):
         raise ValueError("long_context_mandatory_budget_mismatch")
     # Every required record must exist once, with exact type-sensitive digest.
     required={("objective","goal"):digest(mandatory["goal"])}

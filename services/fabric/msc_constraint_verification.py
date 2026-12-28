@@ -14,6 +14,7 @@ from services.fabric.msc_multi_goal_context import GOAL_METADATA
 
 SCHEMA="MSC-HARD-CONSTRAINT-CHECK-1.0"
 PREFIX="hard:"
+MAX_CONSTRAINT_TEXT=32768
 KEY=re.compile(r"[a-zA-Z0-9_.-]{1,120}")
 OPS={"eq","neq","gt","gte","lt","lte","in","contains"}
 DENIED={"constraintssatisfied","allconstraintssatisfied","constraintsverified","constraintsmet","constraintcheckpassed",
@@ -30,7 +31,7 @@ def unique(pairs):
     return result
 
 def parse(text):
-    if not text.startswith(PREFIX):
+    if type(text) is not str or len(text)>MAX_CONSTRAINT_TEXT or not text.startswith(PREFIX):
         return None
     try:
         spec=json.loads(text[len(PREFIX):],object_pairs_hook=unique)
@@ -49,6 +50,8 @@ def parse(text):
 def check(constraints,facts):
     if type(constraints) is not list or len(constraints)>128:
         raise ValueError("constraint_check_budget")
+    if type(facts) is not dict or any(type(text) is not str for text in constraints):
+        raise ValueError("invalid_constraint_projection")
     results=[]
     for i,text in enumerate(constraints):
         spec=parse(text)

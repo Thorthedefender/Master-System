@@ -68,31 +68,47 @@ class Selector:
         if reason:
             self.reject(reason)
             return
-        self.candidates.append((match,record))
+        # Keep a detached bounded observation, then recheck it. A caller
+        # changing its record after offer must not introduce scoped content.
+        try:
+            snapshot=json.loads(json.dumps(record,sort_keys=True,ensure_ascii=True,allow_nan=False))
+        except (ValueError,TypeError,UnicodeError,RecursionError,OverflowError):
+            self.reject("malformed")
+            return
+        match,reason=rank(self.goal,snapshot)
+        if reason:
+            self.reject(reason)
+            return
+        self.candidates.append((match,snapshot))
 
     def finish(self,limit):
+        if type(limit) is not int or limit<1:
+            raise ValueError("invalid_semantic_result_limit")
+        rejected=dict(self.rejected)
+        def reject(reason):
+            rejected[reason]=rejected.get(reason,0)+1
         selected=[]
         seen=set()
         size=2
         for match,record in sorted(self.candidates,key=lambda x:(-x[0]["score"],str(x[1].get("memory_id","")))):
             if len(selected)>=min(limit,RESULT_LIMIT):
-                self.reject("result_limit")
+                reject("result_limit")
                 continue
             if match["content_digest"] in seen:
-                self.reject("duplicate_content")
+                reject("duplicate_content")
                 continue
             # Include the larger possible native projection in the output budget.
             output={**record,"semantic_selection":match,"retrieval_score":match["score"],
                     "score":match["score"],"overlap":match["objective_matches"]}
             length=len(json.dumps(output,sort_keys=True,ensure_ascii=True,allow_nan=False,separators=(",",":")).encode("ascii"))+1
             if size+length>RESULT_BYTES:
-                self.reject("result_byte_budget")
+                reject("result_byte_budget")
                 continue
             seen.add(match["content_digest"])
-            selected.append((match,record))
+            selected.append((dict(match),json.loads(json.dumps(record,ensure_ascii=True,allow_nan=False))))
             size+=length
         return selected,{"schema":SCHEMA,"scanned":self.scanned,"scan_truncated":self.scan_truncated,
-            "rejected":dict(sorted(self.rejected.items())),"selected":len(selected),
+            "rejected":dict(sorted(rejected.items())),"selected":len(selected),
             "selected_projection_bytes_upper_bound":size,"result_byte_limit":RESULT_BYTES,
             "scan_limit":SCAN_LIMIT,"record_byte_limit":ROW_BYTES,"ranking":"objective_content_coverage_density",
             "legacy_scope_markers_checked":True,"source_grants_verified":False,

@@ -53,7 +53,17 @@ def evaluate(cases,threshold=THRESHOLD):
             "live_calibration_verified":False,"factual_answer_accuracy_measured":False}
 
 def native_disposition(information,uncertainty,graph,claim_receipt):
+    if any(type(value) is not dict for value in (information,uncertainty,graph,claim_receipt)):
+        return disposition(score=None,prerequisites_unresolved=None,conflicts=None,unsupported=None)
+    count=graph.get("count")
+    status=uncertainty.get("status")
+    keys=claim_receipt.get("unsupported_applied_keys")
+    conflicts=None
+    unsupported=None
+    if type(count) is int and count>=0 and status in ("unresolved","insufficient_verified_evidence"):
+        conflicts=count>0 or status=="unresolved"
+    if type(keys) is list and len(keys)<=4096 and all(type(key) is str for key in keys):
+        unsupported=bool(keys)
     return disposition(score=uncertainty.get("planning_score_ceiling"),
         prerequisites_unresolved=information.get("prerequisites_unresolved"),
-        conflicts=bool(graph["count"]) or uncertainty.get("status")=="unresolved",
-        unsupported=bool(claim_receipt["unsupported_applied_keys"]))
+        conflicts=conflicts,unsupported=unsupported)

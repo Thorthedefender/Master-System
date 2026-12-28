@@ -1,0 +1,9 @@
+# PR38-03 — bounded local availability/travel-buffer preview
+
+**PARTIAL** continuation of recurrence preview candidate `fcf73a127642846a429d1425b902ab839a61f58c`. Added a local read-only store primitive for a selected calendar subject and explicit proposed start/end (up to seven days), with caller-supplied travel buffer (0–240 min). The store uses a read-only snapshot and scans at most 201 rows to detect the 200-row proof limit; a missing active calendar or an exceeded source cap holds rather than inventing availability.
+
+Timed events compare actual UTC instants, all-day dates compare explicit day ranges, unspecified date precision and missing end times hold when relevant, and unexpanded recurrent or malformed records hold conservatively. Output counts are local observed-row evidence, not a claim of external availability. Preview neither schedules a visit nor calls external traffic/travel data; the buffer is a manual input.
+
+- **6/6** new availability fixture cases: touching/overlapping instants, manual buffer, day precision, uncertain rows, bounds, scoped read-only store operation including absent calendar. **94/94** aggregate selected checks including 42 original inherited Calendar regression checks; no inherited tests modified.
+- Temporary synthetic local stores only; external network/subprocess, DB/workspace writes outside fixture root denied, explicitly local read-only SQLite URI permitted within fixture root. No public route/UI wiring or live data, no migration, no Actions dispatch or deployment.
+- Remaining PR38-03: reviewed runtime/UI integration, full recurrence semantics and mixed historical timeline ordering; these are held pending published repaired baseline and explicitly authorized validation. Availability evidence is intentionally conservative, not a general scheduler. PR38-02 remains partial on route/authorization acceptance. Local closure count 1/431.

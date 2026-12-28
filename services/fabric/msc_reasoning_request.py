@@ -102,7 +102,7 @@ def read_cycle_body(headers, stream):
         value=headers.get(key)
         return [] if value is None else [value]
     lengths=values("Content-Length")
-    if (values("Transfer-Encoding") or len(lengths)!=1 or type(lengths[0]) is not str
+    if (values("Transfer-Encoding") or values("Content-Encoding") or len(lengths)!=1 or type(lengths[0]) is not str
             or not re.fullmatch(r"[0-9]{1,6}",lengths[0])
             or not 1<=int(lengths[0])<=MAX_WIRE_BYTES):
         raise ValueError("invalid_reasoning_wire_length")
@@ -121,8 +121,14 @@ def read_cycle_body(headers, stream):
         return result
     def constant(_):
         raise ValueError("reasoning_nonfinite_value")
+    def finite_float(value):
+        result=float(value)
+        if not math.isfinite(result):
+            raise ValueError("reasoning_nonfinite_value")
+        return result
     try:
-        result=json.loads(raw.decode("utf-8"),object_pairs_hook=unique,parse_constant=constant)
+        result=json.loads(raw.decode("utf-8"),object_pairs_hook=unique,parse_constant=constant,
+                          parse_float=finite_float)
     except (ValueError,UnicodeError,RecursionError,OverflowError):
         raise ValueError("invalid_reasoning_json") from None
     if type(result) is not dict:

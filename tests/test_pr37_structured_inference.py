@@ -4,7 +4,7 @@ from services.fabric.msc_structured_inference import build,verify_cycle_inferenc
 from services.fabric.msc_evidence_envelope import evidence_envelope
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_abstention import native_disposition
-from services.fabric.msc_missing_information import information_steps
+from services.fabric.msc_missing_information import information_steps,missing_information
 
 def fixture():
     obs={"a":True}
@@ -20,7 +20,8 @@ def fixture():
         ev[k]={"review_hold":False}
     uncertainty={"planning_score_ceiling":.35,"statistical_probability":False,"grants_authority":False,"status":"insufficient_verified_evidence","reasons":[]}
     graph={"count":0}
-    ev["missing_information"]={"prerequisites_unresolved":False,"checklist":[]}
+    ev["missing_information"]=missing_information(manifest={"run_id":"run","gaps":[]},observations=obs,
+        claim_receipt=receipt,identity={"held_claim_count":0},relationship={"held_claim_count":0})
     ev["abstention"]=native_disposition(ev["missing_information"],uncertainty,graph,receipt)
     return {"cycle_id":"cycle","runtime_context":{"run_id":"run"},"observations":obs,"constraints":[],
             "logic":logic,"evidence":ev,"confidence":.35,"uncertainty":uncertainty,"contradiction_graph":graph,
@@ -62,7 +63,9 @@ class StructuredInferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(c)
         ev=c["evidence"]
-        ev["missing_information"]={"prerequisites_unresolved":True,"checklist":[{"request":"Review timeline."}]}
+        ev["missing_information"]=missing_information(manifest={"run_id":"run","gaps":["temporal_review_required"]},
+            observations=c["observations"],claim_receipt=ev["claim_verification"],
+            identity={"held_claim_count":0},relationship={"held_claim_count":0})
         ev["abstention"]=native_disposition(ev["missing_information"],c["uncertainty"],c["contradiction_graph"],ev["claim_verification"])
         c["candidate_plan"]=information_steps(ev["missing_information"])
         self.assertTrue(build(c)["review_hold"])

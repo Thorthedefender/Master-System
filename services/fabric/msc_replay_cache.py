@@ -34,7 +34,8 @@ def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 def identity(inputs,runtime,scoped):
-    if (type(runtime) is not dict or type(runtime.get("run_id")) is not str
+    if (type(inputs) is not dict or type(runtime) is not dict or type(runtime.get("run_id")) is not str
+            or not 1<=len(runtime["run_id"])<=256 or not runtime["run_id"].strip()
             or runtime.get("grants_authority") is not False or type(scoped) is not bool):
         raise ValueError("invalid_replay_cache_scope")
     return digest({"inputs":inputs,"runtime":runtime,"scope_admission_checked":scoped})
@@ -63,6 +64,9 @@ def bind_dependencies(dependencies,guard,*,namespace=None):
     state=_ACTIVE.get()
     if state is None or not callable(guard):
         raise ValueError("replay_dependency_scope_missing")
+    if namespace is not None and (type(namespace) is not str or not namespace.strip()
+            or state["namespace"] not in (None,namespace)):
+        raise ValueError("replay_namespace_replacement_denied")
     key=digest(dependencies)
     if state["dependency_key"] is not None and state["dependency_key"]!=key:
         raise ValueError("replay_dependency_replacement_denied")
@@ -73,8 +77,6 @@ def bind_dependencies(dependencies,guard,*,namespace=None):
     state["dependency_key"]=key
     state["guard"]=guard
     if namespace is not None:
-        if state["namespace"] not in (None,namespace):
-            raise ValueError("replay_namespace_replacement_denied")
         state["namespace"]=namespace
     check_dependencies(state)
 

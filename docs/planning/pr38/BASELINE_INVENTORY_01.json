@@ -1,0 +1,679 @@
+{
+  "baseline": {
+    "baseline_main": "b6831fc7b47502171a35ae302330f91b7bc10aec",
+    "baseline_pr38": "23ca06823b017f550e56119a2685471aed928073",
+    "baseline_tree": "2c8bacacf093811a26733f29a293333203498fda",
+    "paths": {
+      "apps/master-system/route-contracts/calendar-route.json": "d1294ffe2b7c159a7d8537dbe8403b23b21e1044",
+      "apps/master-system/route-contracts/financial-route.json": "538271a68e9e25ebe15ac9bd77d802b4e491a483",
+      "apps/master-system/route-contracts/people-route.json": "80d57499ac6e27f1b35de6fe838ac7dabfc7b400",
+      "apps/master-system/web/assets/calendar.js": "407611ffc25ceecf5ba25c9584f8d7d9629b5c1d",
+      "apps/master-system/web/assets/financial.js": "cc07fdf3391fc114cc9debd6473bde70fa2d9a03",
+      "apps/master-system/web/assets/people.js": "67a5af2df2219379ee74d9c5596f48c08bcf99ee",
+      "apps/master-system/web/routes/master/calendar/index.html": "6e934da6122a73a3d964a8ceb6e5b351eee8cd5f",
+      "apps/master-system/web/routes/master/financial/index.html": "aecc4791aff70aca76d29a22591e912566d93de9",
+      "apps/master-system/web/routes/master/people/index.html": "b0af5b3cba7e196402c1fc8c429dc51884538a86",
+      "server_runtime.py": "4cf40e34368b3611a06edc879b6f09829e5d89e3",
+      "services/calendar/__init__.py": "f167494c8fd9b2a9f6b5eeadfa41c4fe29609680",
+      "services/calendar/msc_calendar_queue_baseline.py": "97fd3cc48b9b6cdfc9ba8c851ea066c6c557ba9f",
+      "services/calendar/msc_calendar_store.py": "a11bbcfd0296d2291dc416e2d6a430205984cff7",
+      "services/fabric/msc_technical_event_journal.py": "1d0d07a9523f55ef9317605e10eb9f6048b8366c",
+      "services/fabric/msc_technical_learning_review.py": "94c099b1b07846691afccda7e7ab37492a312368",
+      "services/fabric/msc_technical_run_coordinator.py": "38a4e9b2b07802ba7a2524eaf996f1fd8a2c1a93",
+      "services/fabric/msc_technical_semantic_memory.py": "ebd8ef69b7bf77b6b8997f7d0b1425fedab6ef37",
+      "services/financial/__init__.py": "6be72b91c9a7732ea107dc26c9610f3c84e46134",
+      "services/financial/msc_financial_store.py": "6b0117b84648f12af9691b9aa464724fbf9f9910",
+      "services/identity/__init__.py": "b5f6134520bb2445991bb3a76b72e3a8887b1475",
+      "services/identity/msc_identity_enrollment.py": "d533464251bf476ddd775dd217dc992b4113626e",
+      "services/identity/msc_identity_enrollment_api.py": "806c337a92597e5910e597af8039bc165062692e",
+      "services/identity/msc_identity_store.py": "390e113dd7d1e3bb2982e850975a757b47a66aae",
+      "services/identity/msc_technical_relationships.py": "e50690f90c3db7df3e537b625fcde6fe0cfa4df2",
+      "services/relational/msc_technical_relational_memory.py": "4e84f64c3da67c9c85cb4861a2fdc0d165dcbd08",
+      "services/storage/msc_ingest_candidates.py": "ed8e25792ac8183b601c2803c03b5c03656c1d65",
+      "services/storage/msc_sqlite.py": "0594cfa9e7f1600de50129ac159874b8eddf679e",
+      "services/system/msc_local_evidence_labels.py": "cc49be2a45d5a4529455e5fce21be016ff0f3805",
+      "tests/test_calendar_runtime.py": "6454b5f1cebd4fe313bc20d0a298e4e7f2dc6290",
+      "tests/test_calendar_store.py": "473ccc19156890688d0a73793a9dd93827b47466",
+      "tests/test_financial_runtime.py": "ab023be785c79cdcbb05209eb63ab275c3224df6",
+      "tests/test_financial_store.py": "92d29628ba4ea498ac6d76e0dfcd381e21a6234e",
+      "tests/test_identity_runtime.py": "997dd655594c8a70c433e6899080a63db0d20498",
+      "tests/test_identity_store.py": "9e47b023fa96caed002916f00ad5cd46e6defe60"
+    }
+  },
+  "database_opened": false,
+  "evidence_boundary": "Static source inventory only; route literals, DDL and test names do not prove runtime registration, database contents, or successful tests.",
+  "host_accepted": false,
+  "runtime_imported": false,
+  "runtime_route_literal_candidates": [
+    {
+      "handler": "_calendar_post",
+      "line": 13574,
+      "literals": [
+        "/api/calendar/calendars",
+        "/api/calendar/candidates",
+        "/api/calendar/candidates/",
+        "/api/calendar/events",
+        "/api/calendar/events/",
+        "/api/calendar/ingest-candidates/"
+      ]
+    },
+    {
+      "handler": "_financial_post",
+      "line": 13707,
+      "literals": [
+        "/api/financial/accounts",
+        "/api/financial/balances",
+        "/api/financial/ingest-candidates/",
+        "/api/financial/institutions",
+        "/api/financial/obligations",
+        "/api/financial/transactions"
+      ]
+    },
+    {
+      "handler": "_identity_post",
+      "line": 9066,
+      "literals": [
+        "/api/identity/assertions",
+        "/api/identity/assertions/",
+        "/api/identity/enrollment/",
+        "/api/identity/mentions/",
+        "/api/identity/people",
+        "/api/identity/people/",
+        "/api/identity/relationships"
+      ]
+    },
+    {
+      "handler": "do_GET",
+      "line": 14240,
+      "literals": [
+        "/api/calendar/state",
+        "/api/calendar/timeline",
+        "/api/financial/state",
+        "/api/financial/transactions",
+        "/api/identity/access",
+        "/api/identity/assertions/",
+        "/api/identity/enrollment/",
+        "/api/identity/me",
+        "/api/identity/mentions",
+        "/api/identity/people/",
+        "/api/identity/profile",
+        "/api/identity/state"
+      ]
+    },
+    {
+      "handler": "do_POST",
+      "line": 22734,
+      "literals": [
+        "/api/calendar/",
+        "/api/financial/",
+        "/api/identity/"
+      ]
+    }
+  ],
+  "source_contracts": {
+    "calendar": {
+      "declared_runtime": {
+        "api": [
+          "GET /api/calendar/state",
+          "GET /api/calendar/timeline",
+          "POST /api/calendar/calendars",
+          "POST /api/calendar/events",
+          "POST /api/calendar/candidates",
+          "POST /api/calendar/candidates/<id>/review",
+          "POST /api/calendar/ingest-candidates/<id>/review",
+          "POST /api/calendar/events/<id>/reminders",
+          "POST /api/calendar/events/<id>/dependencies"
+        ],
+        "client": "apps/master-system/web/assets/calendar.js",
+        "storage": "Master-owned SQLite calendar-node database"
+      },
+      "html_ids": [
+        "calendar-add",
+        "calendar-capabilities",
+        "calendar-name",
+        "calendar-person",
+        "calendar-result",
+        "calendar-timezone",
+        "candidates",
+        "event-add",
+        "event-calendar",
+        "event-end",
+        "event-kind",
+        "event-location",
+        "event-result",
+        "event-start",
+        "event-timezone",
+        "event-title",
+        "events",
+        "m-calendars",
+        "m-events",
+        "m-pending",
+        "m-upcoming",
+        "message",
+        "mode",
+        "person",
+        "refresh"
+      ],
+      "known_gap_or_planned_next": [
+        "ingest-to-calendar candidate extraction",
+        "financial obligation to calendar candidate projection",
+        "recurrence normalization",
+        "travel-time and availability proposals",
+        "external calendar connectors behind explicit action approval"
+      ],
+      "route": "/master/calendar",
+      "status": "implemented_guarded"
+    },
+    "financial": {
+      "declared_runtime": {
+        "api": [
+          "GET /api/financial/state",
+          "GET /api/financial/transactions",
+          "POST /api/financial/ingest-candidates/<id>/review",
+          "POST /api/financial/institutions",
+          "POST /api/financial/accounts",
+          "POST /api/financial/transactions",
+          "POST /api/financial/balances",
+          "POST /api/financial/obligations"
+        ],
+        "client": "apps/master-system/web/assets/financial.js",
+        "storage": "Master-owned SQLite financial-node database"
+      },
+      "html_ids": [
+        "account-add",
+        "account-currency",
+        "account-name",
+        "account-person",
+        "account-result",
+        "account-type",
+        "accounts",
+        "m-accounts",
+        "m-balances",
+        "m-obligations",
+        "m-transactions",
+        "message",
+        "obligations",
+        "person-filter",
+        "refresh",
+        "status-pill",
+        "transactions",
+        "txn-account",
+        "txn-add",
+        "txn-amount",
+        "txn-currency",
+        "txn-date",
+        "txn-description",
+        "txn-result",
+        "txn-type"
+      ],
+      "known_gap_or_planned_next": [
+        "ingest-to-financial candidate extraction and owner review",
+        "transfer reconciliation",
+        "recurring transaction inference",
+        "statement reconciliation",
+        "budget and goal owner workflows",
+        "calendar projection for confirmed bills and due dates",
+        "financial analytics and forecasting"
+      ],
+      "route": "/master/financial",
+      "status": "implemented_guarded"
+    },
+    "people": {
+      "declared_runtime": {
+        "alias_api": "POST /api/identity/people/<person_id>/aliases",
+        "classification_provenance_preserved_separately": true,
+        "client": "apps/master-system/web/assets/people.js",
+        "enrollment_api_prefix": "/api/identity/enrollment/",
+        "exact_global_routing_counts": true,
+        "identity_api_prefix": "/api/identity",
+        "legacy_ui_enabled": false,
+        "manual_assertion_schema_fields_advanced_only": true,
+        "mention_inventory_api": "GET /api/identity/mentions?status=<state>&source_kind=<kind>&limit=<n>&offset=<n>",
+        "mention_reject_api": "POST /api/identity/mentions/<mention_id>/reject",
+        "mention_resolve_api": "POST /api/identity/mentions/<mention_id>/resolve",
+        "mention_review_pageable": true,
+        "profile_api": "/api/identity/profile?person_id=<id>",
+        "routing_overlay_api": "GET /api/ingest/people?person_ref=<id>&limit=<n>&offset=<n>",
+        "routing_overlay_uses_effective_destination": true,
+        "routing_overlay_uses_effective_person": true,
+        "selected_person_routing_pageable": true,
+        "server": "server_runtime.py",
+        "store": "services/identity/msc_identity_store.py",
+        "ui": "apps/master-system/web/routes/master/people/index.html"
+      },
+      "html_ids": [
+        "enrollment-close",
+        "enrollment-filter",
+        "enrollment-more",
+        "enrollment-open",
+        "enrollment-project",
+        "enrollment-records",
+        "enrollment-refresh",
+        "enrollment-status",
+        "enrollment-token",
+        "mode",
+        "technical-clear",
+        "technical-edges",
+        "technical-more",
+        "technical-open",
+        "technical-project",
+        "technical-refresh",
+        "technical-status",
+        "technical-token"
+      ],
+      "known_gap_or_planned_next": [
+        "Legacy profile/API access and downstream reference migration remain pending",
+        "Actual consent and production configuration not verified"
+      ],
+      "route": "/master/people",
+      "status": "implemented"
+    }
+  },
+  "store_schema_source_candidates": {
+    "services/calendar/msc_calendar_queue_baseline.py": {
+      "alter_table_literals": [],
+      "index_literals": [],
+      "public_method_names": [],
+      "table_literals": []
+    },
+    "services/calendar/msc_calendar_store.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_calendar_active_timeline",
+        "idx_calendar_audit_entity",
+        "idx_calendar_candidate_review",
+        "idx_calendar_candidate_source",
+        "idx_calendar_event_source",
+        "idx_calendar_event_time",
+        "idx_calendar_person"
+      ],
+      "public_method_names": [
+        "CalendarStore.add_dependency",
+        "CalendarStore.add_event",
+        "CalendarStore.add_event_batch",
+        "CalendarStore.add_reminder",
+        "CalendarStore.audit_integrity",
+        "CalendarStore.batch_capacity_preview",
+        "CalendarStore.connect",
+        "CalendarStore.connection_diagnostics",
+        "CalendarStore.create_calendar",
+        "CalendarStore.get_calendar",
+        "CalendarStore.get_event",
+        "CalendarStore.register_candidate",
+        "CalendarStore.register_ingest_candidate",
+        "CalendarStore.retire_ingest_candidate",
+        "CalendarStore.review_candidate",
+        "CalendarStore.review_ingest_candidate",
+        "CalendarStore.set_ingest_candidate_status",
+        "CalendarStore.state",
+        "CalendarStore.timeline",
+        "CalendarStore.timeline_query"
+      ],
+      "table_literals": [
+        "calendar_audit_chain_checkpoint",
+        "calendar_audit_receipts",
+        "calendar_candidate_reviews",
+        "calendar_candidates",
+        "calendar_events_audit",
+        "calendars",
+        "event_dependencies",
+        "event_participants",
+        "event_reminders",
+        "events"
+      ]
+    },
+    "services/fabric/msc_technical_event_journal.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_fabric_archive_window",
+        "idx_fabric_event_parent",
+        "idx_fabric_failure_state",
+        "idx_fabric_loop_hold",
+        "idx_fabric_occurrence_window",
+        "idx_technical_fabric_event_scope"
+      ],
+      "public_method_names": [
+        "Scope.require"
+      ],
+      "table_literals": [
+        "technical_fabric_alert",
+        "technical_fabric_checkpoint",
+        "technical_fabric_consumer_receipt",
+        "technical_fabric_event",
+        "technical_fabric_failure",
+        "technical_fabric_failure_receipt",
+        "technical_fabric_lease",
+        "technical_fabric_loop",
+        "technical_fabric_occurrence",
+        "technical_fabric_occurrence_archive",
+        "technical_fabric_operation",
+        "technical_fabric_outbox",
+        "technical_fabric_recovery",
+        "technical_fabric_stream",
+        "technical_fabric_subscription"
+      ]
+    },
+    "services/fabric/msc_technical_learning_review.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_technical_learning_observation_candidate"
+      ],
+      "public_method_names": [
+        "LearningScope.require"
+      ],
+      "table_literals": [
+        "technical_learning_attempt",
+        "technical_learning_candidate",
+        "technical_learning_config",
+        "technical_learning_config_history",
+        "technical_learning_event",
+        "technical_learning_feedback",
+        "technical_learning_notification",
+        "technical_learning_observation",
+        "technical_learning_receipt",
+        "technical_learning_supersession",
+        "technical_learning_switch"
+      ]
+    },
+    "services/fabric/msc_technical_run_coordinator.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_technical_run_active",
+        "idx_technical_run_step_state"
+      ],
+      "public_method_names": [
+        "Scope.require"
+      ],
+      "table_literals": [
+        "technical_run",
+        "technical_run_alert",
+        "technical_run_control",
+        "technical_run_event",
+        "technical_run_outcome_ref",
+        "technical_run_step"
+      ]
+    },
+    "services/fabric/msc_technical_semantic_memory.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_semantic_lookup",
+        "idx_technical_semantic_scope_content",
+        "idx_technical_semantic_source_candidates"
+      ],
+      "public_method_names": [
+        "SemanticScope.require"
+      ],
+      "table_literals": [
+        "technical_semantic_attempt",
+        "technical_semantic_candidate",
+        "technical_semantic_index_entry",
+        "technical_semantic_index_generation",
+        "technical_semantic_receipt",
+        "technical_semantic_review",
+        "technical_semantic_source"
+      ]
+    },
+    "services/financial/msc_financial_store.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_financial_accounts_person",
+        "idx_financial_balance_account_time",
+        "idx_financial_balance_source",
+        "idx_financial_events_entity",
+        "idx_financial_merchant_normalized",
+        "idx_financial_obligation_person_due",
+        "idx_financial_transaction_account_time",
+        "idx_financial_transaction_category",
+        "idx_financial_transaction_source"
+      ],
+      "public_method_names": [
+        "FinancialStore.add_balance_snapshot",
+        "FinancialStore.add_obligation",
+        "FinancialStore.add_transaction",
+        "FinancialStore.connect",
+        "FinancialStore.create_account",
+        "FinancialStore.create_category",
+        "FinancialStore.create_institution",
+        "FinancialStore.get_account",
+        "FinancialStore.get_institution",
+        "FinancialStore.list_transactions",
+        "FinancialStore.register_ingest_candidate",
+        "FinancialStore.retire_ingest_candidate",
+        "FinancialStore.review_ingest_candidate",
+        "FinancialStore.set_ingest_candidate_status",
+        "FinancialStore.state",
+        "FinancialStore.upsert_merchant"
+      ],
+      "table_literals": [
+        "accounts",
+        "balance_snapshots",
+        "budgets",
+        "categories",
+        "financial_events",
+        "goals",
+        "institutions",
+        "merchants",
+        "obligations",
+        "transactions"
+      ]
+    },
+    "services/identity/msc_identity_enrollment.py": {
+      "alter_table_literals": [
+        "identity_enrollment",
+        "identity_enrollment_subject"
+      ],
+      "index_literals": [
+        "idx_enrollment_alias_conflict",
+        "idx_enrollment_event_revision",
+        "idx_enrollment_expiry",
+        "idx_enrollment_page",
+        "idx_enrollment_scope",
+        "idx_enrollment_source_identity",
+        "idx_enrollment_subject_identity",
+        "idx_enrollment_subject_scope"
+      ],
+      "public_method_names": [
+        "Enrollment.add_alias",
+        "Enrollment.associate",
+        "Enrollment.expire_candidates",
+        "Enrollment.get",
+        "Enrollment.import_checkpoint",
+        "Enrollment.import_commit",
+        "Enrollment.import_preview",
+        "Enrollment.inventory",
+        "Enrollment.merge",
+        "Enrollment.merge_preview",
+        "Enrollment.page",
+        "Enrollment.privacy_commit",
+        "Enrollment.privacy_preview",
+        "Enrollment.reconciliation",
+        "Enrollment.register",
+        "Enrollment.rename",
+        "Enrollment.review",
+        "Enrollment.split",
+        "Enrollment.validate_reference",
+        "Scope.require",
+        "Scope.source"
+      ],
+      "table_literals": [
+        "identity_enrollment",
+        "identity_enrollment_alias",
+        "identity_enrollment_correction",
+        "identity_enrollment_correction_member",
+        "identity_enrollment_event",
+        "identity_enrollment_identifier",
+        "identity_enrollment_import_checkpoint",
+        "identity_enrollment_import_member",
+        "identity_enrollment_request",
+        "identity_enrollment_source",
+        "identity_enrollment_subject",
+        "identity_enrollment_subject_hold"
+      ]
+    },
+    "services/identity/msc_identity_enrollment_api.py": {
+      "alter_table_literals": [],
+      "index_literals": [],
+      "public_method_names": [],
+      "table_literals": []
+    },
+    "services/identity/msc_identity_store.py": {
+      "alter_table_literals": [
+        "people"
+      ],
+      "index_literals": [
+        "idx_identity_alias_normalized",
+        "idx_identity_assertions_person",
+        "idx_identity_assertions_review",
+        "idx_identity_assertions_subject",
+        "idx_identity_mention_events",
+        "idx_identity_mentions_normalized",
+        "idx_identity_mentions_status",
+        "idx_identity_person_status",
+        "idx_identity_relationship_source",
+        "idx_identity_relationship_target",
+        "idx_identity_reviews_assertion"
+      ],
+      "public_method_names": [
+        "HumanIdentityStore.access_for",
+        "HumanIdentityStore.add_alias",
+        "HumanIdentityStore.add_assertion",
+        "HumanIdentityStore.aliases_for",
+        "HumanIdentityStore.can",
+        "HumanIdentityStore.connect",
+        "HumanIdentityStore.create_person",
+        "HumanIdentityStore.create_person_from_mention",
+        "HumanIdentityStore.get_assertion",
+        "HumanIdentityStore.get_person",
+        "HumanIdentityStore.ingest_artifact_refs_for_normalized_mention",
+        "HumanIdentityStore.link_people",
+        "HumanIdentityStore.list_mentions",
+        "HumanIdentityStore.list_people",
+        "HumanIdentityStore.mention_inventory",
+        "HumanIdentityStore.reconcile_mentions_for_reference",
+        "HumanIdentityStore.register_mention",
+        "HumanIdentityStore.reject_mention",
+        "HumanIdentityStore.resolve_exact_mention_group",
+        "HumanIdentityStore.resolve_mention",
+        "HumanIdentityStore.resolve_reference",
+        "HumanIdentityStore.resolved_profile",
+        "HumanIdentityStore.review_assertion",
+        "HumanIdentityStore.set_person_status",
+        "HumanIdentityStore.state"
+      ],
+      "table_literals": [
+        "assertion_reviews",
+        "assertions",
+        "people",
+        "person_aliases",
+        "person_mention_events",
+        "person_mentions",
+        "person_status_events",
+        "relationships"
+      ]
+    },
+    "services/identity/msc_technical_relationships.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_technical_assertion_edge",
+        "idx_technical_edge_scope",
+        "idx_technical_occurrence_edge"
+      ],
+      "public_method_names": [
+        "TechnicalScope.require"
+      ],
+      "table_literals": [
+        "technical_relationship_assertion",
+        "technical_relationship_edge",
+        "technical_relationship_event",
+        "technical_relationship_occurrence"
+      ]
+    },
+    "services/relational/msc_technical_relational_memory.py": {
+      "alter_table_literals": [],
+      "index_literals": [
+        "idx_technical_memory_source_item"
+      ],
+      "public_method_names": [],
+      "table_literals": [
+        "technical_memory_decision_receipt",
+        "technical_memory_event",
+        "technical_memory_hold",
+        "technical_memory_item",
+        "technical_memory_outbox",
+        "technical_memory_source"
+      ]
+    },
+    "services/storage/msc_ingest_candidates.py": {
+      "alter_table_literals": [
+        "ingest_artifact_candidates"
+      ],
+      "index_literals": [
+        "idx_ingest_candidate_person",
+        "idx_ingest_candidate_source_state",
+        "idx_ingest_candidate_status"
+      ],
+      "public_method_names": [],
+      "table_literals": [
+        "ingest_artifact_candidates"
+      ]
+    },
+    "services/storage/msc_sqlite.py": {
+      "alter_table_literals": [],
+      "index_literals": [],
+      "public_method_names": [],
+      "table_literals": []
+    },
+    "services/system/msc_local_evidence_labels.py": {
+      "alter_table_literals": [],
+      "index_literals": [],
+      "public_method_names": [],
+      "table_literals": []
+    }
+  },
+  "test_case_names": {
+    "tests/test_calendar_runtime.py": [
+      "test_calendar_runtime_keeps_extracted_dates_candidate_only_until_review",
+      "test_calendar_runtime_requires_canonical_identity_for_authoritative_events"
+    ],
+    "tests/test_calendar_store.py": [
+      "test_event_correction_supersedes_prior_record_without_erasing_it",
+      "test_extracted_date_stays_candidate_until_owner_approval",
+      "test_rejected_candidate_never_creates_calendar_event",
+      "test_reminders_participants_and_dependencies_are_explicit"
+    ],
+    "tests/test_financial_runtime.py": [
+      "test_financial_runtime_records_sourced_facts_without_money_actions",
+      "test_financial_runtime_requires_canonical_identity_and_integer_money"
+    ],
+    "tests/test_financial_store.py": [
+      "test_account_transaction_balance_and_provenance_lifecycle",
+      "test_money_and_account_boundaries_fail_closed",
+      "test_obligation_is_sourced_and_person_scoped",
+      "test_transaction_correction_supersedes_without_destroying_history"
+    ],
+    "tests/test_identity_runtime.py": [
+      "test_alias_and_ingest_mention_resolution_api",
+      "test_alias_api_schedules_ingest_reference_reprojection",
+      "test_create_person_from_ingest_mention_schedules_reprojection",
+      "test_identity_http_lifecycle",
+      "test_identity_resolution_schedules_exact_ingest_reprojection"
+    ],
+    "tests/test_identity_store.py": [
+      "test_alias_and_ingest_mentions_resolve_without_silent_person_creation",
+      "test_alias_creation_immediately_reconciles_matching_unresolved_ingest_mentions",
+      "test_ambiguous_exact_alias_stays_unresolved",
+      "test_authority_modes_and_relationship_access_are_explicit",
+      "test_conflicting_assertion_remains_explicit",
+      "test_correction_requires_value_without_mutating_original",
+      "test_create_person_from_mention_is_atomic_and_reconciles_exact_references",
+      "test_first_person_self_attested_defaults_confirmed",
+      "test_guardian_correction_never_masquerades_as_self_correction",
+      "test_ingest_artifact_refs_for_normalized_mention_is_direct_and_complete",
+      "test_mention_inventory_pages_without_hiding_older_identity_work",
+      "test_person_and_assertion_lifecycle_preserves_provenance",
+      "test_relationship_permissions_are_explicit_and_provenanced",
+      "test_unresolved_ingest_mention_can_auto_resolve_after_alias_is_added"
+    ]
+  },
+  "transaction": "PR38-01"
+}

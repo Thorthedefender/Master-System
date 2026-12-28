@@ -113,17 +113,26 @@ def deserialize(raw):
     for lane,source,flag in (("reported_observations","evidence.observations","verified"),
                              ("runtime_declarations","evidence.declarations","externally_verified")):
         require(type(result[lane]) is list)
+        seen=set()
         for item in result[lane]:
             require(type(item) is dict and set(item)=={"key","value_sha256","source",flag}
                     and type(item["key"]) is str and type(item["value_sha256"]) is str and HEX.fullmatch(item["value_sha256"])
                     and item["source"]==source and item[flag] is False)
+            require(item["key"] not in seen)
+            seen.add(item["key"])
     require(type(result["hypotheses"]) is list)
+    seen=set()
+    slots=set()
     for item in result["hypotheses"]:
         require(type(item) is dict and set(item)=={"claim_id","key","rule_id","round","value_sha256","premise_refs","status","externally_verified"}
                 and all(type(item[k]) is str and HEX.fullmatch(item[k]) for k in ("claim_id","value_sha256"))
                 and type(item["key"]) is str and type(item["rule_id"]) is str and type(item["round"]) is int and 1<=item["round"]<=16
                 and item["status"] in ("held","candidate_hypothesis") and item["externally_verified"] is False
                 and type(item["premise_refs"]) is list)
+        slot=(item["rule_id"],item["round"],item["key"])
+        require(item["claim_id"] not in seen and slot not in slots)
+        seen.add(item["claim_id"])
+        slots.add(slot)
         for ref in item["premise_refs"]:
             require(type(ref) is dict and set(ref)=={"lane","reference","value_sha256"}
                     and ref["lane"] in ("reported_observation","runtime_declaration","earlier_hypothesis")
@@ -131,12 +140,13 @@ def deserialize(raw):
     u=result["uncertainty"]
     require(type(u) is dict and set(u)=={"planning_score_ceiling","statistical_probability","status","reasons"}
             and type(u["planning_score_ceiling"]) in (int,float) and 0<=u["planning_score_ceiling"]<=.35
-            and u["statistical_probability"] is False and type(u["status"]) is str
+            and u["statistical_probability"] is False and u["status"] in ("unresolved","insufficient_verified_evidence")
+            and (u["status"]!="unresolved" or result["review_hold"] is True)
             and type(u["reasons"]) is list and all(type(x) is str for x in u["reasons"]))
     require(type(result["next_actions"]) is list and 1<=len(result["next_actions"])<=64)
     for i,item in enumerate(result["next_actions"]):
         require(type(item) is dict and set(item)=={"index","kind","text","execution_allowed"}
-                and type(item["index"]) is int and item["index"]==i and type(item["text"]) is str and bool(item["text"].strip())
+                and type(item["index"]) is int and item["index"]==i and type(item["text"]) is str and 1<=len(item["text"])<=4000 and bool(item["text"].strip())
                 and item["kind"]==("evidence_review" if result["review_hold"] else "candidate_plan_review")
                 and item["execution_allowed"] is False)
     return result

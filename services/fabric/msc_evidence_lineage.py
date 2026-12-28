@@ -11,7 +11,7 @@ def _key(kind,value):
     return hashlib.sha256(json.dumps([kind,value],ensure_ascii=True,separators=(",",":")).encode("ascii")).hexdigest()
 
 def _label(value):
-    return type(value) is str and 0<len(value)<=300
+    return type(value) is str and 0<len(value)<=300 and bool(value.strip())
 
 def keys(item,lane):
     result=set()
@@ -25,8 +25,16 @@ def keys(item,lane):
         result.add(_key("source",[item["source_kind"],item["source_ref"]]))
     return result
 
+def _scoped(item):
+    return any(item.get(key) is not None for key in ("person_ref","session_ref"))
+
+
 def native_lineage(con,record):
     """Read only unscoped native ancestors, no ancestor content or IDs in receipt."""
+    if type(record) is not dict:
+        raise ValueError("lineage_record_invalid")
+    if _scoped(record):
+        return {"schema":"MSC-NATIVE-LINEAGE-1.0","keys":[],"gaps":["root_scope_excluded"],"declared_only":True}
     seen=set()
     active=set()
     tokens=set()
@@ -73,6 +81,8 @@ def native_lineage(con,record):
     return {"schema":"MSC-NATIVE-LINEAGE-1.0","keys":sorted(tokens),"gaps":sorted(gaps),"declared_only":True}
 
 def group_evidence(memory,reasoning):
+    if type(memory) is not dict or type(reasoning) is not dict:
+        raise ValueError("lineage_record_invalid")
     entries=[]
     for lane,items in (("memory",memory.get("items",[])),("association",reasoning.get("associations",[]))):
         if type(items) is not list or len(items)>10:
@@ -80,13 +90,20 @@ def group_evidence(memory,reasoning):
         for i,item in enumerate(items):
             if type(item) is not dict:
                 raise ValueError("lineage_record_invalid")
+            if _scoped(item):
+                entries.append((lane,i,set(),{"root_scope_excluded"}))
+                continue
             tokens=keys(item,lane)
             gaps={"association_origin_unverified"} if lane=="association" else {"native_lineage_unavailable"}
             lineage=item.get("native_lineage")
             if lane=="memory" and type(lineage) is dict and lineage.get("schema")=="MSC-NATIVE-LINEAGE-1.0" and lineage.get("declared_only") is True:
                 values=lineage.get("keys")
                 reasons=lineage.get("gaps")
-                if type(values) is list and len(values)<=MAX_NODES*3 and all(type(v) is str and HEX.fullmatch(v) for v in values) and type(reasons) is list and len(reasons)<=16 and all(_label(v) for v in reasons):
+                if (type(values) is list and 1<=len(values)<=MAX_NODES*3
+                        and all(type(v) is str and HEX.fullmatch(v) for v in values)
+                        and len(set(values))==len(values) and tokens and tokens.issubset(values)
+                        and type(reasons) is list and len(reasons)<=16 and all(_label(v) for v in reasons)
+                        and len(set(reasons))==len(reasons)):
                     tokens.update(values)
                     gaps=set(reasons)
             entries.append((lane,i,tokens,gaps))

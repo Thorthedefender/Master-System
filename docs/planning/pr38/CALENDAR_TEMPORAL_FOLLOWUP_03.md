@@ -1,0 +1,7 @@
+# PR38-03 — temporal validation follow-up
+
+Status: PARTIAL — original transaction, no duplicate closure. On exact predecessor `0f71194cace57b898fed223fe70f8a59c2c338da`, malformed UTC offsets such as minutes 60 or 99 were silently normalized by the date parser; invalid all-day values were coerced and invalid numeric end values were dropped. Direct recurrence and interval preview also accepted malformed metadata or raised unrelated exceptions. Reproduced 12 failures and 2 errors in synthetic store/preview tests before repair. Require canonical offset hours/minutes and valid typed metadata; preserve native Boolean and exact legacy integer 0/1 flags, original date-only precision and valid explicit-offset ordering. New event and candidate writes deny malformed input without a new record. Recurrence preview still bounded and non-mutating. No historical edits, route/network changes, invitations or reminders.
+
+**56/56 selected tests passed:** 20 temporal/recurrence tests (13 existing methods plus 7 new); 36 unchanged native store, atomic review, candidate replay, availability, cancellation, dependency and reminder tests. SQLite limited to disposable fixture root (read-only URI allowed only within root); subprocess/network denied. Timeline normalization across historical mixed formats and native route/visual/host acceptance remain pending. No CI, publication or deployment.
+
+Carryover PR37-101 goal normalization remains pending: operational planning expansion not undertaken in this pass; independent business-calendar work continued under the blocker rule.

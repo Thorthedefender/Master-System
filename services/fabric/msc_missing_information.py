@@ -1,8 +1,10 @@
 """PR37-067: bounded evidence checklist and conditional disposition."""
+from types import MappingProxyType
+
 SCHEMA="MSC-MISSING-INFORMATION-1.0"
 
 # Fixed messages only; untrusted observation text cannot become a lookup request.
-ACTIONS={
+ACTIONS=MappingProxyType({
     "completion_aggregation":("owner","Obtain independent mandatory child and prerequisite completion evidence; review exceptions without treating them as waivers."),
     "planning_horizon":("owner","Review the retained planning checkpoint, reduce excessive scope or obtain a fresh bounded revision; do not automatically expand the plan."),
     "deadline_feasibility":("owner","Review critical-path duration estimates, missed-deadline risk and actual capacity; do not promise completion from reported estimates."),
@@ -43,11 +45,20 @@ ACTIONS={
     "budget":("owner","Narrow the objective or review omitted context within the existing scope."),
     "provenance":("owner","Review missing source references, revisions or provenance."),
     "other":("owner","Review remaining context gaps before relying on a conclusion."),
-}
+})
 
 def missing_information(*,manifest,observations,claim_receipt,identity,relationship):
+    if any(type(value) is not dict for value in (manifest,observations,claim_receipt,identity,relationship)):
+        raise ValueError("invalid_missing_information_projection")
+    if (type(manifest.get("run_id")) is not str or not manifest["run_id"]
+            or type(claim_receipt.get("unsupported_applied_keys")) is not list
+            or len(claim_receipt["unsupported_applied_keys"])>4096
+            or any(type(value) is not str for value in claim_receipt["unsupported_applied_keys"])
+            or any(type(value.get("held_claim_count")) is not int or value["held_claim_count"]<0
+                   for value in (identity,relationship))):
+        raise ValueError("invalid_missing_information_projection")
     groups=set()
-    gaps=manifest["gaps"]
+    gaps=manifest.get("gaps")
     if type(gaps) is not list or len(gaps)>320 or any(type(x) is not str or len(x)>120 for x in gaps):
         raise ValueError("invalid_missing_information_gaps")
     if not observations or any(v is None for v in observations.values()):
@@ -143,6 +154,25 @@ def missing_information(*,manifest,observations,claim_receipt,identity,relations
             "scope_expansion_allowed":False,"final_conclusion_verified":False,"grants_authority":False}
 
 def information_steps(receipt):
-    if not receipt["prerequisites_unresolved"]:
+    if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA
+            or type(receipt.get("checklist")) is not list or len(receipt["checklist"])>len(ACTIONS)
+            or type(receipt.get("prerequisites_unresolved")) is not bool
+            or receipt["prerequisites_unresolved"]!=bool(receipt["checklist"])
+            or any(receipt.get(key) is not False for key in ("assumptions_invented","source_lookup_dispatched",
+                "scope_expansion_allowed","final_conclusion_verified","grants_authority"))):
+        raise ValueError("invalid_missing_information_receipt")
+    categories=[]
+    for item in receipt["checklist"]:
+        if type(item) is not dict or type(item.get("category")) is not str or item["category"] not in ACTIONS:
+            raise ValueError("invalid_missing_information_receipt")
+        category=item["category"]
+        expected={"category":category,"requested_from":ACTIONS[category][0],"request":ACTIONS[category][1]}
+        if item!=expected or category in categories:
+            raise ValueError("invalid_missing_information_receipt")
+        categories.append(category)
+    status="clarification_required" if "caller_input" in categories else "conditional_review_only" if categories else "candidate_review_only"
+    if receipt.get("status")!=status or categories!=[key for key in ACTIONS if key in categories]:
+        raise ValueError("invalid_missing_information_receipt")
+    if not categories:
         return None
-    return [item["request"] for item in receipt["checklist"]]+["Keep the result conditional; do not treat missing evidence as disproof or authorize execution."]
+    return [ACTIONS[key][1] for key in categories]+["Keep the result conditional; do not treat missing evidence as disproof or authorize execution."]

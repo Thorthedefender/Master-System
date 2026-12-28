@@ -4,6 +4,7 @@ Opposition is a candidate counterexample, never external factual proof.
 Unfired rules are examined against the final frozen facts without executing them.
 """
 import hashlib
+import json
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_rule_applicability import check_condition, applicable
 
@@ -44,7 +45,7 @@ def search(rules,facts,compare):
             if len(retained)>=MAX_OPPOSITIONS or len(canonical(retained+[row]))>MAX_BYTES:
                 omitted+=1
             else:
-                retained.append(row)
+                retained.append(json.loads(canonical(row)))
     return {"schema":SCHEMA,"rules_examined":examined,"condition_checks":checks,
             "opposing_rules":retained,"omitted_opposing_rules":omitted,
             "opposition_found":bool(retained or omitted),"scan_complete":not omitted,
@@ -53,7 +54,16 @@ def search(rules,facts,compare):
 
 def disposition(receipt,graph,logical):
     native=receipt if type(receipt) is dict else {}
-    bound=(native.get("schema")==SCHEMA and native.get("rule_projection_sha256")==logical["rule_set_projection"].get("sha256")
+    retained=native.get("opposing_rules")
+    omitted=native.get("omitted_opposing_rules")
+    consistent=(type(retained) is list and len(retained)<=MAX_OPPOSITIONS
+                and type(omitted) is int and omitted>=0
+                and native.get("opposition_found") is bool(retained or omitted)
+                and native.get("scan_complete") is (omitted==0)
+                and all(native.get(key) is False for key in ("external_lookup_dispatched",
+                    "factual_counterexample_verified","grants_authority")))
+    bound=(consistent and native.get("schema")==SCHEMA
+           and native.get("rule_projection_sha256")==logical["rule_set_projection"].get("sha256")
            and native.get("facts_sha256")==digest(logical["facts"]))
     # Graph already retains all competing typed values in the admitted context.
     groups=[{"address":x["address"],"claim_ids":[v["claim_id"] for v in x["candidates"]]}

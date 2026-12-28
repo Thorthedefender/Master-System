@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import wraps
+from inspect import iscoroutinefunction,isgeneratorfunction,isasyncgenfunction
 from pathlib import Path
 from threading import Lock, get_ident
 
@@ -41,16 +42,26 @@ class WriterArbiter:
 
     def revision(self, scope):
         with self._lock:
-            return self._states.setdefault(scope, _State()).revision
+            state=self._states.get(scope)
+            return state.revision if state is not None else 0
 
     @contextmanager
     def claim(self, scope, run_id, *, expected_revision=None):
+        # Invalid metadata must not admit an effect or allocate a scope.
+        if type(run_id) is not str or not run_id or len(run_id)>128:
+            raise WriteConflict("invalid_writer_run")
+        if expected_revision is not None and (type(expected_revision) is not int or expected_revision<0):
+            raise WriteConflict("invalid_writer_revision")
         # Same run on a different thread is still a competing writer.
         holder = (get_ident(), run_id)
         with self._lock:
-            state = self._states.setdefault(scope, _State())
-            if expected_revision is not None and expected_revision != state.revision:
+            state=self._states.get(scope)
+            revision=state.revision if state is not None else 0
+            if expected_revision is not None and expected_revision != revision:
                 raise WriteConflict("stale_writer_revision")
+            if state is None:
+                state=_State()
+                self._states[scope]=state
             if state.holder is not None and state.holder != holder:
                 raise WriteConflict("writer_busy")
             nested = state.holder == holder
@@ -71,6 +82,8 @@ _ARBITER = WriterArbiter()
 
 
 def arbitrate_cognitive_write(fn):
+    if iscoroutinefunction(fn) or isgeneratorfunction(fn) or isasyncgenfunction(fn):
+        raise ValueError("deferred_writer_arbitration_not_supported")
     @wraps(fn)
     def guarded(self, *args, **kwargs):
         engine = getattr(self, "cycle_engine", self)

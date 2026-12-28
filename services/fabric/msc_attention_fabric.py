@@ -26,7 +26,8 @@ from typing import Any, Iterable
 SCHEMA = "MSC-ATTENTION-METACOGNITION-1.0"
 RUN_TTL_SECONDS=900
 RUN_PREFIX='run:'
-from services.system.msc_master_runtime_context import current_context
+from services.system.msc_master_runtime_context import RuntimeContext,current_context
+from services.system.msc_clock_integrity import utc_timestamp
 from services.fabric.msc_context_compression import preview_reference
 
 
@@ -39,8 +40,9 @@ def _run_slot():
 
 def _unexpired(row,now):
     try:
-        created=datetime.fromisoformat(row['created_at'])
-        return timedelta(0)<=datetime.fromisoformat(now)-created<timedelta(seconds=RUN_TTL_SECONDS)
+        created=utc_timestamp(row['created_at'])
+        observed=utc_timestamp(now)
+        return timedelta(0)<=observed-created<timedelta(seconds=RUN_TTL_SECONDS)
     except (ValueError,TypeError,OverflowError):
         return False
 
@@ -272,6 +274,8 @@ class AttentionFabricStore:
         if slot.startswith(RUN_PREFIX) and slot!=_run_slot():
             raise PermissionError("working_context_scope_denied")
         if slot.startswith(RUN_PREFIX):
+            if type(cycle_id) is not str or not cycle_id.strip() or len(cycle_id)>128:
+                raise ValueError("invalid_working_cycle_reference")
             from services.fabric.msc_reasoning_request import validate_inputs
             inputs,_=validate_inputs(goal,observations,constraints)
             goal,observations,constraints=inputs["goal"],inputs["observations"],inputs["constraints"]
@@ -425,6 +429,14 @@ class AttentionFabricStore:
     def record_run_outcome(self, *, cycle_id, parent_run_id, outcome, score, notes=""):
         # Internal feedback bridge: the coordinator takes parent_run_id from the stored core cycle.
         current_context().validate("feedback")
+        # Internal bridge is not a grant: validate the stored-reference shape
+        # before querying the exact cycle/run pair, and never infer a parent.
+        try:
+            RuntimeContext(parent_run_id,"cycle")
+        except ValueError:
+            return None
+        if type(cycle_id) is not str or not cycle_id.strip() or len(cycle_id)>128:
+            return None
         slot=RUN_PREFIX+parent_run_id
         now=_now()
         with self._lock,self._connect() as con:

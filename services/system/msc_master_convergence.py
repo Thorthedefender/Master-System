@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+from types import MappingProxyType
 import sqlite3
 
 from services.system.msc_master_ownership import owned_path, OwnershipError
@@ -18,12 +19,17 @@ SCHEMA="MSC-MASTER-CONVERGENCE-1.0"
 MAX_ROWS_PER_TABLE=2000
 MAX_BYTES=4*1024*1024
 MAX_VM_CALLBACKS=10000
-EXCLUSIONS={
-    "master_lifecycle":["generation"],
-    "master_lifecycle_journal":["all_rows"],
-    "master_startup_migration":["applied_ms"],
-    "sqlite_sequence":["all_rows"],
-}
+EXCLUSIONS=MappingProxyType({
+    "master_lifecycle":("generation",),
+    "master_lifecycle_journal":("all_rows",),
+    "master_startup_migration":("applied_ms",),
+    "sqlite_sequence":("all_rows",),
+})
+
+
+def _exclusions_report():
+    return {table:list(columns) for table,columns in EXCLUSIONS.items()}
+
 _TABLES=frozenset({"master_startup_migration"} | {
     _table_name(statement) for step in _STEPS for statement in step.statements})
 
@@ -85,7 +91,7 @@ def _snapshot(root):
             raise ConvergenceHeld("unmapped_schema_object")
         result["schema"]=hashlib.sha256(charge(schema)).digest()
         for table in sorted(tables):
-            if EXCLUSIONS.get(table)==["all_rows"]:
+            if EXCLUSIONS.get(table)==("all_rows",):
                 continue
             columns=[row[1] for row in con.execute('PRAGMA table_info("'+table+'")')]
             excluded=EXCLUSIONS.get(table,[])
@@ -121,13 +127,13 @@ def compare_isolated_boots(left,right):
         a,b=_snapshot(left),_snapshot(right)
     except ConvergenceHeld as exc:
         return {"schema":SCHEMA,"status":"held","equivalent":False,"reason":str(exc),
-                "differences":[],"excluded":dict(EXCLUSIONS),"complete_system_verified":False}
+                "differences":[],"excluded":_exclusions_report(),"complete_system_verified":False}
     except (OSError,sqlite3.Error,OwnershipError,ValueError,RuntimeError,UnicodeError):
         return {"schema":SCHEMA,"status":"held","equivalent":False,"reason":"snapshot_unavailable",
-                "differences":[],"excluded":dict(EXCLUSIONS),"complete_system_verified":False}
+                "differences":[],"excluded":_exclusions_report(),"complete_system_verified":False}
     differences=sorted(key for key in a.keys()|b.keys() if a.get(key)!=b.get(key))
     return {"schema":SCHEMA,"status":"different" if differences else "equivalent_projection",
             "equivalent":not differences,"differences":differences,
-            "compared_objects":len(a.keys()|b.keys()),"excluded":dict(EXCLUSIONS),
+            "compared_objects":len(a.keys()|b.keys()),"excluded":_exclusions_report(),
             "scope":"master.db_only","complete_system_verified":False,
             "live_host_verified":False,"restoration_performed":False,"grants_authority":False}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from services.system.msc_master_ownership import ENTRYPOINTS, owned_path, OwnershipError
 from services.system.msc_master_inventory import TTL_SECONDS
+from services.system.msc_clock_integrity import utc_timestamp
 
 SCHEMA = "MSC-MASTER-DEGRADED-POLICY-1.0"
 POLICY_PATH = "/api/master/degraded-policy"
@@ -87,14 +88,20 @@ def peer_health_hold(name, evidence):
     if (type(age) not in (int,float) or type(ttl) not in (int,float)
             or not 0<=age<ttl<=TTL_SECONDS):
         return "dependency_evidence_expired"
-    if (type(row.get("source_revision")) is not str or not row["source_revision"]
+    if (type(row.get("source_revision")) is not str or not 1<=len(row["source_revision"])<=128
             or type(row.get("last_observation_at")) is not str or not row["last_observation_at"]):
         return "dependency_evidence_identity_missing"
+    try:
+        utc_timestamp(row["last_observation_at"])
+    except ValueError:
+        return "dependency_observation_time_invalid"
     return None
 
 
 def proxy_write_held(method, label, evidence):
-    if method not in {"POST","DELETE"}:
+    if type(method) is str and method=="GET":
         return False
+    if type(method) is not str or method not in {"POST","DELETE"}:
+        return True
     name={"ingest":"msc-ingest-node","sandbox":"msc-receipt-sandbox"}.get(label)
     return name is None or peer_health_hold(name,evidence) is not None

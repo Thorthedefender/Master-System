@@ -13,3 +13,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-013 | Validation pending | PARTIAL — evidence separation repaired | [Evidence snapshots and conflict labels](CARRYOVER_013_EVIDENCE_ENVELOPE.md); 5/5 local, native cycle persistence witness pending. |
 
 | PR37-014 | Validation pending | LOCAL ENGINEERING CLOSED | [Canonical non-authorizing source ordering](CARRYOVER_014_SOURCE_AUTHORITY.md); 5/5 local including exact persistent conflict/reopen fixture. Host/owner acceptance pending. |
+
+| PR37-015 | Partial | PARTIAL — causal SQL witness | [Native causal-order SQL](CARRYOVER_015_CAUSAL_SQL.md); 2/2 exact-literal SQLite fixture checks. Full cycle/feedback runtime and host clocks still pending. |

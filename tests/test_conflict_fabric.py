@@ -69,11 +69,9 @@ class ConflictResolutionTests(unittest.TestCase):
             "world_context": {"relevant_entities": []},
         }
         conflict = self.conflicts.analyze(cycle)["conflicts"][0]
-        result = self.conflicts.resolve(conflict["conflict_id"], selected_value=True, notes="Owner confirmed gate remains required")
-        resolved = result["conflict"]
-        self.assertEqual(resolved["status"], "resolved")
-        self.assertTrue(resolved["resolution"]["selected_value"])
-        self.assertFalse(resolved["resolution"]["authoritative_state_mutated"])
+        with self.assertRaises(PermissionError):
+            self.conflicts.resolve(conflict["conflict_id"], selected_value=True, notes="Owner confirmed gate remains required")
+        self.assertEqual(self.conflicts.get(conflict["conflict_id"])["status"],"open")
         state = self.conflicts.state()
         self.assertFalse(state["safety"]["automatic_winner_selection"])
         self.assertFalse(state["safety"]["world_model_mutation"])

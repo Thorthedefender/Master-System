@@ -15,6 +15,13 @@
 .field input,.field select,.field textarea{width:100%;box-sizing:border-box;background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px}
 .field label{color:var(--muted);font-size:.78rem}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem}
 .coord-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.coord{border:1px solid var(--line);border-radius:10px;padding:10px;background:#08101b}
+.canonical-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}.canonical-toolbar input,.canonical-toolbar select{background:#08101b;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px;max-width:100%}
+.canonical-toolbar input{flex:1;min-width:180px}.canonical-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.canonical-section{border:1px solid var(--line);border-radius:12px;background:#08101b;min-width:0;overflow:hidden}.canonical-section summary{cursor:pointer;padding:12px;display:flex;gap:9px;align-items:center;list-style:none}.canonical-section summary::-webkit-details-marker{display:none}.canonical-section summary:before{content:'▸';color:var(--muted)}.canonical-section[open] summary:before{content:'▾'}.canonical-section .canonical-title{flex:1;min-width:0;overflow-wrap:anywhere}.canonical-section .canonical-detail{border-top:1px solid var(--line);padding:12px}
+.canonical-state{display:inline-block;white-space:nowrap;font-size:.68rem;border:1px solid var(--line);border-radius:999px;padding:4px 7px;letter-spacing:.03em}.canonical-state[data-state="PARTIAL"]{border-color:#9b7b2a;color:#eed28f}.canonical-state[data-state="UNKNOWN"]{border-color:#97613e;color:#ffcc9a}.canonical-state[data-state="NO_OP"]{border-color:#526074;color:#c8d1dc}
+.canonical-subgroup{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.canonical-record{border-top:1px solid var(--line);padding:7px 0}.canonical-record:first-child{border-top:0}.canonical-record strong,.canonical-record span{display:block;overflow-wrap:anywhere}.canonical-record span{font-size:.78rem;color:var(--muted)}.canonical-note{font-size:.78rem;color:var(--muted);line-height:1.5}.canonical-empty{grid-column:1/-1}
+@media(max-width:900px){.canonical-grid{grid-template-columns:1fr}}
+
 @media(max-width:900px){.rel-hero{display:block}.rel-grid,.field-row,.coord-grid{grid-template-columns:1fr}.rel-metrics{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -32,6 +39,206 @@
 <div class="card"><div class="label">Evidence events</div><div class="value" id="m-events">—</div></div>
 <div class="card"><div class="label">Active gates</div><div class="value" id="m-gates">—</div></div>
 <div class="card"><div class="label">Frozen EOD closes</div><div class="value" id="m-eod">—</div></div>
+</section>
+
+<section class="section card" id="morning-operating-brief" aria-labelledby="morning-brief-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-215</div><h2 id="morning-brief-heading">Morning Operating Brief</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded morning source-availability audit for the selected relation, not a fabricated morning run. Known empty snapshots remain distinct from absent data. Uncertainty and source gaps stay visible. No private-state inference, consent/gate change, growth execution or writeback.</p>
+<div class="notice" id="morning-brief-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="morning-brief-fields" aria-live="polite"></div>
+<p class="canonical-note" id="morning-brief-audit">Report parity, source execution, and receipt validation remain unverified.</p>
+</section>
+
+<section class="section card" id="current-heads-panel" aria-labelledby="current-heads-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-216</div><h2 id="current-heads-heading">Current Heads</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Eight source-contract head slots. PARTIAL means a bounded source reference exists, not that the head is fresh, authoritative, or verified. No head content is rendered, no fallback head is fabricated, and no persistence, consent, or wall state is changed.</p>
+<div class="notice" id="current-heads-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="current-heads-fields" aria-live="polite"></div>
+<p class="canonical-note" id="current-heads-audit">CAP-216 · GE_Dashboard_Schema.json · head accuracy and full-run parity not verified.</p>
+</section>
+
+<section class="section card" id="data-horizons-panel" aria-labelledby="data-horizons-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-217</div><h2 id="data-horizons-heading">Data Horizons</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Seven potential source horizon/date fields plus one separately identified event-inventory reference. Inventory presence is not proof of a timestamp or current event-ledger horizon. This view does not reconcile, mutate, or invent time boundaries.</p>
+<div class="notice" id="data-horizons-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="data-horizons-fields" aria-live="polite"></div>
+<p class="canonical-note" id="data-horizons-audit">CAP-217 · GE_Dashboard_Schema.json · domain parity, source-run validation and writeback not verified.</p>
+</section>
+
+<section class="section card" id="system-health-panel" aria-labelledby="system-health-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-218</div><h2 id="system-health-heading">System Health</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Bounded availability of a relation-scoped health source. Source presence is not a passing check, heartbeat, fresh system status or a verified runtime report. Health payloads remain hidden; no repairs or writebacks are performed.</p>
+<div class="notice" id="system-health-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="system-health-fields" aria-live="polite"></div>
+<p class="canonical-note" id="system-health-audit">CAP-218 · GE_Dashboard_Schema.json · health checks, source parity and full-run validation not verified.</p>
+</section>
+
+<section class="section card" id="thor-runtime-panel" aria-labelledby="thor-runtime-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-219</div><h2 id="thor-runtime-heading">Thor Runtime</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded, relation-scoped runtime source audit—not a claim that Thor executed, is regulated, or has an authoritative active state. Unknown values remain unknown. No growth execution, gate changes, evidence promotion or writeback.</p>
+<div class="notice" id="thor-runtime-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="thor-runtime-fields" aria-live="polite"></div>
+<p class="canonical-note" id="thor-runtime-audit">CAP-219 · GE_Dashboard_Schema.json · source runtime receipt, state parity and full-run verification pending.</p>
+</section>
+
+<section class="section card" id="observable-counterpart-panel" aria-labelledby="observable-counterpart-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-220</div><h2 id="observable-counterpart-heading">Observable Counterpart Context</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Only bounded, relation-scoped source availability is shown. A reported source does not establish a person's private intent, consent, identity, current feelings, or choices. Raw observations and private counterpart material stay hidden. No inferred evidence or writeback.</p>
+<div class="notice" id="observable-counterpart-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="observable-counterpart-fields" aria-live="polite"></div>
+<p class="canonical-note" id="observable-counterpart-audit">CAP-220 · GE_Dashboard_Schema.json · direct observation, identity parity and full-run validation not verified.</p>
+</section>
+
+<section class="section card" id="relationship-wall-panel" aria-labelledby="relationship-wall-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-221</div><h2 id="relationship-wall-heading">Relationship Wall</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Relation-scoped wall and snapshot source availability only. Counts do not establish measured R/S bands, a live wall, current calibration, selection, consent, or authoritative state. Source values stay hidden; no wall update or historical replay runs here.</p>
+<div class="notice" id="relationship-wall-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="relationship-wall-fields" aria-live="polite"></div>
+<p class="canonical-note" id="relationship-wall-audit">CAP-221 · GE_Dashboard_Schema.json · source wall parity, live measurements, calibration, and executable acceptance remain unverified.</p>
+</section>
+
+<section class="section card" id="boundary-gate-panel" aria-labelledby="boundary-gate-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-222</div><h2 id="boundary-gate-heading">Boundary &amp; Gate Sources</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Relation-scoped source availability only. Neither a nonempty list nor an empty list is a boundary decision, verified consent, open gate, or permission to act. Private gate notes remain hidden. This panel cannot change gates, waive boundaries, approve actions or perform writeback.</p>
+<div class="notice" id="boundary-gate-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="boundary-gate-fields" aria-live="polite"></div>
+<p class="canonical-note" id="boundary-gate-audit">CAP-222 · GE_Dashboard_Schema.json · boundary registry authority, consent, gate decisions and source parity not verified.</p>
+</section>
+
+<section class="section card" id="temporal-context-panel" aria-labelledby="temporal-context-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-223</div><h2 id="temporal-context-heading">Temporal Context &amp; Windows</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">One relation-scoped source-availability audit, not a reconstructed timeline. A source object does not establish event-time accuracy, valid availability windows, timezone alignment, cross-day censoring, a current horizon, or live freshness. Raw chronology and personal context remain hidden; no temporal computation or writeback is performed.</p>
+<div class="notice" id="temporal-context-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="temporal-context-fields" aria-live="polite"></div>
+<p class="canonical-note" id="temporal-context-audit">CAP-223 · GE_Dashboard_Schema.json · source timestamps, window correctness, clock alignment, domain parity and full-run validation remain unverified.</p>
+</section>
+
+<section class="section card" id="trajectory-panel" aria-labelledby="trajectory-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-224</div><h2 id="trajectory-heading">Trajectory · Delta / Velocity / Acceleration</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Read-only, relation-scoped source availability only. Source presence does not verify delta, velocity, acceleration, baseline, confidence, gate clearance or current horizon. Raw trajectory values are hidden; no engine or writeback executes.</p>
+<div class="notice" id="trajectory-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="trajectory-fields" aria-live="polite"></div>
+<p class="canonical-note" id="trajectory-audit">CAP-224 · GE_Dashboard_Schema.json · derivative validity, source parity, historic/live separation, gate authority and executable acceptance remain unverified.</p>
+</section>
+
+<section class="section card" id="calibration-overlay-panel" aria-labelledby="calibration-overlay-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-225</div><h2 id="calibration-overlay-heading">Calibration Live Overlay</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Displays only whether one relation-scoped calibration source exists. A source is not a verified calibration value, installed profile, approved floor, validated source lineage, current calibration or permission to act. Raw profile data stays hidden. Owner-gated calibration and all writes remain native to their existing services.</p>
+<div class="notice" id="calibration-overlay-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="calibration-overlay-fields" aria-live="polite"></div>
+<p class="canonical-note" id="calibration-overlay-audit">CAP-225 · GE_Dashboard_Schema.json · profile, source lineage, floor promotion, currentness, consent and executable parity remain unverified.</p>
+</section>
+
+<section class="section card" id="weekly-objective-panel" aria-labelledby="weekly-objective-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-226</div><h2 id="weekly-objective-heading">Weekly Growth Objective</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Displays source availability for one selected relation, not an activated growth plan. Historic weekly objectives (including W38) are not automatically current; active status, same-week carry, progress, Sirius clearance and owner selection require independent native verification. Raw objectives remain hidden, and this panel does not execute or write back.</p>
+<div class="notice" id="weekly-objective-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="weekly-objective-fields" aria-live="polite"></div>
+<p class="canonical-note" id="weekly-objective-audit">CAP-226 · GE_Dashboard_Schema.json · source presence alone cannot verify a current objective, growth result or execution.</p>
+</section>
+
+<section class="section card" id="unknowns-confidence-panel" aria-labelledby="unknowns-confidence-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-227</div><h2 id="unknowns-confidence-heading">Unknowns and Confidence</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-availability audit only. Missing, censored, incomplete and conflicting information is not negative evidence. Unknowns are not silently erased, and source presence does not verify a confidence value, probability, direction or evidence coverage. No inference engine executes, and raw private content stays hidden.</p>
+<div class="notice" id="unknowns-confidence-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="unknowns-confidence-fields" aria-live="polite"></div>
+<p class="canonical-note" id="unknowns-confidence-audit">CAP-227 · GE_Dashboard_Schema.json · uncertainty, coverage, lineage and calibrated confidence remain unverified.</p>
+</section>
+
+<section class="section card" id="persistence-writeback-panel" aria-labelledby="persistence-writeback-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-228</div><h2 id="persistence-writeback-heading">Persistence and Writeback Verification</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source audit for canonical sections 26 and 27. A persistence result, writeback receipt ID, reported success or nonempty horizon is not independently verified storage, durable readback, transaction atomicity or proof of a completed run. All nine source-locked writeback fields remain visible as statuses while raw identifiers and data are hidden. This panel cannot write to storage or run readback.</p>
+<div class="notice" id="persistence-writeback-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="persistence-writeback-fields" aria-live="polite"></div>
+<p class="canonical-note" id="persistence-writeback-audit">CAP-228 · GE_Dashboard_Schema.json · write, readback, atomicity, durability, horizon coherence and receipt authenticity remain unverified.</p>
+</section>
+
+<section class="section card" id="final-run-receipt-panel" aria-labelledby="final-run-receipt-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-229</div><h2 id="final-run-receipt-heading">Final Run Receipt</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-availability audit for canonical section 28. A reported PASS, source receipt ID, or imported historical EOD close is not proof of an authenticated native MSC run, complete required sections, matching readback, or successful writeback. Raw receipt content stays hidden; this panel cannot execute or approve a run.</p>
+<div class="notice" id="final-run-receipt-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="final-run-receipt-fields" aria-live="polite"></div>
+<p class="canonical-note" id="final-run-receipt-audit">CAP-229 · GE_Dashboard_Schema.json · native run, receipt authenticity, readback, source parity and full acceptance unverified.</p>
+</section>
+
+<section class="section card" id="live-wall-tracker-report" aria-labelledby="live-wall-tracker-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-230 / REP-017</div><h2 id="live-wall-tracker-heading">Live Wall Tracker</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Intraday source-coverage report. Shows bounded relation-scoped wall, snapshots, packet inventory, horizon sources and current-head references. Exact packet horizon, chronological decode, live change/hold, confidence, and open branches remain unknown until native verification. No wall recomputation, backfilled observations, formal EOD promotion, or persistent report is performed.</p>
+<div class="notice" id="live-wall-tracker-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="live-wall-tracker-fields" aria-live="polite"></div>
+<p class="canonical-note" id="live-wall-tracker-audit">REP-017 · source inventory only · packet chronology, live currentness, formal separation, provenance and run acceptance unverified.</p>
+</section>
+
+<section class="section card" id="formal-eod-master-wall-report" aria-labelledby="formal-eod-master-wall-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-231 / REP-018</div><h2 id="formal-eod-master-wall-heading">Formal EOD Master Wall</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Formal-close source audit, separate from the intraday Live Wall Tracker. Relation-scoped EOD closes, formal states, snapshots and legacy migration inventories are read without turning historical records into native closes. Frozen wall, source horizon, delta/morphology, branch carry, selection/enactment and durable readback remain unverified until domain-owned receipts confirm them. This does not perform an EOD close or mutate any wall.</p>
+<div class="notice" id="formal-eod-master-wall-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="formal-eod-master-wall-fields" aria-live="polite"></div>
+<p class="canonical-note" id="formal-eod-master-wall-audit">REP-018 · source inventory only · freeze, delta, branches, historical/native separation and EOD acceptance require independent verification.</p>
+</section>
+
+<section class="section card" id="historical-wall-report" aria-labelledby="historical-wall-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-232 / REP-019</div><h2 id="historical-wall-heading">Historical Wall</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-bounded historical wall inventory, separate from the intraday Live Wall Tracker and frozen Formal EOD Master Wall. Imported historical snapshots and head seeds are not current native measurements. Historical cutoff, topology, frontier, version pin, calendar lock and unsupported numeric values remain unknown until independently verified. No historical replay, recalibration or writeback occurs here.</p>
+<div class="notice" id="historical-wall-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="historical-wall-fields" aria-live="polite"></div>
+<p class="canonical-note" id="historical-wall-audit">REP-019 · bounded historical source inventory only · historical replay, source cutoff, topology, frontier and numeric support unverified.</p>
+</section>
+
+<section class="section card" id="historical-live-comparison-report" aria-labelledby="historical-live-comparison-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-233 / REP-020</div><h2 id="historical-live-comparison-heading">Historical–Live Comparison</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Source-bounded comparison inventory for a selected relation. Historical imported snapshots and head seeds stay historical; current wall, event and head sources are only candidate live inputs. Unclassified snapshots are not assumed live. Dates, source cutoffs, calendar-lock equality, state delta, gaps, gap velocity and morphology remain unknown until validated by the Historian/Comparison authority. No hindsight backfill, phase shift, replay, recalibration or writeback.</p>
+<div class="notice" id="historical-live-comparison-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="historical-live-comparison-fields" aria-live="polite"></div>
+<p class="canonical-note" id="historical-live-comparison-audit">REP-020 · historical/live sources not reconciled · comparison values and source coverage unverified.</p>
+</section>
+
+<section class="section card" id="prediction-register-report" aria-labelledby="prediction-register-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-234 / REP-021</div><h2 id="prediction-register-heading">Prediction Register</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Bounded, single-relation source audit. Native prediction-register entries and forecast context are separate inventories; forecasts are not outcomes, and claimed hits are not verified scoring. The source report requires preregistration, frozen cutoffs, falsifiers, naturalistic outcomes, score/error, resolution status and append-only lineage. None is certified by source presence. Raw claims, identifiers, scores and personal evidence are hidden.</p>
+<div class="notice" id="prediction-register-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="prediction-register-fields" aria-live="polite"></div>
+<p class="canonical-note" id="prediction-register-audit">REP-021 · native register inventory and contextual forecasts only · result/score/lineage verification pending.</p>
+</section>
+
+<section class="section card" id="calibration-audit-report" aria-labelledby="calibration-audit-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-235 / REP-024</div><h2 id="calibration-audit-heading">Calibration Audit</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">Four bounded native source inventories: residual evaluations, staged candidates, historical replay attempts and append-only promotions. Source entries do not verify old/new calibration correctness, anchor validity, replay success or owner authorization. All seven report checks remain explicitly unverified; private source data and numbers stay hidden.</p>
+<div class="notice" id="calibration-audit-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="calibration-audit-fields" aria-live="polite"></div>
+<p class="canonical-note" id="calibration-audit-audit">REP-024 · native source inventory only · independent replay, anchor, consent and promotion validation pending.</p>
+</section>
+
+<section class="section card" id="repair-regression-report" aria-labelledby="repair-regression-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-236 / C03 repair artifacts</div><h2 id="repair-regression-heading">Repair / Regression Report</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">An explicitly incomplete, read-only report for repair cases, focused and cross-regressions, and pending live validation. No verified native producer is wired. Historical artifacts and source rows never prove a fixed fault, passing regression, approval or freeze clearance. No check runs from this page.</p>
+<div class="notice" id="repair-regression-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="repair-regression-fields" aria-live="polite"></div>
+<p class="canonical-note" id="repair-regression-audit">CAP-236 · native repair results, source parity, owner approval and live validation remain unverified.</p>
+</section>
+
+<section class="section card" id="evidence-provenance-inspector" aria-labelledby="evidence-provenance-heading">
+<div class="section-head"><div><div class="label">Learning Thor · CAP-237 / C03-C04</div><h2 id="evidence-provenance-heading">Evidence / Provenance Inspector</h2></div><span class="pill">READ ONLY</span></div>
+<p class="micro">A bounded, single-relation source inventory for evidence events, text payloads, correction sequences, user corrections and audit entries. Event source fields are inspected only for declared presence. Values, identities, source paths, hashes, message contents and private metadata remain hidden; populated fields never prove authenticity, lineage, consent or source-project parity.</p>
+<div class="notice" id="evidence-provenance-status" role="status" aria-live="polite">Loading verified relation scope…</div>
+<div class="canonical-grid section" id="evidence-provenance-fields" aria-live="polite"></div>
+<p class="canonical-note" id="evidence-provenance-audit">CAP-237 · native source presence only; source identity, time cutoffs, hashes, correction lineage, and cross-Fabric provenance remain unverified.</p>
+</section>
+
+<section class="section card" id="canonical-dashboard" aria-labelledby="canonical-heading">
+<div class="section-head"><div><div class="label">Learning Thor · source-contract dashboard</div><h2 id="canonical-heading">Canonical 28-section dashboard</h2></div><span class="pill" id="canonical-count">28 REQUIRED</span></div>
+<p class="micro">Read-only source-contract projection scoped to the selected relation. Every canonical section remains visible, including UNKNOWN and NO_OP. PARTIAL means some source-backed data is present, not that the panel or full run has passed. No inferred private state, synthetic data, gate changes, or writebacks.</p>
+<div class="canonical-toolbar"><label for="canonical-search" class="micro">Find section</label><input id="canonical-search" type="search" placeholder="Search the 28 sections" autocomplete="off"><label for="canonical-filter" class="micro">Show</label><select id="canonical-filter"><option value="ALL">All states</option><option value="PARTIAL">Source available (partial)</option><option value="UNKNOWN">Unknown</option><option value="NO_OP">No scope / no-op</option><option value="NOT_APPLICABLE">Not applicable</option></select></div>
+<div class="notice" id="canonical-status" role="status" aria-live="polite">Loading canonical dashboard contract…</div>
+<div class="canonical-grid section" id="canonical-sections" aria-live="polite"></div>
+<div class="canonical-note" id="canonical-audit">Full domain parity and authoritative writeback verification are not claimed by this view. The remaining panel capabilities are audited separately.</div>
+</section>
+
+<section class="section card">
+<div class="section-head"><div><div class="label">Relational ingest review</div><h2>Learning Thor replay + native relational candidates</h2></div><span class="pill" id="candidate-count">0 PENDING</span></div>
+<p class="micro">Approving a Learning Thor replay candidate may materialize immutable source evidence into the bound relation. Approval never installs historical wall values, calibration numbers, forecasts, or inferred private state.</p>
+<div class="rel-list" id="ingest-candidates"></div>
+<div class="notice section" id="candidate-result">No candidate action yet.</div>
 </section>
 
 <section class="section rel-grid">

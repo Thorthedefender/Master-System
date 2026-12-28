@@ -7,7 +7,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 INGEST_DIR = REPO_ROOT / "services" / "ingest"
 sys.path.insert(0, str(INGEST_DIR))
 
-from msc_ingest_classifier import classify_artifact, parse_manifest_bytes  # noqa: E402
+from msc_ingest_classifier import (classify_artifact, parse_manifest_bytes,
+    read_classification_receipt, classification_reason_fields)  # noqa: E402
+from msc_ingest_store import IngestStore
+from msc_ingest_review import IngestReview
+import tempfile
 
 
 class IngestClassifierTests(unittest.TestCase):
@@ -91,7 +95,42 @@ class IngestClassifierTests(unittest.TestCase):
         self.assertEqual(result.domain, "growth")
         self.assertEqual(result.person_ref, "bob")
         self.assertEqual(result.proposed_route, "growth/bob/imports")
-        self.assertEqual(result.disposition, "AUTO_STAGE")
+        self.assertEqual(result.disposition, "REVIEW_REQUIRED")
+
+    def test_receipt_versions_and_legacy_fallback(self):
+        legacy = {"schema": "MSC-INGEST-CLASSIFICATION-1.0", "reason": "original"}
+        self.assertEqual(read_classification_receipt({"classification_receipt": legacy}), legacy)
+        fields = classification_reason_fields({"classification_receipt": legacy},
+            "person attribution unresolved", "REVIEW_REQUIRED")
+        self.assertEqual(fields["classification_schema"], legacy["schema"])
+        self.assertEqual(fields["reason_code_source"], "derived_current_row")
+        self.assertEqual(fields["reason_code"], "unresolved_attribution")
+        self.assertIsNone(read_classification_receipt({"classification_receipt": {"schema": "future"}}))
+        self.assertIsNone(read_classification_receipt({"classification_receipt": {"schema": []}}))
+        self.assertEqual(classification_reason_fields({}, "unknown", "QUARANTINE")["reason_code_source"], "derived_current_row")
+
+    def test_reason_receipt_survives_store_and_job_serialization(self):
+        classification = classify_artifact("calibration.json")
+        receipt = classification.receipt()
+        self.assertEqual(receipt["reason_code"], "protected_calibration")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ingest.sqlite3"
+            store = IngestStore(path)
+            store.create_job(job_id="j", source_name="fixture", source_path="/fixture",
+                source_sha256="a"*64, size_bytes=1, source_project=None)
+            store.add_artifact({"id": "a", "job_id": "j", "relative_path": "calibration.json",
+                "sha256": "b"*64, "size_bytes": 1, **classification.to_dict(),
+                "metadata": {"classification_receipt": receipt}})
+            store.replace_artifact_metadata("a", {"classification_receipt": {"schema": "forged"},
+                "new": True}, queue_projection=False)
+            reopened = IngestStore(path)
+            row = IngestReview(reopened, reconcile_existing=False).enrich_job(
+                reopened.get_job("j"))["artifacts"][0]
+            self.assertEqual(row["metadata"]["classification_receipt"], receipt)
+            self.assertEqual(row["classification_schema"], "MSC-INGEST-CLASSIFICATION-1.1")
+            self.assertEqual(row["reason_code"], "protected_calibration")
+            self.assertEqual(row["reason_code_source"], "recorded_classification")
+            self.assertTrue(row["metadata"]["new"])
 
     def test_manifest_schema_is_required(self):
         with self.assertRaises(ValueError):

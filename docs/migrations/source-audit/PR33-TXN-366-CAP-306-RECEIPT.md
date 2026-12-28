@@ -1,0 +1,7 @@
+# Transaction 366 — LT-FS02-CAP-306
+
+Baseline d95a08977af11545fea436887b3768ecef563ebc.
+
+`IMPLEMENTED_DECLARED_PERSONAL_RECALIBRATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Both named Sept. 29 calibration documents recovered as Library v1 with matching inventory file IDs and reported sizes; the lock does not specify versions or byte hashes. Source sections 1–4 and 7–8 distinguish current recalibration from frozen historical heads and formal selection, enactment and consent. Added exact declared recalibration provenance exclusion to shared evidence guard, merged-channel decoder and calibration overlay setter before store access. No personal score installation, inferred agency, behavioral inference, private source copying or live/frozen state mutation. Synthetic regression tests authored, not executed. Decision: exclude declared person-specific recalibration authority rather than install the source's personal values; generic calibration and explicit boundary evidence remain unchanged. Unlabeled provenance, direct decision/registry writes, historical records and other downstream paths unaudited. Native source parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-366-CAP-306-RECEIPT.md`. CAP-307 not started; no GitHub Actions.
+
+Source inventory matches: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc and recalibration file_00000000e77481f58deb6d4bf8cc24f7; both 4494 reported bytes, retrieved v1. No locked version ID or independent hash. Six synthetic test methods authored; not executed.

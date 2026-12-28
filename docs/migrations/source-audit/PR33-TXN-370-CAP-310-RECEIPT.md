@@ -1,0 +1,7 @@
+# Transaction 370 — LT-FS02-CAP-310
+
+Baseline f4671f3944a44fd0878007925e1343199bcd98ce.
+
+`IMPLEMENTED_DECLARED_PERSONAL_RC_INITIATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Official Sept. 29 calibration source previously retrieved as Library v1 matching inventory file ID and reported size; no locked version or hash. Sections 1, 5 and 7 separate reported initiation from formal choice, enactment and consent. Added exact declared source-specific RC initiation calibration provenance exclusion to shared evidence guard, merged-channel decoder, overlay setter and native initiator/reinitiation entry points before projection or store access. No installation of personal scores, inferred willingness, collection, scoring or state mutation. Seven synthetic regression methods authored, not executed. Decision: exclude source-specific personal authority rather than reproduce personal calibration; generic initiation labels and explicit boundaries remain unaffected by this guard. Unlabeled provenance, referenced manifests, direct writes and other downstream paths unaudited. Original native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-370-CAP-310-RECEIPT.md`. CAP-311 not started; no GitHub Actions.
+
+Source inventory match: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc, 4494 reported bytes, Library v1 previously retrieved. No locked version or independent hash.

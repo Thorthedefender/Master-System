@@ -59,12 +59,12 @@ class LogicAndCycleTests(unittest.TestCase):
         self.memory.encode(
             kind="procedural",
             subject="Safe deployment procedure",
-            content="Validate configuration, health check, preserve rollback, then request approval.",
+            content="Safe deployment procedure: validate configuration, health check, preserve rollback, then request approval.",
             tags=["deployment", "approval", "health", "rollback"],
             importance=0.9,
             confidence=0.95,
         )
-        self.world.observe(kind="service", name="deployment-runtime", state={"healthy": True, "rollback": True}, confidence=0.95, salience=0.9)
+        self.world.observe(kind="service", name="deployment runtime", state={"healthy": True, "rollback": True}, confidence=0.95, salience=0.9)
         result = self.cycles.run(
             goal="Prepare a safe deployment candidate",
             observations={"risk_level": "high", "health_check": "required"},

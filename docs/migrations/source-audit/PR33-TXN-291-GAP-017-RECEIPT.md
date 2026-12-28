@@ -1,0 +1,12 @@
+# PR #33 transaction 291 — GAP-017
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_RAW_CONVERSATION_ORDERING_LIMITATION  
+**Severity:** HIGH
+
+The audit cannot demonstrate the total raw Project conversation count or a complete turn chronology. The 569-entry Sweep-02 Library metadata lock (373 images, 196 non-images) explicitly denies complete raw Project-chat enumeration. Library records, source summaries, thematic clusters and capability counts are separate available surfaces, not conversation/turn denominators. Transaction 275 / GAP-001 already compares supplied stable conversation IDs; Evidence coverage vectors preserve missing/unknown sample visibility.
+
+Added an offline metadata-only assessment to the existing conversation reconciliation module, `assess_conversation_turn_order(manifest=...)`. Owner-supplied envelope `MSC-CONVERSATION-TURN-MANIFEST-1.0` includes project_id, source_ref, source_sha256 and conversations (conversation_id, turns). Each turn accepts only turn_id, parent_state (ROOT/LINKED/UNKNOWN), parent_turn_id (null unless linked), created_at (offset-bearing or null). IDs are scoped to a conversation for parent resolution; list order and timestamps never manufacture causal edges. Explicit parent links, missing parents, unknown roots, forks, missing timestamps, equal instants and clock inversions are reported; cycles and duplicate IDs are rejected. A connected supplied chain is structural information only, never proof that omitted turns or branches do not exist. An empty supplied manifest is not an empty project. The helper does not access accounts, parse raw exports, authenticate membership or source digest, accept raw turn text, or modify source/production state.
+
+Project-wide raw conversation count, turn count, coverage percentage and complete chronology remain unknown regardless of supplied graph results. Keep owner-authorized manifests and sensitive IDs in local storage; no real source data committed. No authoritative export or comparable raw turn baseline was supplied. Twelve synthetic regression fixtures authored but not executed, including the validated inventory boundary check. No GitHub Actions.
+
+Acceptance requires authorized raw export and independent project-membership/source-byte verification, stable conversation and turn identities, explicit branch/parent metadata and separate reconciliation of newly recovered behavior. No automatic gap closure or implied global linear order. Transaction 292 remains untouched.

@@ -1,0 +1,3 @@
+# PR37-068 Abstention calibration
+
+PR37-068: native candidate abstention receipt with hard evidence-gap/conflict/unsupported-claim overrides and provisional ordinal threshold 0.35. Blocks substantive review and executive skill selection; preserves conditional evidence review. Labeled synthetic 12-case evaluation compares three thresholds and reports unknown false-positive review rate, reviewable abstention rate and coverage; deliberately includes a hidden-unknown case indistinguishable by the available features. No claim of factual answer accuracy, production calibration, or empirical confidence. Six regression methods added. Full checkout DNS failed (exit 128); native tests not run.

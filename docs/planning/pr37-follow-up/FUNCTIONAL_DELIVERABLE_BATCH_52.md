@@ -1,0 +1,9 @@
+# PR51 functional deliverable batch 52 — PR37-358 (partial)
+
+Frozen acceptance: owner-reviewed recovery time and data-loss targets measured against fixtures. Heavy package: measure actual duration and data checks against declared targets, rather than promise unmeasured recovery. Exact parent `53693520846173fee09f0d1d3e6c03ca8001fb37`, prior source `b40187a15abb952be2743adfea8d211195915d00`.
+
+The existing isolated restore drill reported logical parity but no measured recovery interval or row-difference totals. Four new tests failed on the exact prior source (four missing-measurement errors). The actual manually invoked fixture now measures the monotonic interval from archive review through reopened fixture verification and source preservation checks, separately reports missing, changed and unexpected logical rows across its two fixed synthetic tables, and holds duration evidence when the clock regresses. No external target, backup, runtime, recovery action or grant is introduced. Owner targets remain explicitly unreviewed; no claim about service downtime, real data-loss window, or live recovery objective.
+
+9/9 selected local methods passed (four new and five prior fixture checks rerun), zero forbidden network, process or active runtime effects. One actual fixture observation: 2,057,836 ns, 2 source/2 destination rows, zero missing/changed/unexpected rows. Equal row counts with changed or substituted rows are separately detected. Source `2387758b50db0dab0a130b01e44f7d7245dbabed`, new tests `589794efe55b1b029e4d9d32b4dd0fd4f0c734f3`. Nine relevant existing source/test pins matched the exact parent.
+
+PR37-358 remains partial: capability-specific owner-reviewed objective targets, representative workload acceptance and actual host recovery observations are required. PR37-386's prior local closure was revalidated, not newly counted. No new numbered closure or formal acceptance.

@@ -1,0 +1,7 @@
+# Transaction 373 — LT-FS02-CAP-313
+
+Baseline 5bbec3fbdde637e499cf44426216d801ba7662a0.
+
+`IMPLEMENTED_DECLARED_PERSONAL_EXPRESSIVE_HIGH_R_INITIATION_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Official Sept. 29 calibration source previously retrieved as Library v1 matching inventory file ID and reported size; no locked version or hash. Sections 1, 6–8 distinguish receive/access from expressive initiation and report the latter as not established. Added exact declared source-specific expressive initiation authority exclusion to shared evidence guard, merged-channel decoder, overlay setter and native initiation/reinitiation classifiers before projection or store access. No personal status installation, inferred desire, activity collection, scoring or mutation. Eight synthetic regression methods authored, not executed. Decision: exclude declared personal authority rather than reproduce person-specific status adjudication; generic initiation and explicit boundary evidence remain unaffected. Uncertainty is not promoted to a positive or negative conclusion. Unlabeled provenance, referenced manifests, direct writes and downstream paths unaudited. Original native parity not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-373-CAP-313-RECEIPT.md`. CAP-314 not started; no GitHub Actions.
+
+Source inventory match: official calibration file_00000000cb8c81f5b9b2117edc2fa5bc, 4494 reported bytes, Library v1 previously retrieved. No locked version or independent hash.

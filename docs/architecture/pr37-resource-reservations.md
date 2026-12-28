@@ -1,0 +1,5 @@
+# PR37-132 — logical resource reservation ledger
+
+Operator must explicitly configure MSC_MASTER_REVIEW_RESOURCE_CAPACITY as a JSON vector with cpu_ms, disk_bytes, elapsed_ms, effect_count integer quantities. No implicit budget. A current reviewed candidate with complete in-envelope full-plan reported demand can reserve against this logical shared pool. SQLite IMMEDIATE transaction serializes competing admissions; active receipts are revalidated, policy changes block new admission until old holds are released, expiry is bounded by both proposal and review grant. Idempotent release retains original receipts; no reactivation of a released reservation. Explicit cancellation, review-finished release, expiry sweep and native rejection/correction/supersession cleanup are wired. Crash/restart reconciliation is bounded and explicit, not a background worker.
+
+Partial: this reserves accounting units only, not CPU/disk or native worker capacity; actual runtime allocation, worker death detection and terminal execution adapter remain outstanding. Additive table/index requires live historical-volume migration and rollback tests. Eight regression methods added, unexecuted.

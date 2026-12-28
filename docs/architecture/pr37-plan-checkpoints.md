@@ -1,0 +1,5 @@
+# PR37-127 — plan checkpoints
+
+Durable per-step candidate baselines bind the exact plan revision, step digest and prerequisite identities. Explicit internal operator review calls initialize idempotently and can report a specific step's uncertain effect. Uncertainty is journaled separately, survives reload, and holds downstream dependency review. Missing, changed or corrupt checkpoint sets fail closed. No verified completion or resume step is fabricated; even an isolated crash/reconciliation model cannot authorize retries. Current review, revision validity and existing rejection/correction gates remain required.
+
+Partial: no native dispatcher, durable pre-effect intent adapter, independent effect reconciliation, actual verified step completion or executable resume path exists. Uncertainty is an operator report, not native dispatch evidence. Additive tables require migration/rollback validation. Seven synthetic regression methods added, unexecuted.

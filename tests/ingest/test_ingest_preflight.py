@@ -138,7 +138,7 @@ class IngestPreflightTests(unittest.TestCase):
                 assert any("unpacked size" in x for x in too_big["blockers"])
                 assert too_big["archive"]["compression_ratio"] is not None
 
-                # ZIP symlinks are visible but follow current ingest behavior: skip + warn.
+                # ZIP symlinks now block the complete archive before any extraction.
                 expanded.unlink()
                 symlink_zip = drop / "symlink.zip"
                 info = zipfile.ZipInfo("linked.txt")
@@ -149,8 +149,15 @@ class IngestPreflightTests(unittest.TestCase):
                     zf.writestr("real.txt", "safe")
                 symlink = n.preflight_drop("symlink.zip")["sources"][0]
                 assert symlink["archive"]["symlink_members"] == 1
-                assert any("symlink" in x for x in symlink["warnings"])
-                assert symlink["accepted"] is True
+                assert any("symlink" in x for x in symlink["blockers"])
+                assert symlink["accepted"] is False
+                try:
+                    n.process_source(symlink_zip)
+                    raise AssertionError("symlink archive unexpectedly processed")
+                except ValueError as exc:
+                    assert "preflight blocked" in str(exc)
+                assert n.STORE.queue_counts()["jobs_total"] == 0
+                assert not list(n.STAGE_DIR.glob("ing_*"))
 
                 # A source-targeted async scan returns immediately and completes in
                 # the ingest worker without requiring a long-lived HTTP request.
@@ -177,6 +184,42 @@ class IngestPreflightTests(unittest.TestCase):
                     job.get("source_name") == "other.txt"
                     for job in n.STORE.list_jobs(limit=20)
                 )
+
+                # Malformed sidecar must fail before any new job or source movement.
+                bad = drop / "person__alice__growth.txt"
+                original = b"growth fixture remains intact"
+                bad.write_bytes(original)
+                sidecar = bad.with_name(bad.name + ".ingest.json")
+                sidecar.write_text(json.dumps({
+                    "schema": "MSC-INGEST-MANIFEST-1.0",
+                    "defaults": {"require_review": "false"},
+                }), encoding="utf-8")
+                before = n.STORE.queue_counts()
+                pre = n.preflight_source(bad, assume_settled=True)
+                assert not pre["accepted"], pre
+                assert pre["manifest"]["error"] == {
+                    "field": "defaults.require_review", "code": "expected_boolean"
+                }, pre
+                try:
+                    n.process_source(bad, assume_settled=True)
+                    raise AssertionError("invalid manifest unexpectedly processed")
+                except ValueError as exc:
+                    assert "defaults.require_review" in str(exc)
+                assert bad.read_bytes() == original
+                assert n.STORE.queue_counts() == before
+
+                # Corrected sidecar: artifact-level false cannot cancel default true.
+                sidecar.write_text(json.dumps({
+                    "schema": "MSC-INGEST-MANIFEST-1.0",
+                    "defaults": {"require_review": True},
+                    "artifacts": [{"path": bad.name, "require_review": False}],
+                }), encoding="utf-8")
+                result = n.process_source(bad, assume_settled=True)
+                artifact = result["job"]["artifacts"][0]
+                assert artifact["status"] == "STAGED", artifact
+                assert artifact["disposition"] == "REVIEW_REQUIRED", artifact
+                assert "manifest requested review" in artifact["reason"], artifact
+                assert pathlib.Path(artifact["staged_path"]).read_bytes() == original
 
                 print("MSC_INGEST_PREFLIGHT_PASS")
                 '''

@@ -1,6 +1,8 @@
 # Market Manager Platform — Master System
 
-## Docker runtime
+[Documentation index and planning navigation](docs/README.md)
+
+## Docker runtime (historical baseline)
 
 The Master System is now a functional self-hosted command center rather than a static collection of route shells.
 

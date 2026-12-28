@@ -1,0 +1,5 @@
+# PR37-137 — decision deduplication
+
+Optional operation_key on internal record_plan_review binds a globally unique hashed key to the exact action, scope, cycle, revision, review attestation and canonical parameters. Identical requests replay the persisted receipt only after current grant, revision and rejection/correction gates. Changed payload, action, scope or grant conflicts. The review approval row and operation receipt share one SQLite IMMEDIATE transaction; rollback removes both. Keyless legacy calls retain existing semantics. Raw operation keys and bearer tokens are not stored in the new registry. Digests are integrity links, not encryption.
+
+Implemented for review registration only; no external executor or external effect deduplication. Additive table/index requires historical-volume migration/rollback testing. Seven regression methods added, execution pending.

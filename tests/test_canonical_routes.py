@@ -5,6 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import server_runtime
+from tests.pr37_proxy_fixture import fresh_ingest_health,health_response
 
 
 class CanonicalRouteTests(unittest.TestCase):
@@ -79,6 +80,9 @@ class CanonicalRouteTests(unittest.TestCase):
             def log_message(self, _fmt, *_args):
                 return
 
+            def do_GET(self):
+                health_response(self)
+
             def do_DELETE(self):
                 seen["method"] = self.command
                 seen["path"] = self.path
@@ -97,10 +101,11 @@ class CanonicalRouteTests(unittest.TestCase):
             f"http://127.0.0.1:{upstream.server_address[1]}"
         )
         try:
-            status, _headers, body = self.request(
-                "/api/ingest/adapters/growth-v2",
-                method="DELETE",
-            )
+            with fresh_ingest_health(server_runtime.cognitive.integrated,server_runtime.cognitive.integrated.INGEST_UPSTREAM):
+                status, _headers, body = self.request(
+                    "/api/ingest/adapters/growth-v2",
+                    method="DELETE",
+                )
             self.assertEqual(status, 200)
             self.assertTrue(json.loads(body)["ok"])
             self.assertEqual(seen["method"], "DELETE")

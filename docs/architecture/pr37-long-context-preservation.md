@@ -1,0 +1,3 @@
+# PR37-092 Long-context evaluation
+
+Independently recompute mandatory input digest, allocation bytes and selected counts, require one exact manifest row per objective/constraint/observation and preserve raw observation evidence. Detached optional allocations prevent alias mutation. Core and executive verify a retained preservation receipt. Twelve deterministic shuffled long-input variants (151 observations, 32 constraints, 30 optional distractactors), plus mutation and omission regression cases. This tests structured retention within current limits, not model comprehension, unrestricted long-context reasoning, or constraint compliance. Seven regression methods.

@@ -1,5 +1,8 @@
 import copy
 import hashlib
+import hmac
+import json
+from unittest.mock import patch
 import os
 import sys
 import tempfile
@@ -12,7 +15,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 INGEST_DIR = REPO_ROOT / "services" / "ingest"
 sys.path.insert(0, str(INGEST_DIR))
 
-from msc_ingest_delivery import IngestDelivery, select_adapter  # noqa: E402
+from msc_ingest_delivery import IngestDelivery, select_adapter
+from msc_ingest_handoff_contract import SCHEMA, RECEIPT_SCHEMA, identity
+from msc_ingest_delivery_recovery import sha  # noqa: E402
 from msc_ingest_review import IngestReview  # noqa: E402
 from msc_ingest_store import IngestStore  # noqa: E402
 
@@ -31,7 +36,7 @@ class IngestDeliveryTests(unittest.TestCase):
     )
 
     def setUp(self):
-        self._saved = {key: os.environ.get(key) for key in self.ENV_VARS}
+        self._saved = {key: os.environ.get(key) for key in (*self.ENV_VARS, "MSC_INGEST_HANDOFF_CONTRACTS", "MSC_INGEST_DESTINATION_TOKEN_FIXTURE", "MSC_INGEST_RECEIPT_KEY_FIXTURE")}
         for key in self.ENV_VARS:
             os.environ.pop(key, None)
 
@@ -41,6 +46,31 @@ class IngestDeliveryTests(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+    def configure_contract(self, adapter="growth-engine", endpoint="http://growth.internal/api/import"):
+        os.environ["MSC_INGEST_DESTINATION_TOKEN_FIXTURE"]="fixture-token-"+"t"*32
+        os.environ["MSC_INGEST_RECEIPT_KEY_FIXTURE"]="fixture-signing-"+"s"*32
+        os.environ["MSC_INGEST_HANDOFF_CONTRACTS"]=json.dumps({adapter:{
+            "endpoint":endpoint,"capability_url":endpoint+"/capability",
+            "token_env":"MSC_INGEST_DESTINATION_TOKEN_FIXTURE",
+            "receipt_key_env":"MSC_INGEST_RECEIPT_KEY_FIXTURE","allow_internal_http":True}})
+        def capability(url,payload,timeout,*,method,headers):
+            self.assertEqual(url,endpoint+"/capability")
+            self.assertIsNone(payload)
+            self.assertEqual(method,"GET")
+            self.assertEqual(headers["Authorization"],"Bearer "+os.environ["MSC_INGEST_DESTINATION_TOKEN_FIXTURE"])
+            return {"schema":SCHEMA,"adapter_id":adapter,"authenticated":True,"mode":"HANDOFF_ONLY",
+                    "receipt_schema":RECEIPT_SCHEMA,"atomic_idempotency":True,"authoritative_write_permitted":False}
+        patcher=patch("msc_ingest_delivery.request_json",side_effect=capability)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def signed_receipt(self,payload,receipt_id):
+        result={"schema":RECEIPT_SCHEMA,"ok":True,"mode":"HANDOFF_ONLY","authoritative_write_performed":False,
+                "receipt_id":receipt_id,**identity(payload,sha(payload))}
+        result["receipt_signature"]=hmac.new(os.environ["MSC_INGEST_RECEIPT_KEY_FIXTURE"].encode(),
+            json.dumps(result,sort_keys=True,separators=(",",":"),allow_nan=False).encode(),hashlib.sha256).hexdigest()
+        return result
 
     def _ready_growth(self, root: Path):
         data = b'{"growth": true, "score": 3}'
@@ -103,11 +133,12 @@ class IngestDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))
             os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            self.configure_contract()
             calls = []
 
             def transport(url, payload, timeout):
                 calls.append((url, payload, timeout))
-                return {"ok": True, "receipt_id": "receipt-001", "version": 4}
+                return self.signed_receipt(payload,"receipt-001")
 
             delivery = IngestDelivery(store, transport=transport)
             validated = delivery.validate(envelope)
@@ -137,6 +168,7 @@ class IngestDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))
             os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            self.configure_contract()
             started = threading.Event()
             release = threading.Event()
             calls = []
@@ -147,7 +179,7 @@ class IngestDeliveryTests(unittest.TestCase):
                 started.set()
                 if not release.wait(timeout=2):
                     raise TimeoutError("test transport release timed out")
-                return {"ok": True, "receipt_id": "receipt-concurrent"}
+                return self.signed_receipt(payload,"receipt-concurrent")
 
             first_delivery = IngestDelivery(store, transport=transport)
             second_delivery = IngestDelivery(store, transport=transport)
@@ -180,18 +212,16 @@ class IngestDeliveryTests(unittest.TestCase):
                     0,
                 )
 
-    def test_post_approval_metadata_revision_creates_new_delivery_revision(self):
+    def test_caller_modified_envelope_cannot_create_new_delivery_revision(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))
             os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            self.configure_contract()
             calls = []
 
             def transport(url, payload, timeout):
                 calls.append((url, payload, timeout))
-                return {
-                    "ok": True,
-                    "receipt_id": f"receipt-{len(calls):03d}",
-                }
+                return self.signed_receipt(payload,f"receipt-{len(calls):03d}")
 
             delivery = IngestDelivery(store, transport=transport)
             first = delivery.dispatch(envelope)
@@ -221,24 +251,16 @@ class IngestDeliveryTests(unittest.TestCase):
 
             self.assertFalse(delivery.is_delivered(revised))
             second = delivery.dispatch(revised)
-            self.assertTrue(second["ok"])
-            self.assertFalse(second["deduplicated"])
-            self.assertEqual(len(calls), 2)
-            self.assertNotEqual(
-                calls[0][1]["idempotency_key"],
-                calls[1][1]["idempotency_key"],
-            )
-            self.assertEqual(second["delivery"]["receipt_id"], "receipt-002")
-
-            third = delivery.dispatch(revised)
-            self.assertTrue(third["ok"])
-            self.assertTrue(third["deduplicated"])
-            self.assertEqual(len(calls), 2)
+            self.assertFalse(second["ok"])
+            self.assertEqual(second["error"],"current_approval_envelope_changed")
+            self.assertEqual(len(calls),1)
+            self.assertTrue(delivery.dispatch(envelope)["deduplicated"])
 
     def test_success_without_receipt_is_recorded_as_failure(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))
             os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            self.configure_contract()
             delivery = IngestDelivery(store, transport=lambda *_: {"ok": True})
             result = delivery.dispatch(envelope)
             self.assertFalse(result["ok"])
@@ -249,21 +271,20 @@ class IngestDeliveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
             store, _review, envelope, staged = self._ready_growth(Path(td))
             os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            self.configure_contract()
             staged.write_bytes(b"changed after approval")
             calls = []
             delivery = IngestDelivery(store, transport=lambda *args: calls.append(args) or {"receipt_id": "x"})
             result = delivery.dispatch(envelope)
             self.assertFalse(result["ok"])
-            self.assertIn("SHA-256", result["error"])
+            self.assertIn(result["error"], {"source_size_mismatch", "source_checksum_mismatch"})
             self.assertEqual(calls, [])
 
     def test_runtime_registry_can_add_and_remap_adapter(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))
-            delivery = IngestDelivery(store, transport=lambda *_: {
-                "ok": True,
-                "receipt_id": "registry-receipt",
-            })
+            self.configure_contract("growth-v2","http://growth-v2.internal/import")
+            delivery = IngestDelivery(store, transport=lambda url,payload,timeout: self.signed_receipt(payload,"registry-receipt"))
             builtins = {
                 row["adapter_id"]: row
                 for row in delivery.adapter_status()

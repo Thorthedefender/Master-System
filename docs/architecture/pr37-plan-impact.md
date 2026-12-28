@@ -1,0 +1,5 @@
+# PR37-107 — declared-plan impact preview
+
+Native core and executive recompute a deterministic read-only preview for declared graphs. It enumerates bounded mandatory and full graph variants, catalog methods/routes and prerequisite stores, potential write versus declared read versus unknown effect, retained caller cost/risk estimates and feasibility/constraint blockers. Exact monetary totals are calculated only for unchanged admitted estimates with compatible currencies and unique cost references.
+
+Record targets, actual effects, live resource demand and authenticated affected project scope cannot be inferred from the current graph or catalog. They remain explicitly unknown, not zero, with review holds. Preview itself uses no storage or network operation, and cannot dispatch. A normal cognitive cycle still performs its existing internal persistence. New plan revisions bind the preview digest (v2); existing v1 revisions remain historically readable but cannot be approved under the new contract. Actual native target enumeration remains partial. Seven regression methods added; execution pending.

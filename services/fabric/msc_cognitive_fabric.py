@@ -28,6 +28,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_context_relevance import scope_allowed, overlap as objective_overlap, receipt as relevance_receipt
+from services.fabric.msc_semantic_selection import Selector, SCAN_LIMIT, ROW_BYTES
 from typing import Any, Iterable
 
 
@@ -322,7 +324,7 @@ class CognitiveFabricStore:
             },
         }
 
-    def reason(self, *, goal: str, premises: Iterable[str] = (), limit: int = 8) -> dict[str, Any]:
+    def reason(self, *, goal: str, premises: Iterable[str] = (), limit: int = 8, context_goal: str | None = None) -> dict[str, Any]:
         """Run a deterministic associative retrieval pass over learned memories.
 
         This is intentionally transparent: it scores overlap between the goal,
@@ -336,16 +338,37 @@ class CognitiveFabricStore:
         if len(goal) > 4000:
             raise ValueError("goal exceeds 4000 characters")
         premise_list = [str(x).strip() for x in premises if str(x).strip()][:32]
+        # Strict ranking ignores premises; do not present a truncated list as full context.
+        if context_goal is not None:
+            premise_list=[]
         query_tokens = _tokens(" ".join([goal, *premise_list]))
         limit = max(1, min(25, int(limit)))
         run_id = str(uuid.uuid4())
         now = _utcnow()
 
         with self._lock, self._connect() as con:
-            rows = con.execute("SELECT * FROM fabric_memories ORDER BY created_at DESC LIMIT 500").fetchall()
+            if context_goal is not None:
+                rows=con.execute("SELECT * FROM fabric_memories WHERE length(CAST(content AS BLOB))+length(CAST(subject AS BLOB))+length(CAST(tags_json AS BLOB))<=? ORDER BY created_at DESC,memory_id LIMIT ?",(ROW_BYTES,SCAN_LIMIT+1)).fetchall()
+            else:
+                rows = con.execute("SELECT * FROM fabric_memories ORDER BY created_at DESC LIMIT 500").fetchall()
             scored: list[dict[str, Any]] = []
-            for row in rows:
-                tags = json.loads(row["tags_json"] or "[]")
+            scope_excluded = irrelevant_excluded = 0
+            selector=Selector(context_goal) if context_goal is not None else None
+            if selector is not None:
+                selector.scan_truncated=len(rows)>SCAN_LIMIT
+            for row in rows[:SCAN_LIMIT]:
+                try:
+                    tags = json.loads(row["tags_json"] or "[]")
+                except (ValueError,TypeError):
+                    if selector is None:
+                        raise
+                    selector.scanned+=1
+                    selector.reject("malformed")
+                    continue
+                if selector is not None:
+                    selector.offer({"memory_id":row["memory_id"],"subject":row["subject"],"content":row["content"],
+                                    "tags":tags,"importance":row["importance"]})
+                    continue
                 mem_tokens = _tokens(f"{row['subject']} {row['content']} {' '.join(tags)}")
                 overlap = len(query_tokens & mem_tokens)
                 if query_tokens:
@@ -366,7 +389,14 @@ class CognitiveFabricStore:
                 })
             scored.sort(key=lambda item: (item["score"], item["importance"]), reverse=True)
             associations = scored[:limit]
-            if associations:
+            selection=None
+            if selector is not None:
+                chosen,selection=selector.finish(limit)
+                associations=[{**record,"score":match["score"],"overlap":match["objective_matches"],
+                               "semantic_selection":match} for match,record in chosen]
+                scope_excluded=selection["rejected"].get("scope",0)
+                irrelevant_excluded=selection["rejected"].get("irrelevant",0)
+            if associations and selector is None:
                 ids = [x["memory_id"] for x in associations]
                 placeholders = ",".join("?" for _ in ids)
                 con.execute(
@@ -379,12 +409,15 @@ class CognitiveFabricStore:
                 "run_id": run_id,
                 "goal": goal,
                 "premises": premise_list,
+                **({"premises_used_for_ranking":False,"premises_recorded_in_core_context":True} if context_goal is not None else {}),
                 "associations": associations,
+                **({"context_relevance":relevance_receipt(scope_excluded,irrelevant_excluded,len(associations))} if context_goal is not None else {}),
+                **({"semantic_selection":selection} if selection is not None else {}),
                 "confidence": confidence,
                 "steps": [
                     "Loaded active goal and premises into working memory.",
                     f"Compared query tokens against {len(rows)} stored memories.",
-                    f"Selected {len(associations)} strongest associations by transparent overlap + importance scoring.",
+                    f"Selected {len(associations)} strongest associations by "+("bounded objective content scoring." if selector is not None else "transparent overlap + importance scoring."),
                     "Forwarded the result toward evaluation; no external action was executed.",
                 ],
             }
@@ -398,6 +431,22 @@ class CognitiveFabricStore:
             self._event(con, "REASON", source="logic", target="evaluation", strength=confidence,
                         payload={"run_id": run_id, "goal": goal, "associations": len(associations)})
         return {"ok": True, "reasoning": result, "created_at": now}
+
+    def recheck_context_associations(self, goal, records):
+        if type(records) is not list or len(records)>10:
+            return False
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN")
+            for old in records:
+                row=con.execute("SELECT memory_id,subject,content,tags_json,importance FROM fabric_memories WHERE memory_id=?",
+                    (old["memory_id"],)).fetchone()
+                if row is None:
+                    return False
+                current={"memory_id":row["memory_id"],"subject":row["subject"],"content":row["content"],
+                    "tags":json.loads(row["tags_json"] or "[]"),"importance":row["importance"]}
+                if not scope_allowed(current) or not objective_overlap(goal,current) or any(current[k]!=old.get(k) for k in current):
+                    return False
+        return True
 
     def reset_activation(self) -> dict[str, Any]:
         with self._lock, self._connect() as con:

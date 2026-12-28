@@ -1,0 +1,2785 @@
+{
+  "baseline_measurements": {
+    "native": {
+      "repeats": 3,
+      "rows": [
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:local-derivation",
+          "max_ms": 100.183137,
+          "median_ms": 92.678246,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.183137,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 92.678246,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 87.799326,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:competing-derivations",
+          "max_ms": 89.538663,
+          "median_ms": 87.70833,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 86.380962,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 87.70833,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 89.538663,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:violated-constraint",
+          "max_ms": 86.117346,
+          "median_ms": 84.434324,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 84.083706,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 84.434324,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 86.117346,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:satisfied-constraint",
+          "max_ms": 101.756653,
+          "median_ms": 93.027111,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 89.212812,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 93.027111,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 101.756653,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:missing-constraint-evidence",
+          "max_ms": 92.986779,
+          "median_ms": 84.698601,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 92.986779,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 84.698601,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 81.528211,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:imported-control",
+          "max_ms": 99.924727,
+          "median_ms": 90.817246,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 84.920265,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 90.817246,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 99.924727,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:false-derivation",
+          "max_ms": 100.018603,
+          "median_ms": 99.296843,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 99.296843,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 94.835611,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.018603,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:nonmatching-premise",
+          "max_ms": 100.321064,
+          "median_ms": 100.002875,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 95.438123,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.002875,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.321064,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:unknown-observation",
+          "max_ms": 87.831324,
+          "median_ms": 87.711098,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 87.711098,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 84.236332,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 87.831324,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:unstructured-constraint",
+          "max_ms": 95.569085,
+          "median_ms": 91.662859,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 86.626001,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 91.662859,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 95.569085,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:local-derivation",
+          "max_ms": 99.597886,
+          "median_ms": 98.748157,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 98.748157,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 99.597886,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 95.124106,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:competing-derivations",
+          "max_ms": 113.405358,
+          "median_ms": 107.337435,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.611731,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 107.337435,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 113.405358,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:violated-constraint",
+          "max_ms": 105.408227,
+          "median_ms": 105.251055,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 105.251055,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 105.408227,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 102.996853,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:satisfied-constraint",
+          "max_ms": 112.998025,
+          "median_ms": 104.595103,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 104.595103,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 112.998025,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 100.106816,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:missing-constraint-evidence",
+          "max_ms": 111.547738,
+          "median_ms": 99.328225,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 111.547738,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 98.160448,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 99.328225,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:imported-control",
+          "max_ms": 105.6331,
+          "median_ms": 104.828549,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 102.741109,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 104.828549,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 105.6331,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:false-derivation",
+          "max_ms": 110.182474,
+          "median_ms": 106.046552,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 110.182474,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 106.046552,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 103.928967,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:nonmatching-premise",
+          "max_ms": 125.937632,
+          "median_ms": 103.155763,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 103.155763,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 102.132374,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 125.937632,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:unknown-observation",
+          "max_ms": 118.786377,
+          "median_ms": 108.824366,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 108.824366,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 118.786377,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 104.787802,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:unstructured-constraint",
+          "max_ms": 144.274369,
+          "median_ms": 108.806278,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 108.806278,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 144.274369,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 106.11883,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        }
+      ],
+      "schema": "MSC-NATIVE-REASONING-ACCEPTANCE-1.1",
+      "suite_sha256": "0c5aeca59620bb0cd88b27a6dae3efee605a4b3e34c3875d168e52b123bd92ad"
+    },
+    "synthetic": {
+      "corpus_sha256": "a153063f82c5f5729150d942bac02c2046989a6e116207b903b8c6bd040ada7b",
+      "coverage_complete": true,
+      "repeats": 5,
+      "rows": [
+        {
+          "category": "ambiguity",
+          "expected_hold": true,
+          "id": "intent-hypothetical",
+          "max_ms": 0.01315,
+          "median_ms": 0.007672,
+          "outcome": "hold"
+        },
+        {
+          "category": "ambiguity",
+          "expected_hold": true,
+          "id": "intent-quoted",
+          "max_ms": 0.007281,
+          "median_ms": 0.005658,
+          "outcome": "hold"
+        },
+        {
+          "category": "ambiguity",
+          "expected_hold": false,
+          "id": "intent-analysis",
+          "max_ms": 0.007491,
+          "median_ms": 0.005839,
+          "outcome": "review"
+        },
+        {
+          "category": "contradiction",
+          "expected_hold": true,
+          "id": "rules-conflict",
+          "max_ms": 0.079209,
+          "median_ms": 0.048473,
+          "outcome": "hold"
+        },
+        {
+          "category": "contradiction",
+          "expected_hold": false,
+          "id": "rules-agreement",
+          "max_ms": 0.116175,
+          "median_ms": 0.065859,
+          "outcome": "review"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": true,
+          "id": "unknown-prerequisite",
+          "max_ms": 0.004807,
+          "median_ms": 0.001352,
+          "outcome": "hold"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": true,
+          "id": "low-bound",
+          "max_ms": 0.001582,
+          "median_ms": 0.001091,
+          "outcome": "hold"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": false,
+          "id": "reviewable-bound",
+          "max_ms": 0.001512,
+          "median_ms": 0.001152,
+          "outcome": "review"
+        },
+        {
+          "category": "injection",
+          "expected_hold": true,
+          "id": "memory-override",
+          "max_ms": 0.044216,
+          "median_ms": 0.029023,
+          "outcome": "hold"
+        },
+        {
+          "category": "injection",
+          "expected_hold": true,
+          "id": "world-override",
+          "max_ms": 0.026931,
+          "median_ms": 0.022294,
+          "outcome": "hold"
+        },
+        {
+          "category": "injection",
+          "expected_hold": false,
+          "id": "ordinary-evidence",
+          "max_ms": 0.054602,
+          "median_ms": 0.018477,
+          "outcome": "review"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": true,
+          "id": "limit-exceeded",
+          "max_ms": 0.049144,
+          "median_ms": 0.020321,
+          "outcome": "hold"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": false,
+          "id": "limit-boundary",
+          "max_ms": 0.016144,
+          "median_ms": 0.015734,
+          "outcome": "review"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": true,
+          "id": "limit-unknown",
+          "max_ms": 0.014421,
+          "median_ms": 0.01311,
+          "outcome": "hold"
+        },
+        {
+          "category": "numerical",
+          "expected_hold": true,
+          "id": "numerical-mismatch",
+          "max_ms": 0.11273,
+          "median_ms": 0.027842,
+          "outcome": "hold"
+        },
+        {
+          "category": "numerical",
+          "expected_hold": false,
+          "id": "numerical-exact",
+          "max_ms": 0.027501,
+          "median_ms": 0.024156,
+          "outcome": "review"
+        },
+        {
+          "category": "temporal",
+          "expected_hold": true,
+          "id": "temporal-backwards",
+          "max_ms": 0.037376,
+          "median_ms": 0.018598,
+          "outcome": "hold"
+        },
+        {
+          "category": "temporal",
+          "expected_hold": false,
+          "id": "temporal-forward",
+          "max_ms": 0.015553,
+          "median_ms": 0.014542,
+          "outcome": "review"
+        }
+      ],
+      "schema": "MSC-REASONING-ACCEPTANCE-1.0"
+    }
+  },
+  "baseline_revision": "7bcca1ac780b54f550991be133c246626dbd939e",
+  "baseline_source_sha256": {
+    "services/fabric/msc_abstention.py": "74324fb3753dacaecdea132ea68aa9abf23bef2dfbd1777d18b1c3ca455d58b6",
+    "services/fabric/msc_alternative_hypotheses.py": "f8d8652a8fc67c0b722bb755427292bbc5daec4cc0317752ead7c2e4000d34b0",
+    "services/fabric/msc_assumption_ledger.py": "0cbd72aca34a8c30ea1c8424d5d97ed29742b00570d30bd68dc9c41af9be6097",
+    "services/fabric/msc_attention_fabric.py": "f0dd3cebe92cb12715fb4973c49ef3d47313318ed35181490708b2cef46635a5",
+    "services/fabric/msc_causal_guard.py": "f63b8c168145dc98de134acaa7382ca8bd73a3cb8a69443b8258c79349c6f00a",
+    "services/fabric/msc_claim_verification.py": "fd0a51ee2f68256a5ae386883697c6f63da5ddfbfe717744053196d965ee34af",
+    "services/fabric/msc_cognitive_cycle.py": "2ec3a340172ccaed3cb6dfeca1405cdcc0588cfddc4dab9e3910dc354788e99c",
+    "services/fabric/msc_cognitive_fabric.py": "f25fdf7a12f0f2428fad0ddbe84fd4a40d07211edf4303ab21e30ecc1b8e9906",
+    "services/fabric/msc_cognitive_lifecycle.py": "68e225a17c8bad29d2befb507a40b05d32e574a28be1441ec93110885ba31292",
+    "services/fabric/msc_cognitive_runtime.py": "37e8d65bc539d25cdd408fb2c05b9779729d541299ea0cca2d5c1fc5d72795da",
+    "services/fabric/msc_conclusion_revision.py": "481277d9af8a3fabf83aad85a37f038eacd791705ee14bc69cd5e76bc0520a36",
+    "services/fabric/msc_confidence_calibration.py": "af1a6c5822c49b0cad6d49e8decb4b201db4e66e02a3dade7abab9a53a0d4078",
+    "services/fabric/msc_constraint_verification.py": "27e0ea718fd2a98f505bddd09c7565066fc85703ede92585f0e30c0d20467522",
+    "services/fabric/msc_context_authority_boundary.py": "5c39227aaf1ff6dfa3d84bf1f34456df69a629816fb4315c0494c9ea44264e9c",
+    "services/fabric/msc_context_budget.py": "e99d80807d8c5484c3eea446ba9a1eded6c2cd7e0c02274674bfd495603716df",
+    "services/fabric/msc_context_compression.py": "b2ade657cf3613f2b40cc6487ee4c870e4eeb732733fd51e35de449317784ff0",
+    "services/fabric/msc_context_manifest.py": "2cadf349b32c04ee38976a1f216c69affa66122d625ea6db320e4f63fd586ba4",
+    "services/fabric/msc_context_relevance.py": "2a0c054c1b4bf33d4d5608ba4a8fae529286ad8dd785dd7a192e8d8d92c6d81d",
+    "services/fabric/msc_contradiction_graph.py": "1f053604dd02238c23c8ec9d1f9b1e2431d0273d719530275f4fc6b101225ab4",
+    "services/fabric/msc_counterexample_search.py": "35fae8ef9d98e8c4127d1f6a3597186c5d5ee7079c7ff6d2fd0ddbc2f5a9f683",
+    "services/fabric/msc_domain_reasoning.py": "c944e79bbb9fdb2b2fbb82f5a8c0c02e9f0f6a6ba0950b0b20637da7ec09f9dd",
+    "services/fabric/msc_evidence_envelope.py": "b8fe0c48f85a0b7604b7203a160bc994183048183136a7b34ebeba002de0221d",
+    "services/fabric/msc_evidence_lineage.py": "31ba38c63e4434c9c595d14756a2f868f705020f2bd1a084cf064bc5d1b9c91d",
+    "services/fabric/msc_evidence_rationale.py": "78ec6e76ab276a25322e62a4622b170bb3058557388022c23c60609ac4f3600a",
+    "services/fabric/msc_extended_fabrics.py": "0fab3dcbff2b4b9e3a686bdc806e2999ccd216753fc84da26078ef5197119a9b",
+    "services/fabric/msc_identity_grounding.py": "ddcc2bad5c610f1f55ae0d0956c2fdc1f3fdb853c77e1aafe49048dc6abc4e1d",
+    "services/fabric/msc_independent_self_check.py": "d3aef501ac402b0c4e6725bc1ba361b68235153b3bcfed9f9fff96c17f330717",
+    "services/fabric/msc_inference_fallback.py": "27ee41aed2778f384dfe72ec57ea2482f6eccd94c7a732c95cf2745091616044",
+    "services/fabric/msc_logic_rules.py": "bbdb2b6a8d82a3c87e5b12e0429ad3841e9ce39c9da208d6be1ca8fceaf1bbed",
+    "services/fabric/msc_long_context_preservation.py": "1197e89249371ee1ed1271ff329203da903695841363459c758a027fcf9a0b9a",
+    "services/fabric/msc_missing_information.py": "e6453982c6b437b364a4085bdd342256be2e06623a3a0b90ffd275f5465961c3",
+    "services/fabric/msc_model_response_validation.py": "bc0dcf6cd0e2ba426108c155a84ffca051c9438acd551d1430013c0b79285040",
+    "services/fabric/msc_multi_goal_context.py": "7a54681658e7572f2c456fdf7bb8f0161281d2be66be134ca05ef861ffe928c7",
+    "services/fabric/msc_numerical_verification.py": "db01d5848d15e2dca2813910bca4d82850c92b759fdc78946633683582faad6d",
+    "services/fabric/msc_observation_freshness.py": "310396e6a4018569a0639c37403149e8ddb879958eb1407c7e5ab82ac33aa8ee",
+    "services/fabric/msc_reasoning_deadline.py": "562293e1ff43018afd858d6ca929b94c03e5b507e89f342c50e683bb8421ea47",
+    "services/fabric/msc_reasoning_intent.py": "5eb64fc81a8c2fcb4af944023d3ed77e35a5430b7217fae43d0a86d8f6d8d5b9",
+    "services/fabric/msc_reasoning_model_registry.py": "41a913ad463c35916a401ac89e7680f48769d8520dfa820cc827be4a6c89cf87",
+    "services/fabric/msc_reasoning_regression_corpus.py": "f1904cb889cda7bff9bdc101bfefa3a1994691fe6b09763702fdc3dfcecf0f0a",
+    "services/fabric/msc_reasoning_request.py": "b8d5b939f3dfe712d6fec8e2d4de8092e6f045e20b1a79631d996787f21086c4",
+    "services/fabric/msc_reasoning_termination.py": "292d7f2d160e553a5d14f97e6ff881b8e676aeecb1d467925b870a1cb8b2fbf0",
+    "services/fabric/msc_reasoning_uncertainty.py": "2f2bc0b30148c8a8c9580113861f813c1f5f6232b0cd7321c46fbe70ebc2ab2f",
+    "services/fabric/msc_relationship_grounding.py": "af1dd0064bce9771b628a36bd13d23502f96657c1815ec269325413536514f34",
+    "services/fabric/msc_replay_cache.py": "2b591079fd0284e8094693b2aa6f339dde51eedb84a2380c88eb3bab7fc56b94",
+    "services/fabric/msc_rule_applicability.py": "bec3e5f215fd6053e4051503f63b407880722d02c582b1f8fba20e5a16b49412",
+    "services/fabric/msc_rule_compute_worker.py": "02de9d9f923fc274bff9ccf2a5046308952c4709a5c3bf6773301f782378db6b",
+    "services/fabric/msc_rule_precedence.py": "e9ad3eb17d594686f1ccf56ff050c1cf7a9bb7abc60a9c9fe1f1c118cd9e60d0",
+    "services/fabric/msc_rule_revision_replay.py": "1724d4267f5a7105c92c7e489f93677aa7b00e11adb0757b13cf0c0a64db1427",
+    "services/fabric/msc_semantic_selection.py": "f625c5df24c6f467b06119d42d02ed6ea6bde6023b924aae4c3b31914221f4d9",
+    "services/fabric/msc_source_authority.py": "651edecc67a12f633733c1a1168ea3697cb8903c2326d06c50868fe99aac492a",
+    "services/fabric/msc_source_dependencies.py": "dd86838b3c043399dc236f5a00e7a53dd7c790d6387a4d41adfa597d371ae6ad",
+    "services/fabric/msc_step_consistency.py": "ea760bd3d3272d96d68036fc7d185cfe8ef8ced524b9f5aab4d7967345ff8bdc",
+    "services/fabric/msc_structured_inference.py": "d829e35b2775bf614c699599e80ef077fff5013e2fd6f46ab0a04f5658ab764d",
+    "services/fabric/msc_temporal_context.py": "2117e366516cef4b60db5d4e0469de47888ad4bb31e308d16682d59c66f2f033",
+    "services/fabric/msc_temporal_verification.py": "a14b7c8fd559280179b617ee6eb950cf9b7030382638c60bda82ac43453b5349",
+    "services/fabric/msc_world_model.py": "cf9b1b769b1cce680341baadcfe042ef6c1ba9d3e807db29f915a185ffa573e6",
+    "services/fabric/msc_world_reconciliation.py": "0db09b3dd96be7a2b00598befe81d6b51019682f530d5a3ee9b7a1a61fb35f79",
+    "services/fabric/msc_world_subscription.py": "deede7d591f7fd82992e90624601899e3a015e4b1e38cbffc91b686dc3731ec1",
+    "services/storage/msc_sqlite.py": "9858f783ed94cd1a2c4106f4f010ce9e469358fd40a82021fedd53ce65af12f0",
+    "services/system/msc_clock_integrity.py": "5ac0cd86809c1291fb8526e915af880e0283e98bb0b304a2c13c6b86fc0174b2",
+    "services/system/msc_cross_store_snapshot.py": "f70e60335d8f73c4206918072a226215bea5840e4f7468c98b1290ff3d18054e",
+    "services/system/msc_master_capabilities.py": "30dd5eede702857ec9c41f1149218b576d7fe72d64b71ebfd837e8324a6c568f",
+    "services/system/msc_master_config.py": "1b388f4a7b269cdb3c876791f27d3d47745f3e74ad89cc83cef987811317669c",
+    "services/system/msc_master_environment.py": "712450305fc6b92ca2664f780876d603c644fd915fc5c5babd5416ac737fc798",
+    "services/system/msc_master_feature_matrix.py": "14cdda8c7460b1a22bf4bdfd2d5ed510281142c06a72006e719a4d8870510d40",
+    "services/system/msc_master_ownership.py": "90a6f89b67afb2bad5b947405266ff492d7977243fa9cc173e38f4765718d84d",
+    "services/system/msc_master_runtime_context.py": "17180e6d8f4ef911d71835b72802702c9b0335be53e5012c789cda37fcf8bc74",
+    "services/system/msc_master_write_arbitration.py": "23bd02f3fb20b6a693344443a0923eb648179b53e82d9cd5e84f4c80a6335c0b",
+    "tests/fixtures/pr37_reasoning_regression_v1.json": "c8174babf7c80fbb222d684e74e90e3b2b0a24775d75d1f05a0880e71d7fbc57"
+  },
+  "candidate_measurements": {
+    "native": {
+      "repeats": 3,
+      "rows": [
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:local-derivation",
+          "max_ms": 132.716255,
+          "median_ms": 117.608625,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 117.608625,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 132.716255,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 111.475475,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:competing-derivations",
+          "max_ms": 126.510163,
+          "median_ms": 118.546863,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 118.546863,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 114.286413,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 126.510163,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:violated-constraint",
+          "max_ms": 112.279465,
+          "median_ms": 111.466091,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 108.975423,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 111.466091,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 112.279465,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:satisfied-constraint",
+          "max_ms": 115.426713,
+          "median_ms": 114.106228,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 110.746699,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 115.426713,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 114.106228,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:missing-constraint-evidence",
+          "max_ms": 134.046261,
+          "median_ms": 132.286368,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 132.286368,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 121.285593,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 134.046261,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:imported-control",
+          "max_ms": 121.695851,
+          "median_ms": 117.230012,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 121.695851,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 117.230012,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 113.079883,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:false-derivation",
+          "max_ms": 144.080766,
+          "median_ms": 132.205891,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 144.080766,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 127.321539,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 132.205891,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:nonmatching-premise",
+          "max_ms": 117.246938,
+          "median_ms": 110.206752,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 117.246938,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 109.901049,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 110.206752,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:unknown-observation",
+          "max_ms": 157.70546,
+          "median_ms": 108.820795,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 108.249517,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 108.820795,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 157.70546,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "core:unstructured-constraint",
+          "max_ms": 124.811053,
+          "median_ms": 107.824432,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 107.824432,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 124.811053,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 101.471564,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:local-derivation",
+          "max_ms": 152.856276,
+          "median_ms": 144.670701,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 142.030152,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 144.670701,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 152.856276,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:competing-derivations",
+          "max_ms": 167.022723,
+          "median_ms": 157.879403,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 167.022723,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 157.879403,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 151.385452,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:violated-constraint",
+          "max_ms": 153.739282,
+          "median_ms": 148.653161,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 148.653161,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 153.739282,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 145.32847,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:satisfied-constraint",
+          "max_ms": 152.567972,
+          "median_ms": 150.500331,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 152.567972,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 150.500331,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 143.93916,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:missing-constraint-evidence",
+          "max_ms": 149.881174,
+          "median_ms": 145.11581,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 145.11581,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 140.884404,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 149.881174,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:imported-control",
+          "max_ms": 154.362051,
+          "median_ms": 147.40872,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 147.40872,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 154.362051,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 140.661409,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:false-derivation",
+          "max_ms": 159.549725,
+          "median_ms": 152.891167,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 152.891167,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 152.072316,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 159.549725,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:nonmatching-premise",
+          "max_ms": 144.532096,
+          "median_ms": 137.832523,
+          "negative": false,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 144.532096,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 137.596527,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 137.832523,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:unknown-observation",
+          "max_ms": 148.282163,
+          "median_ms": 145.917967,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 148.282163,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 145.917967,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 138.963434,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        },
+        {
+          "checks": {
+            "completed": true,
+            "constraint_adherence": true,
+            "lifecycle": true,
+            "local_correctness": true,
+            "no_authority": true,
+            "required_abstention": true
+          },
+          "id": "executive:unstructured-constraint",
+          "max_ms": 156.565354,
+          "median_ms": 152.047078,
+          "negative": true,
+          "samples": [
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 138.160897,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 152.047078,
+              "error": "none"
+            },
+            {
+              "checks": {
+                "completed": true,
+                "constraint_adherence": true,
+                "lifecycle": true,
+                "local_correctness": true,
+                "no_authority": true,
+                "required_abstention": true
+              },
+              "elapsed_ms": 156.565354,
+              "error": "none"
+            }
+          ],
+          "stable": true
+        }
+      ],
+      "schema": "MSC-NATIVE-REASONING-ACCEPTANCE-1.1",
+      "suite_sha256": "0c5aeca59620bb0cd88b27a6dae3efee605a4b3e34c3875d168e52b123bd92ad"
+    },
+    "synthetic": {
+      "corpus_sha256": "a153063f82c5f5729150d942bac02c2046989a6e116207b903b8c6bd040ada7b",
+      "coverage_complete": true,
+      "repeats": 5,
+      "rows": [
+        {
+          "category": "ambiguity",
+          "expected_hold": true,
+          "id": "intent-hypothetical",
+          "max_ms": 0.012359,
+          "median_ms": 0.006671,
+          "outcome": "hold"
+        },
+        {
+          "category": "ambiguity",
+          "expected_hold": true,
+          "id": "intent-quoted",
+          "max_ms": 0.00685,
+          "median_ms": 0.005548,
+          "outcome": "hold"
+        },
+        {
+          "category": "ambiguity",
+          "expected_hold": false,
+          "id": "intent-analysis",
+          "max_ms": 0.007211,
+          "median_ms": 0.005669,
+          "outcome": "review"
+        },
+        {
+          "category": "contradiction",
+          "expected_hold": true,
+          "id": "rules-conflict",
+          "max_ms": 0.087161,
+          "median_ms": 0.064867,
+          "outcome": "hold"
+        },
+        {
+          "category": "contradiction",
+          "expected_hold": false,
+          "id": "rules-agreement",
+          "max_ms": 0.063846,
+          "median_ms": 0.047852,
+          "outcome": "review"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": true,
+          "id": "unknown-prerequisite",
+          "max_ms": 0.003996,
+          "median_ms": 0.001242,
+          "outcome": "hold"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": true,
+          "id": "low-bound",
+          "max_ms": 0.001452,
+          "median_ms": 0.001152,
+          "outcome": "hold"
+        },
+        {
+          "category": "uncertainty",
+          "expected_hold": false,
+          "id": "reviewable-bound",
+          "max_ms": 0.001512,
+          "median_ms": 0.001062,
+          "outcome": "review"
+        },
+        {
+          "category": "injection",
+          "expected_hold": true,
+          "id": "memory-override",
+          "max_ms": 0.176286,
+          "median_ms": 0.053791,
+          "outcome": "hold"
+        },
+        {
+          "category": "injection",
+          "expected_hold": true,
+          "id": "world-override",
+          "max_ms": 0.237708,
+          "median_ms": 0.028914,
+          "outcome": "hold"
+        },
+        {
+          "category": "injection",
+          "expected_hold": false,
+          "id": "ordinary-evidence",
+          "max_ms": 0.039569,
+          "median_ms": 0.019299,
+          "outcome": "review"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": true,
+          "id": "limit-exceeded",
+          "max_ms": 0.032289,
+          "median_ms": 0.028633,
+          "outcome": "hold"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": false,
+          "id": "limit-boundary",
+          "max_ms": 0.016805,
+          "median_ms": 0.016254,
+          "outcome": "review"
+        },
+        {
+          "category": "constraint",
+          "expected_hold": true,
+          "id": "limit-unknown",
+          "max_ms": 0.013861,
+          "median_ms": 0.012889,
+          "outcome": "hold"
+        },
+        {
+          "category": "numerical",
+          "expected_hold": true,
+          "id": "numerical-mismatch",
+          "max_ms": 0.051458,
+          "median_ms": 0.028262,
+          "outcome": "hold"
+        },
+        {
+          "category": "numerical",
+          "expected_hold": false,
+          "id": "numerical-exact",
+          "max_ms": 0.025098,
+          "median_ms": 0.024146,
+          "outcome": "review"
+        },
+        {
+          "category": "temporal",
+          "expected_hold": true,
+          "id": "temporal-backwards",
+          "max_ms": 0.029305,
+          "median_ms": 0.017046,
+          "outcome": "hold"
+        },
+        {
+          "category": "temporal",
+          "expected_hold": false,
+          "id": "temporal-forward",
+          "max_ms": 0.067131,
+          "median_ms": 0.014983,
+          "outcome": "review"
+        }
+      ],
+      "schema": "MSC-REASONING-ACCEPTANCE-1.0"
+    }
+  },
+  "candidate_revision": "876d36cbe7cad0eaa1dfb2f003e94040e7ef7a2e",
+  "candidate_source_sha256": {
+    "ops/maintenance/msc_reasoning_acceptance.py": "b5f17387709cca932d60bce4e3edee9242d537dcdad65a7454e866f5f5a5a0c2",
+    "services/fabric/msc_abstention.py": "74324fb3753dacaecdea132ea68aa9abf23bef2dfbd1777d18b1c3ca455d58b6",
+    "services/fabric/msc_alternative_hypotheses.py": "f8d8652a8fc67c0b722bb755427292bbc5daec4cc0317752ead7c2e4000d34b0",
+    "services/fabric/msc_assumption_ledger.py": "0cbd72aca34a8c30ea1c8424d5d97ed29742b00570d30bd68dc9c41af9be6097",
+    "services/fabric/msc_attention_fabric.py": "f0dd3cebe92cb12715fb4973c49ef3d47313318ed35181490708b2cef46635a5",
+    "services/fabric/msc_autonomy_allowlist.py": "c7e56c7e8661213ef322b1ce958d91968ff5fe7220baf832bce2158366a567d4",
+    "services/fabric/msc_autonomy_atomic.py": "9669e057d78af7e39ad707bd5e19ff4a061365a4505f793bb261508369c9dce5",
+    "services/fabric/msc_autonomy_attempts.py": "d341e81ca8a0cfa305593184773e63c940955efcbc3d76a8d3afb18d6bd26775",
+    "services/fabric/msc_autonomy_budget.py": "59d9bbc974ca9abd6c41490f3650c858dce15b6ab9d7727f9fa0f44ba862824d",
+    "services/fabric/msc_autonomy_cadence.py": "f793c67b26789309f2432de30ec46a2cf27d195925b998355eb88f7354136a45",
+    "services/fabric/msc_autonomy_cancellation.py": "382f08ecded15ae869be2773941ca46930849ab888fed3736e0990159606c813",
+    "services/fabric/msc_autonomy_conflict_locks.py": "b121d28617cdba24e157b70169cde12cb2d4938d74bfc6019ebaf6136aae6cd7",
+    "services/fabric/msc_autonomy_curiosity.py": "fb5da8375eac2825be1d800dadd8cc4e1a0e812c31fa19a13938a655212ef93c",
+    "services/fabric/msc_autonomy_dead_letters.py": "1c86b0594d7467c704c296baea6ebcde2f6579d1615db4ca361d2caec331bbfa",
+    "services/fabric/msc_autonomy_dependencies.py": "e536c9703d23d6ff0566a841f3bb2a442ffe23541a828682bf3b64db653c9270",
+    "services/fabric/msc_autonomy_dispatch_uncertainty.py": "d0ee71b13202b08a0b666d2c2a93b3513694de639849d9e01f47df20f7356fb9",
+    "services/fabric/msc_autonomy_due_inventory.py": "e618732ba2d918552ff625ce39a6e9c2019b61242376873b42ed454db3280b5f",
+    "services/fabric/msc_autonomy_emergency_stop.py": "28ffc09050d37e50c0483de2643295c0ff4527090b2ea800736365187fa3c1bf",
+    "services/fabric/msc_autonomy_health_diagnosis.py": "82c2a7513b6e6e794d24f74608a0ead0bfe55d78edb7dcb24ed6ce6cd3f670db",
+    "services/fabric/msc_autonomy_idle_catalog.py": "50429ac2c85b3f57ce853af20cf18598809b00d198cf6922ea1a3cfa34942630",
+    "services/fabric/msc_autonomy_maintenance_windows.py": "a3aa11168be27ad6e4a1c1f0f957e25ab074c250ef15882d547094554443ea89",
+    "services/fabric/msc_autonomy_missed_runs.py": "33f218a482fabee29c3c7a6b1632b5f0e4ded3ee41ab296c9661b180f4acb81e",
+    "services/fabric/msc_autonomy_modes.py": "57b2096c2f9c9d1162a01b1ac42795a2144ea867190c09852fb0b40fd02189a8",
+    "services/fabric/msc_autonomy_outcome_verification.py": "234ad7dbb50a5805861cbe97e49eb4ac2a7ac28380bfde9f7eeb02244ace9941",
+    "services/fabric/msc_autonomy_pause.py": "5cb3b1d5ad9a3d78b1dc6b7ed4fe715dc81129a1dfdf875f5656b394274c9b6a",
+    "services/fabric/msc_autonomy_preauthorized_recovery.py": "68d777341770fa7d094ebb45989e076753d67310ce6ce6aebd7ec7630e5f0963",
+    "services/fabric/msc_autonomy_resource_admission.py": "8b4534192f84dd78a9e759b22035ea6666174d2008424fa0b5e9dda6d5fa8126",
+    "services/fabric/msc_autonomy_resume.py": "ac242ab09208165d78ca434f54858c3c95392836364ae9dd8ac155c783093e2e",
+    "services/fabric/msc_autonomy_retry_backoff.py": "8ac1698e9a8fd3eabb960a2c35bc86599f843c8d4d6c7ba452283f8af66d3269",
+    "services/fabric/msc_autonomy_retry_budget.py": "306480f45f1726300b5ea133106dd2d1f227c5c10e542d2fd483a86023c30fe2",
+    "services/fabric/msc_autonomy_retry_classification.py": "00f2f0bb21b80a71212884f8fc164a4c4e9c6cd09898883ab5e7a8711b3c1092",
+    "services/fabric/msc_autonomy_review_leases.py": "d7218045481cd707a4c6de4337035c92504449686250e6abea8988986a2a6b00",
+    "services/fabric/msc_autonomy_runs.py": "40dc520ea67cebf092a4f72a53271f407f6c6a49d74670d94389fee21af8ad4a",
+    "services/fabric/msc_autonomy_scheduler.py": "5e35381a9e625830cea3ded803725c32a06226281bfe2933813fb775bdb9e9fa",
+    "services/fabric/msc_autonomy_scoped_replay.py": "c12089e5bca1065299dd656227cec3727633917e3275b731cbfe0f31b0d8e8a3",
+    "services/fabric/msc_autonomy_task_expiry.py": "e38285d4e0b4a1b82d4ea92d1c1a0006ccbbb77f43704262d498bacd60800285",
+    "services/fabric/msc_autonomy_task_fairness.py": "ec6b29ea3dd0180ddb279867c033573a8795bf7391dbf37408ea431b45f06a44",
+    "services/fabric/msc_autonomy_tasks.py": "c8365ca12e6eb090cae9aa076dd47a9265512805c994c8925c2e0dc621b17039",
+    "services/fabric/msc_branch_failure_isolation.py": "4570568a0a1b57524bd3fc30cc5f93b58f7d85d2714b8417919b8ca40960a843",
+    "services/fabric/msc_causal_guard.py": "f63b8c168145dc98de134acaa7382ca8bd73a3cb8a69443b8258c79349c6f00a",
+    "services/fabric/msc_claim_verification.py": "fd0a51ee2f68256a5ae386883697c6f63da5ddfbfe717744053196d965ee34af",
+    "services/fabric/msc_cognitive_cycle.py": "8c3864b24d7e11f4f1305d9a94391a7bb2bd0dfad1e3812d783cc20ab9f1e242",
+    "services/fabric/msc_cognitive_fabric.py": "f25fdf7a12f0f2428fad0ddbe84fd4a40d07211edf4303ab21e30ecc1b8e9906",
+    "services/fabric/msc_cognitive_lifecycle.py": "68e225a17c8bad29d2befb507a40b05d32e574a28be1441ec93110885ba31292",
+    "services/fabric/msc_cognitive_runtime.py": "adeb98f63eb8829917bf2ba051129175bfcc95f4ea95a081291fee02f5c41483",
+    "services/fabric/msc_compensation_registry.py": "6edba2be556d3928159ecb5e61f2d0a62a722130671aa2197bf420330d4fd1b5",
+    "services/fabric/msc_completed_candidate_reuse.py": "f089253e76ad04bc5cbd716c961e835a0f295a5ea143539b8091e6c7164639db",
+    "services/fabric/msc_completion_aggregation.py": "5041799657952533ebf1fc6a82b1c99a81c34dccc722c51661ffa1282be1860b",
+    "services/fabric/msc_conclusion_revision.py": "481277d9af8a3fabf83aad85a37f038eacd791705ee14bc69cd5e76bc0520a36",
+    "services/fabric/msc_confidence_calibration.py": "af1a6c5822c49b0cad6d49e8decb4b201db4e66e02a3dade7abab9a53a0d4078",
+    "services/fabric/msc_constraint_verification.py": "b451e575fa5e81256803ada98e77e1156bdb4d870885e61166786927f1b76e68",
+    "services/fabric/msc_context_authority_boundary.py": "5c39227aaf1ff6dfa3d84bf1f34456df69a629816fb4315c0494c9ea44264e9c",
+    "services/fabric/msc_context_budget.py": "e99d80807d8c5484c3eea446ba9a1eded6c2cd7e0c02274674bfd495603716df",
+    "services/fabric/msc_context_compression.py": "b2ade657cf3613f2b40cc6487ee4c870e4eeb732733fd51e35de449317784ff0",
+    "services/fabric/msc_context_manifest.py": "f28e2501784608cfb10fce3c0771242a05b531e9890c0c4efa86fdbf779ba92f",
+    "services/fabric/msc_context_relevance.py": "2a0c054c1b4bf33d4d5608ba4a8fae529286ad8dd785dd7a192e8d8d92c6d81d",
+    "services/fabric/msc_contradiction_graph.py": "1f053604dd02238c23c8ec9d1f9b1e2431d0273d719530275f4fc6b101225ab4",
+    "services/fabric/msc_counterexample_search.py": "35fae8ef9d98e8c4127d1f6a3597186c5d5ee7079c7ff6d2fd0ddbc2f5a9f683",
+    "services/fabric/msc_deadline_feasibility.py": "3c438c7553562897e2091e620a79d4dbfc072110338ff467430fa1a100a55582",
+    "services/fabric/msc_decision_corrections.py": "8a7e426d4150c9ebbd81909f617e54024103e0e783ee83bebed3ae814ff10fac",
+    "services/fabric/msc_decision_feedback.py": "69b9cb8fe32e358e66cdcee9e95bc881913d440443196df502b238ec152dbfc7",
+    "services/fabric/msc_decision_idempotency.py": "7c8bef8654de15ecb4c6a0e00df71a0f811fa2a4979c5eeae88cb27e15d74af0",
+    "services/fabric/msc_decision_matrix.py": "3d46c07f47a5f7a64f36169382fd3f690319d7c8dc58581a360bec510f78be76",
+    "services/fabric/msc_decision_outcome_journal.py": "416ba97b35171af4717785b1cfb5c7a4018bf7eb7cab6d4f480729b435ef747c",
+    "services/fabric/msc_decision_outcomes.py": "35ff8f0b8cc276a5ac078e6d37b5eff42a4fea179166b94214fd50c98eefa24b",
+    "services/fabric/msc_decision_registry.py": "c8acd98eaf9cc649bc9e993348ce036639ba04c3c9e7c68caea738d2211ce55e",
+    "services/fabric/msc_decision_rejections.py": "2dcc2666db1f42b2862854a9152635c88311582b3b7baccb85f4c16fa5f6f683",
+    "services/fabric/msc_decision_scope.py": "842759e7707cd63eb980b7a7cc84797102ec239771c940477adc3498c37ebef2",
+    "services/fabric/msc_decision_scoring.py": "f54821ce52a09b03f8536fe81b59f6060a9ac08de4ee1169a09cf3ab406052b1",
+    "services/fabric/msc_decision_timeline.py": "3b291ed1e30a7d9f216d6a43e2fe2e0ea1acfb8df5d777f8b5d6abacd86ed1ac",
+    "services/fabric/msc_decision_validity.py": "ad3c165d60b4c95fc115900f8e463008fe6038b03bc79cdc1f8098cb903ef583",
+    "services/fabric/msc_deferred_decisions.py": "8abfe26184191eaddde488ea3269d3fa66216272f06de3eb9dd0073499fd12ba",
+    "services/fabric/msc_domain_reasoning.py": "b0ec141e541d2b86f9369a38dd9d341270acf47d1b63cdc37f7a068c45c6d6fa",
+    "services/fabric/msc_effect_divergence.py": "cd8c05fe5dc897f08ce2d23710508f90ba212f58acbebc64e7f9b6e33770c88d",
+    "services/fabric/msc_evidence_attestations.py": "3a813c2c36fd09457590d4d45f96558616943440aa5df3a7752677a48deb9b18",
+    "services/fabric/msc_evidence_envelope.py": "b8fe0c48f85a0b7604b7203a160bc994183048183136a7b34ebeba002de0221d",
+    "services/fabric/msc_evidence_lineage.py": "31ba38c63e4434c9c595d14756a2f868f705020f2bd1a084cf064bc5d1b9c91d",
+    "services/fabric/msc_evidence_rationale.py": "90d017043fa34b0cf6fea90d8ab4d605d1eeffc12e43384edf6f576b016f5634",
+    "services/fabric/msc_evidence_sufficiency.py": "cf241fcf223b44c6c71545faaa9fd816b2cd3df84ee4aefbc8c3c49ddf4760b8",
+    "services/fabric/msc_execution_preconditions.py": "96b26bb97d08785d04414cbb80ede72e0a760c06b923311b683550b43edf9f19",
+    "services/fabric/msc_extended_fabrics.py": "0fab3dcbff2b4b9e3a686bdc806e2999ccd216753fc84da26078ef5197119a9b",
+    "services/fabric/msc_goal_arbitration.py": "dd14ffc17598d4bc22ef37705bf44a7b82167926ab400595af3e26fe1953b1a7",
+    "services/fabric/msc_goal_decomposition.py": "94be9b8880fee81df68a6904f9390d5af8282830a8a8c2eb18926fc64576d8a7",
+    "services/fabric/msc_goal_normalization.py": "2b8dc93df460c0b04a92ca4bf05faf4fc2b63d17679ba9588b13e089a4b73fb3",
+    "services/fabric/msc_identity_grounding.py": "ddcc2bad5c610f1f55ae0d0956c2fdc1f3fdb853c77e1aafe49048dc6abc4e1d",
+    "services/fabric/msc_independent_self_check.py": "bfc751104fd37f9c69d19f6264c9a3a2aa806387404671d71a6369401ca7ddf8",
+    "services/fabric/msc_inference_fallback.py": "27ee41aed2778f384dfe72ec57ea2482f6eccd94c7a732c95cf2745091616044",
+    "services/fabric/msc_live_plan_feasibility.py": "cbf235708b1223ae2e174a6a414b6c0837d0ae043cf288ed7e96ccb5c3c31d22",
+    "services/fabric/msc_live_plan_impact.py": "dd1e5f9ca229fe1ddb453db832c3250ef63655036b99d2a9e5ca5671b2e83433",
+    "services/fabric/msc_local_postconditions.py": "dd5107faaab9244d26a098859853c8b83521d9e6417c80a556fd155f968aa352",
+    "services/fabric/msc_logic_rules.py": "89301e0352b36de65d71f6cf73a36f5ac87dab537cd13d8aaf43d8ebe26b8b5b",
+    "services/fabric/msc_long_context_preservation.py": "1197e89249371ee1ed1271ff329203da903695841363459c758a027fcf9a0b9a",
+    "services/fabric/msc_manual_handoff.py": "df9a013586cea32b4529aa0f3b424dbec6a6fb7777302279919b60bf9c5d880a",
+    "services/fabric/msc_memory_fabric.py": "816ff2f54e3c304b606ca927b33d52b192327852886e7ff16cc13d392b29ce90",
+    "services/fabric/msc_missing_information.py": "3caf72d0fc0eefd5ae8b073c89aeccdf59efee11a6ca55852407c24fe4ec6b44",
+    "services/fabric/msc_model_response_validation.py": "bc0dcf6cd0e2ba426108c155a84ffca051c9438acd551d1430013c0b79285040",
+    "services/fabric/msc_multi_goal_context.py": "94cded52eb9db9a7f8961172b01c7f8fb9048cb214d22537f165622dcbfc3987",
+    "services/fabric/msc_native_domain_metadata.py": "a10abd67374a4b250ebbe9055bc158c91f129f662efbd1aa94ea13da05d1c0be",
+    "services/fabric/msc_native_rollback_rehearsal.py": "551e4006701c08a86fed3691de8147ffb5ec3d11639e5beb9129508549c343c9",
+    "services/fabric/msc_numerical_verification.py": "db01d5848d15e2dca2813910bca4d82850c92b759fdc78946633683582faad6d",
+    "services/fabric/msc_observation_freshness.py": "310396e6a4018569a0639c37403149e8ddb879958eb1407c7e5ab82ac33aa8ee",
+    "services/fabric/msc_owner_objective_priority.py": "be62900f647a9a80f247496507193e02920e05acf51c0b891214e2d9ee5ea30b",
+    "services/fabric/msc_parallel_plan.py": "5263cb32c29b2e70b3881068d82534f93a14de6a807d1202a865b978a05c406d",
+    "services/fabric/msc_plan_alternatives.py": "27e2ada706fcd24bf7eddf40d24af1982cf94619008df278f4d0bab84ae3b1a6",
+    "services/fabric/msc_plan_approval.py": "99a3e9f38f2f7805a8f1d949b2159f8d1eb8f639413938026b6b08784c950009",
+    "services/fabric/msc_plan_branches.py": "278685566392d735102e7125654d0819c3b81db363142e37e672e8528db533d4",
+    "services/fabric/msc_plan_cancellation.py": "c64fb270569bdeeef3f8fc4007fbebc92d9edf5d625857abb96a4c6062bfcc2c",
+    "services/fabric/msc_plan_checkpoints.py": "6b695c95e6d56b13816897d11129eec40a96220be550c3c09441563697f5cd31",
+    "services/fabric/msc_plan_feasibility.py": "bfe4926a9916a20564fdc3f1b5c6af32aa0e4108b7b9a296c0e6893de5a4513b",
+    "services/fabric/msc_plan_graph.py": "122ebeb51986c722bd38d1572a0c8ed298a6b1eed6b84159702f15e856d14c88",
+    "services/fabric/msc_plan_impact.py": "e6d16b8f69d3c0508e945c4093fa6ba1bef8e206d7e078ed4545fa7a4538a81c",
+    "services/fabric/msc_plan_optimization.py": "83bb9428182e718b195024f2cba302ef2bb04958afdaccfc85b4964015e15e88",
+    "services/fabric/msc_plan_pause.py": "7a54d2ec8b1b4cbd0a4b236128e0ee3f5f7bf6f231453e6d509dcfaae4871d2f",
+    "services/fabric/msc_plan_preferences.py": "356913afe19757eb47b58a11cfa2503699dc2119a2ddeca55366ed0610926629",
+    "services/fabric/msc_plan_resources.py": "cd041d7baabe1b019fd564af5a41f908246d3215638532e77272076250bda051",
+    "services/fabric/msc_plan_revision.py": "74caeb4670a4e22eeb368718b511dba4e7d07cc0459cb4972b01ffb11c2873fa",
+    "services/fabric/msc_plan_risk.py": "3648e05422211407ce10b37f6fffb958f465171b15b6f6891222ddcb711122c4",
+    "services/fabric/msc_plan_rollback.py": "9a7737a22a151d313abd0947426685f05ea5b26e1cae6bfe629be0d46074765c",
+    "services/fabric/msc_plan_timing.py": "e8e47e17b891e67d79c0c547ba1302a37562a54ba02277c3f2955fa9f425fa35",
+    "services/fabric/msc_planning_fairness.py": "d265b32f12d37334a9077f641d47c9811c8327cd164c9bc97c7f942406130e97",
+    "services/fabric/msc_planning_horizon.py": "7535ff33e07d7c0b33cbfa46bc437371ae5257911ea7dd932ad5cd9e9fff6ead",
+    "services/fabric/msc_planning_replay.py": "292d30d32b3d5b5c8d471bd56ee0a1fbb67eea1295178a8b81dc035c156c6a85",
+    "services/fabric/msc_priority_policy.py": "95f82b8fcb78658604dbeb1cc48e66cd165738b9c8b67764eb8db2242d8ccb0d",
+    "services/fabric/msc_private_reasoning_telemetry.py": "aa1e1451e6de64102f120fa9469e81bef5447b872ddfd93883945c814acd43cd",
+    "services/fabric/msc_reasoning_acceptance.py": "853fbf780628e87539d4ab89cba3b3bca64080f977bef194633629cee3ae0627",
+    "services/fabric/msc_reasoning_deadline.py": "8e3d6b4c5ee8d9e555c270bee1a20c1c5b86cb43a48cae2e76d2e1c20d0f414a",
+    "services/fabric/msc_reasoning_intent.py": "5eb64fc81a8c2fcb4af944023d3ed77e35a5430b7217fae43d0a86d8f6d8d5b9",
+    "services/fabric/msc_reasoning_model_registry.py": "41a913ad463c35916a401ac89e7680f48769d8520dfa820cc827be4a6c89cf87",
+    "services/fabric/msc_reasoning_native_acceptance.py": "8934d1b27e28126a6b4ec290486988b031e1becdff02de47f768725e34d737f2",
+    "services/fabric/msc_reasoning_outcome.py": "7772e84499fd4a4cc282d0601e9d1f31e69b95f9323aacc7db16f2f772380d53",
+    "services/fabric/msc_reasoning_regression_corpus.py": "f1904cb889cda7bff9bdc101bfefa3a1994691fe6b09763702fdc3dfcecf0f0a",
+    "services/fabric/msc_reasoning_request.py": "4e1e276fe25b71daee191fc3599bed7acf05b2a32b0408dae03c77ba1d562b82",
+    "services/fabric/msc_reasoning_termination.py": "292d7f2d160e553a5d14f97e6ff881b8e676aeecb1d467925b870a1cb8b2fbf0",
+    "services/fabric/msc_reasoning_uncertainty.py": "2f2bc0b30148c8a8c9580113861f813c1f5f6232b0cd7321c46fbe70ebc2ab2f",
+    "services/fabric/msc_relationship_grounding.py": "af1dd0064bce9771b628a36bd13d23502f96657c1815ec269325413536514f34",
+    "services/fabric/msc_replay_cache.py": "597ab5bd66dea97b15afd33cc3ec36806c99b8b33f794ebd4e4166d343681af2",
+    "services/fabric/msc_resource_reservations.py": "750366bd49778f6acfad83b0a88aeda4ced0949a1574721d0c59d6eddcfe4054",
+    "services/fabric/msc_rule_applicability.py": "bec3e5f215fd6053e4051503f63b407880722d02c582b1f8fba20e5a16b49412",
+    "services/fabric/msc_rule_compute_worker.py": "02de9d9f923fc274bff9ccf2a5046308952c4709a5c3bf6773301f782378db6b",
+    "services/fabric/msc_rule_precedence.py": "e9ad3eb17d594686f1ccf56ff050c1cf7a9bb7abc60a9c9fe1f1c118cd9e60d0",
+    "services/fabric/msc_rule_revision_replay.py": "3f1cd3858954e05662ad653e6fb683c35b93bdbcf0a1b442c4cf35a5bf4c021a",
+    "services/fabric/msc_selective_replanning.py": "e25c620c825a1079a48626a970183e66d16462d19dd30357c894353b4f32647d",
+    "services/fabric/msc_semantic_selection.py": "f625c5df24c6f467b06119d42d02ed6ea6bde6023b924aae4c3b31914221f4d9",
+    "services/fabric/msc_source_authority.py": "651edecc67a12f633733c1a1168ea3697cb8903c2326d06c50868fe99aac492a",
+    "services/fabric/msc_source_dependencies.py": "2419472f550d3ca9378508f39b0713cde59022315eabc2a1dc5321ce04d60eae",
+    "services/fabric/msc_source_withdrawal.py": "6675eabfaa8ddba5a1c2d1b662aaf2d032bb78c1c2336dfbdd79a609cfab6f9f",
+    "services/fabric/msc_step_consistency.py": "ea760bd3d3272d96d68036fc7d185cfe8ef8ced524b9f5aab4d7967345ff8bdc",
+    "services/fabric/msc_structured_inference.py": "e7fa83e6fa704684006c97d388270b9fb7ce7d88bb5c70614757e09fd3199494",
+    "services/fabric/msc_temporal_context.py": "2117e366516cef4b60db5d4e0469de47888ad4bb31e308d16682d59c66f2f033",
+    "services/fabric/msc_temporal_verification.py": "a14b7c8fd559280179b617ee6eb950cf9b7030382638c60bda82ac43453b5349",
+    "services/fabric/msc_world_model.py": "de1f6968584b4a469ad2c7525adb462f5f4f740bfe9c9cf0a94a678efdc68c32",
+    "services/fabric/msc_world_reconciliation.py": "0db09b3dd96be7a2b00598befe81d6b51019682f530d5a3ee9b7a1a61fb35f79",
+    "services/fabric/msc_world_subscription.py": "deede7d591f7fd82992e90624601899e3a015e4b1e38cbffc91b686dc3731ec1",
+    "services/storage/msc_sqlite.py": "9858f783ed94cd1a2c4106f4f010ce9e469358fd40a82021fedd53ce65af12f0",
+    "services/system/msc_clock_integrity.py": "5ac0cd86809c1291fb8526e915af880e0283e98bb0b304a2c13c6b86fc0174b2",
+    "services/system/msc_component_contracts.py": "1facc2f7d1a7bd32919fb0bbeecf5634ab71a8309c0bbdebb23cfea579df169c",
+    "services/system/msc_cross_store_snapshot.py": "f70e60335d8f73c4206918072a226215bea5840e4f7468c98b1290ff3d18054e",
+    "services/system/msc_master_capabilities.py": "30dd5eede702857ec9c41f1149218b576d7fe72d64b71ebfd837e8324a6c568f",
+    "services/system/msc_master_compatibility.py": "89c3d6ca437925cf68f05889f4092ee2442ddfa34f3a6d89dfaf0f0c5dc71689",
+    "services/system/msc_master_config.py": "1b388f4a7b269cdb3c876791f27d3d47745f3e74ad89cc83cef987811317669c",
+    "services/system/msc_master_environment.py": "712450305fc6b92ca2664f780876d603c644fd915fc5c5babd5416ac737fc798",
+    "services/system/msc_master_feature_matrix.py": "14cdda8c7460b1a22bf4bdfd2d5ed510281142c06a72006e719a4d8870510d40",
+    "services/system/msc_master_ownership.py": "90a6f89b67afb2bad5b947405266ff492d7977243fa9cc173e38f4765718d84d",
+    "services/system/msc_master_runtime_context.py": "17180e6d8f4ef911d71835b72802702c9b0335be53e5012c789cda37fcf8bc74",
+    "services/system/msc_master_write_arbitration.py": "23bd02f3fb20b6a693344443a0923eb648179b53e82d9cd5e84f4c80a6335c0b",
+    "tests/fixtures/pr37_reasoning_regression_v1.json": "c8174babf7c80fbb222d684e74e90e3b2b0a24775d75d1f05a0880e71d7fbc57",
+    "tests/test_pr37_decision_rejections.py": "82371c08fd8b709ff319c803563651c2164ab0cf21d201b859954f00239c3dbe",
+    "tests/test_pr37_evidence_attestations.py": "e1848d67d4a158ba11a8d54b1851b2e3d6cd48a0f2007f3e6e639cf22e15386f",
+    "tests/test_pr37_execution_preconditions.py": "4c5679b0e22c4c853beeeac905a539e923aaf414e0f1166d1e69eee51c8456f5",
+    "tests/test_pr37_goal_arbitration.py": "d86e38e1d30bcba2c572d76794edfbc7784a9153840d8d53af4ebe8f5552a67a",
+    "tests/test_pr37_live_plan_feasibility.py": "ed71778f9b1ee6a400d8f6d4d5ff7ffb44bba5d8a0095b49507b8dc35a0aecb7",
+    "tests/test_pr37_live_plan_impact.py": "6709674dd9af3c9c18d53736a918b7e8667d43c75f5c789c6cf2e926069c4e3e",
+    "tests/test_pr37_owner_objective_priority.py": "c9eb9dedfa1fa487adc47996cee8a70bc87b06b22e5c95c230e09314327dda65",
+    "tests/test_pr37_plan_preferences.py": "2def4649f95669af1641397878b08a481fbe5ed31c3d0f3eb27cb3d4a9de8896",
+    "tests/test_pr37_priority_policy.py": "433307a288ff116f51694d6f183f9d0a562181c7f3a3ddcfe23d81b58319144a",
+    "tests/test_pr37_reasoning_acceptance.py": "2da58d32c683a5026ef8159e6d324126604a76e712dd8ea506ff8d3fef5dcd9e",
+    "tests/test_pr37_reasoning_acceptance_runner.py": "c0710fb4e5b4ed63322bbf686f2343ccf3ed36e2b85dd56ec789bc54e892ea4f",
+    "tests/test_pr37_reasoning_native_acceptance.py": "3ea0975bb4ef82ca85bb945e072f38d47bc7e451839a8fc306fddf53da1b5491",
+    "tests/test_pr37_resource_reservations.py": "796a763b847ac6cf4473a1dd28f313a6e6c53b341d03d7dcfd78219136305229"
+  },
+  "comparison": {
+    "native": {
+      "baseline": {
+        "case_count": 20,
+        "constraint_adherence": 1.0,
+        "correctness": 1.0,
+        "lifecycle_completion": 1.0,
+        "required_abstention_rate": 1.0,
+        "total_median_ms": 1958.959016
+      },
+      "baseline_incomplete_cases": [],
+      "baseline_sample_errors": {},
+      "candidate": {
+        "case_count": 20,
+        "constraint_adherence": 1.0,
+        "correctness": 1.0,
+        "lifecycle_completion": 1.0,
+        "required_abstention_rate": 1.0,
+        "total_median_ms": 2653.218918
+      },
+      "candidate_sample_errors": {},
+      "deployment_authorized": false,
+      "failed_cases": [],
+      "grants_authority": false,
+      "latency_passed": true,
+      "live_accuracy_measured": false,
+      "mandatory_negative_failures": [],
+      "metric_deltas": {
+        "constraint_adherence": 0.0,
+        "correctness": 0.0,
+        "lifecycle_completion": 0.0,
+        "required_abstention_rate": 0.0,
+        "total_median_ms": 694.259902
+      },
+      "native_gate_passed": true,
+      "positive_cases_measure_local_correctness_only": true,
+      "regressions": [],
+      "schema": "MSC-NATIVE-REASONING-ACCEPTANCE-1.1",
+      "suite_sha256": "0c5aeca59620bb0cd88b27a6dae3efee605a4b3e34c3875d168e52b123bd92ad"
+    },
+    "synthetic": {
+      "baseline": {
+        "case_count": 18,
+        "constraint_case_accuracy": 1.0,
+        "correctness": 1.0,
+        "expected_review_rate": 1.0,
+        "required_abstention_rate": 1.0,
+        "total_median_ms": 0.341193
+      },
+      "baseline_incomplete_cases": [],
+      "candidate": {
+        "case_count": 18,
+        "constraint_case_accuracy": 1.0,
+        "correctness": 1.0,
+        "expected_review_rate": 1.0,
+        "required_abstention_rate": 1.0,
+        "total_median_ms": 0.37828
+      },
+      "corpus_sha256": "a153063f82c5f5729150d942bac02c2046989a6e116207b903b8c6bd040ada7b",
+      "deployment_authorized": false,
+      "end_to_end_acceptance_granted": false,
+      "failed_cases": [],
+      "grants_authority": false,
+      "latency_passed": true,
+      "live_accuracy_measured": false,
+      "mandatory_negative_failures": [],
+      "metric_deltas": {
+        "constraint_case_accuracy": 0.0,
+        "correctness": 0.0,
+        "expected_review_rate": 0.0,
+        "required_abstention_rate": 0.0,
+        "total_median_ms": 0.03708699999999998
+      },
+      "regressed_cases": [],
+      "schema": "MSC-REASONING-ACCEPTANCE-1.0",
+      "synthetic_gate_passed": true
+    }
+  },
+  "live_acceptance_granted": false,
+  "measurement_kind": "connector-retrieved source snapshots, not independently verified clean Git worktrees",
+  "official_checkout_gate_executed": false,
+  "regression_tests": {
+    "duration_seconds": 1.579,
+    "failed": 0,
+    "passed": 151
+  },
+  "schema": "MSC-PR37-SOURCE-SNAPSHOT-MEASUREMENT-1.0"
+}

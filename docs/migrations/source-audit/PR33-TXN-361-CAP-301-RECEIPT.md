@@ -1,0 +1,7 @@
+# Transaction 361 — LT-FS02-CAP-301
+
+Baseline 230db742e3e9ec845c0d1864c1c5fc40f7f9844f; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_ENACTED_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; line 601 distinguishes actually enacted depth from selected, selectable and observable depth. Added exact D_enacted provenance exclusion to shared evidence guard, merged-channel decoder, CAP-113 FrontierModel, CAP-115 InspectableDepth and EnactmentOrthogonality new-evaluation entry points before store access. No inferred enactment, consent, personal scoring, activity acquisition or state mutation. Eight synthetic regression methods authored, not executed. Decision: exclude personal enacted-depth authority rather than reproduce behavioral inference; ordinary explicit enactment evidence is not classified by these labels alone. Existing receipt verification unchanged. Unlabeled provenance, direct writes, historical records and other downstream paths unaudited; original depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-361-CAP-301-RECEIPT.md`. CAP-302 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, line 601. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297–300 exclusions preserved. Other frontier dimensions not implemented here.

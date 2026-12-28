@@ -15,11 +15,7 @@ Important docs areas:
 
 ## Documentation Index
 
-Primary documentation index:
-
-```text
-docs/documentation-index.md
-```
+[Primary documentation index](documentation-index.md). See [planning and roadmap](planning/README.md) for active draft scope.
 
 Required documentation folders:
 

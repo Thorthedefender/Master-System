@@ -59,7 +59,7 @@ class IdentityLearningFoundationTests(unittest.TestCase):
         learning = (REPO_ROOT / "apps/master-system/web/routes/master/learning/index.html").read_text(encoding="utf-8")
         self.assertIn("Human Identity + Self-Validation Fabric", people)
         self.assertIn('data-route="/master/learning"', learning)
-        self.assertIn("candidate before authority", learning.lower())
+        self.assertIn("semantic promotion reviewed", learning.lower())
         self.assertNotIn("page shell only", people.lower())
         self.assertNotIn("page shell only", learning.lower())
 

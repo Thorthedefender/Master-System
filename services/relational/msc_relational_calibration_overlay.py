@@ -13,6 +13,20 @@ import json
 import uuid
 from typing import Any
 
+from services.ingest.msc_source_tier import (require_no_halo_icon_only_authority,
+    require_no_personal_recalibration, require_no_personal_receive_frontier,
+    require_no_personal_r8_adjacency, require_no_personal_r9_choice_topic,
+    require_no_personal_rc_initiation,
+    require_no_personal_rc_escalation,
+    require_no_personal_high_r_reciprocity,
+    require_no_personal_expressive_high_r_initiation,
+    require_no_personal_c_to_d_stage,
+    require_no_personal_c1_partner_viability,
+    require_no_personal_c2_emerging_behavioral_selection,
+    require_no_personal_c3_durable_behavioral_selection,
+    require_no_personal_c4_unofficial_bilateral_partner_role_frontier,
+    require_no_personal_d_durable_enacted_partnership_stage)
+
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
     now,
@@ -190,6 +204,21 @@ class RelationalCalibrationOverlay:
         scale_max: float | None = None,
         actor: str = "calibration",
     ) -> dict[str, Any]:
+        require_no_personal_d_durable_enacted_partnership_stage(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_c4_unofficial_bilateral_partner_role_frontier(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_c3_durable_behavioral_selection(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_c2_emerging_behavioral_selection(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_c1_partner_viability(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_c_to_d_stage(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_expressive_high_r_initiation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_high_r_reciprocity(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_rc_escalation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_rc_initiation(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_r9_choice_topic(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_r8_adjacency(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_receive_frontier(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_personal_recalibration(source_kind, measurement_architecture, source_ref, node_key, coordinate_key)
+        require_no_halo_icon_only_authority(source_kind, measurement_architecture)
         self.store.get_relation(relation_id)
         node = str(node_key or "").strip().upper()
         coord = str(coordinate_key or "").strip().lower()

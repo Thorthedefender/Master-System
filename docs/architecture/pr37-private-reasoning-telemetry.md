@@ -1,0 +1,3 @@
+# PR37-099 Private reasoning telemetry
+
+Process-local bounded ring of at most 512 completed/incomplete lane samples, expiring on access or append after 24 hours. Monotonic stage durations and fixed outcome codes only; no request content, run IDs, source IDs, exception strings, or persisted telemetry. Core/executive nesting retains separate timing; executive context includes the nested core duration, so totals must not be summed as end-to-end latency. State exposes aggregate counts and total/max stage milliseconds only. Six regression methods. Existing audit records and other subsystem diagnostics are not removed; preflight failures before native run scope are excluded. Retention is lazy and restart clears samples. No schema migration.

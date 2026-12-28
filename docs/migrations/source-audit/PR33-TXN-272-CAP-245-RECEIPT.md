@@ -1,0 +1,9 @@
+# PR #33 transaction 272 — CAP-245 / LT-AUDIT-MIG-245
+
+Disposition: BOUNDED_NATIVE_AS_OF_TANK_METAPHOR / DERIVED_RECEIPT / ACCEPTANCE_PENDING.
+
+Source contract: Learning Thor 2026-09-17 Architecture Refinement Addendum sections 2, 3, 14 and 15; Audit continuation volume 02 C04/C12. The source explicitly distinguishes settled sediment/liquid (durable floor), live liquid (live state), vapor (telemetry), geometry (historical topology), valves (selection/gates), resistance (modifiers), lid (construction frontier), and expansion (new topology). SettlementDensity, FloorConfidence and FloorLevel remain distinct. No amount of vapor implies positive state, selection, enactment, or consent.
+
+Implementation: `services/relational/msc_fuel_tank_metaphor.py` projects only named same-relation snapshot coordinates and a separately scoped, native CAP-114 VaporField receipt after integrity verification. Missing explicit values remain UNKNOWN, including absent settlement-density/topology/gate/modifier/frontier receipts. Snapshot values are as-of records, not certified current state; independent source horizons are never merged, and no numeric ordering or promotion is asserted. Earlier installed-floor carry-forward, source-time alignment, and full live/source-project parity are not supplied by this bounded adapter. No private state, permission, or historical measurement is inferred. Confirmed append-only TIER3 derived receipts are idempotent and hash-checked on readback. The guarded POST requires an exact envelope and literal confirmation.
+
+Validation: 15 isolated SQLite fixtures authored in `tests/test_fuel_tank_metaphor.py`; not executed here. Full native/runtime/API and source-project parity, acceptance and prior batch verification remain pending. No GitHub Actions requested or dispatched. [skip ci] commit. Transaction 273 is explicitly out of scope.

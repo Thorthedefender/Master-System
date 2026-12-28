@@ -1,0 +1,3 @@
+# PR37-121 — decision scope preview
+
+Exact bounded per-step World Model entity IDs only; wildcard, duplicate and over-budget declarations rejected or held. Distinct requested IDs are counted against a cap of ten, and matches are limited to already retained fresh objective-relevant legacy-scope records, never new arbitrary reads. Receipt binds native world revision and stable retained projections. A changed revision (including insertion) or projection invalidates reuse. Existing live native source revalidation is still required. Actual affected count remains null: no capability-specific target inventory or effect adapter, project isolation, exhaustive scan or atomic dispatch is asserted. Partial. Seven regression methods added, unexecuted.

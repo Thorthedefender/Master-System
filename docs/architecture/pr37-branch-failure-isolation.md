@@ -1,0 +1,5 @@
+# PR37-130 — optional branch failure isolation
+
+Deterministic bounded DAG projection separates mandatory holds, optional holds and independent review-ready steps. Failed and uncertain steps propagate only through their prerequisite edges; incomplete prerequisites remain pending. Mandatory closure cannot be excluded. A synthetic model demonstrates partial completion when all mandatory steps finish but optional work fails; live candidate recovery cannot claim verified completion. Conditional exclusions and held predicates are included in checkpoint recovery. Native preflight retains all existing safety blockers. No execution or automatic retry is authorized.
+
+Partial: actual step outcome adapters, verified execution/partial completion and independent scheduling remain unavailable. Nine regression methods added; execution pending.

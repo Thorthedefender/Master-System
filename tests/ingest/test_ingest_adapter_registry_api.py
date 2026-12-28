@@ -140,10 +140,39 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                         "adapter-retry-job",
                     )
                     assert blocked["handoff"]["status"] == "BLOCKED", blocked
-                    api.DELIVERY.transport = lambda *_args: {
-                        "ok": True,
-                        "receipt_id": "adapter-retry-receipt",
-                    }
+                    # Explicit synthetic destination contract; no external network calls.
+                    import hmac
+                    import os
+                    import msc_ingest_delivery as delivery_module
+                    from msc_ingest_handoff_contract import SCHEMA, RECEIPT_SCHEMA, identity
+                    from msc_ingest_delivery_recovery import sha
+                    token="fixture-token-"+"t"*32
+                    signing="fixture-key-"+"s"*32
+                    endpoint="http://growth-specialist.internal/import"
+                    os.environ["MSC_INGEST_DESTINATION_TOKEN_FIXTURE"]=token
+                    os.environ["MSC_INGEST_RECEIPT_KEY_FIXTURE"]=signing
+                    os.environ["MSC_INGEST_HANDOFF_CONTRACTS"]=json.dumps({"growth-specialist":{
+                        "endpoint":endpoint,"capability_url":endpoint+"/capability",
+                        "token_env":"MSC_INGEST_DESTINATION_TOKEN_FIXTURE",
+                        "receipt_key_env":"MSC_INGEST_RECEIPT_KEY_FIXTURE","allow_internal_http":True}})
+                    def capability(url,payload,timeout,*,method,headers):
+                        assert url==endpoint+"/capability" and payload is None and method=="GET"
+                        assert headers["Authorization"]=="Bearer "+token
+                        return {"schema":SCHEMA,"adapter_id":"growth-specialist","authenticated":True,
+                            "mode":"HANDOFF_ONLY","receipt_schema":RECEIPT_SCHEMA,"atomic_idempotency":True,
+                            "authoritative_write_permitted":False}
+                    def transport(url,payload,timeout):
+                        assert url==endpoint
+                        receipt={"schema":RECEIPT_SCHEMA,"ok":True,"mode":"HANDOFF_ONLY",
+                            "authoritative_write_performed":False,
+                            "receipt_id":"fixture-"+sha(payload),**identity(payload,sha(payload))}
+                        receipt["receipt_signature"]=hmac.new(signing.encode(),
+                            json.dumps(receipt,sort_keys=True,separators=(",",":"),allow_nan=False).encode(),
+                            hashlib.sha256).hexdigest()
+                        return receipt
+                    delivery_module.request_json=capability
+                    api.DELIVERY.transport=transport
+                    api.DELIVERY._custom_transport=True
 
                     status, resumed = request("POST", "/api/ingest/adapters", {
                         "adapter_id": "growth-specialist",
@@ -315,20 +344,16 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     )
                     assert status == 200, (status, people_revised)
                     assert people_revised["handoff"]["automatic"] is True, people_revised
-                    assert people_revised["handoff"]["ok"] is True, people_revised
-                    assert people_revised["handoff"]["state"] == "DELIVERED", people_revised
-                    revised_auto = api.REVIEW.promotion_for_artifact(
-                        "adapter-auto-artifact"
-                    )
-                    assert api.DELIVERY.is_delivered(revised_auto), people_revised
+                    revised_auto = api.REVIEW.promotion_for_artifact("adapter-auto-artifact")
+                    # A revised envelope may not silently reuse a receipt or duplicate
+                    # an already delivered effect without explicit reconciliation.
+                    assert not api.DELIVERY.is_delivered(revised_auto), people_revised
                     delivered_revisions = [
                         item for item in api.DELIVERY.list_attempts(
-                            artifact_id="adapter-auto-artifact",
-                            limit=20,
-                        )
+                            artifact_id="adapter-auto-artifact",limit=20)
                         if item["status"] == "DELIVERED"
                     ]
-                    assert len(delivered_revisions) == 2, delivered_revisions
+                    assert len(delivered_revisions) == 1, delivered_revisions
 
                     print("MSC_ADAPTER_REGISTRY_API_PASS")
                 finally:

@@ -1,0 +1,3 @@
+# PR37-082 Context injection resistance
+
+Bind controlling request separately from five imported data lanes. Preserve raw data, remove authority-shaped observation keys from seed and candidate projection, block authority-shaped rule outputs, retain digest-only bounded findings for suspicious imported text and keys. Review hold integrated with abstention and strict inference output. Native deterministic path does not dispatch external actions or invoke an LLM; heuristic detection is not exhaustive or a sandbox for future model integration. No source grants or policy edits. Six regression methods.

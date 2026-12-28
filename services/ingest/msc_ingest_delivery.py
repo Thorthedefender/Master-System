@@ -9,10 +9,15 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 from urllib.request import Request, urlopen
 
 from msc_ingest_store import IngestStore, utc_now
+from msc_ingest_route_contract import route_parts, registered_prefix_matches
+from msc_ingest_integrity import inspect_source, SourceIntegrityError
+from msc_ingest_handoff_contract import configured_contract, validate_capability, validate_receipt, identity, census, install_receipt_evidence, accept_evidence, record_diagnostic, receipt_authenticity, cancel_handoff, replay_snapshot, authorize_replay, canonical_digest, stopped_page, receipt_scan, invariant_audit, credential_snapshot, credential_rearm
+from msc_ingest_delivery_recovery import (install as install_recovery, request_json, DeliveryFailure,
+    destination_key, sha as payload_sha, reserve, finish, reconcile_receipt, heartbeat, begin_send)
 
 
 @dataclass(frozen=True)
@@ -122,9 +127,7 @@ def _normalize_route_prefix(value: str) -> str:
 
 
 def _route_matches(route: str, prefix: str) -> bool:
-    route = str(route or "").strip().lower().lstrip("/").rstrip("/")
-    prefix = _normalize_route_prefix(prefix)
-    return bool(prefix) and (route == prefix or route.startswith(prefix + "/"))
+    return registered_prefix_matches(route, prefix)
 
 
 def adapter_status() -> list[dict[str, Any]]:
@@ -145,7 +148,9 @@ def select_adapter(envelope: dict[str, Any]) -> AdapterSpec:
     artifact = envelope.get("artifact") or {}
     approval = envelope.get("approval") or {}
     domain = str(artifact.get("domain") or "").strip().lower()
-    route = str(approval.get("effective_route") or "").strip().lower().lstrip("/")
+    route = str(approval.get("effective_route") or "").strip().lower()
+    if not route_parts(route) or route.startswith("review/"):
+        raise ValueError("unsupported or unresolved downstream destination")
 
     # Calibration is intentionally domain-first so a reroute cannot turn a
     # calibration candidate into a controlling or unrelated destination.
@@ -159,10 +164,6 @@ def select_adapter(envelope: dict[str, Any]) -> AdapterSpec:
     # fail closed rather than falling through to a generic writer.
     for spec in ADAPTERS:
         if any(_route_matches(route, prefix) for prefix in spec.route_prefixes):
-            return spec
-
-    for spec in ADAPTERS:
-        if domain in spec.domains:
             return spec
 
     raise ValueError(f"no downstream adapter for domain={domain!r} route={route!r}")
@@ -205,23 +206,7 @@ def validate_envelope(envelope: dict[str, Any]) -> tuple[AdapterSpec, list[str]]
 
 
 def default_transport(url: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
-    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    request = Request(
-        url,
-        data=raw,
-        method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
-    with urlopen(request, timeout=timeout) as response:
-        body = response.read(1_048_577)
-        if len(body) > 1_048_576:
-            raise ValueError("destination response exceeds 1 MiB")
-        if not body:
-            return {}
-        result = json.loads(body.decode("utf-8"))
-        if not isinstance(result, dict):
-            raise ValueError("destination response must be a JSON object")
-        return result
+    return request_json(url,payload,timeout)
 
 
 class IngestDelivery:
@@ -242,6 +227,7 @@ class IngestDelivery:
     ) -> None:
         self.store = store
         self.transport = transport or default_transport
+        self._custom_transport = transport is not None
         self.max_inline_bytes = int(
             max_inline_bytes
             if max_inline_bytes is not None
@@ -252,6 +238,8 @@ class IngestDelivery:
             if timeout_seconds is not None
             else os.environ.get("MSC_INGEST_DELIVERY_TIMEOUT_SECONDS", "10")
         )
+        if not 0 < self.timeout_seconds <= 30:
+            raise ValueError("delivery_timeout_must_be_between_zero_and_30_seconds")
         self.initialize()
 
     def initialize(self) -> None:
@@ -313,6 +301,8 @@ class IngestDelivery:
                 ON adapter_registry(enabled, updated_at DESC);
                 """
             )
+            install_recovery(c)
+            install_receipt_evidence(c)
         self._bootstrap_adapter_registry()
 
     def _bootstrap_adapter_registry(self) -> None:
@@ -480,7 +470,9 @@ class IngestDelivery:
         domain = str(artifact.get("domain") or "").strip().lower()
         route = str(
             approval.get("effective_route") or ""
-        ).strip().lower().lstrip("/").rstrip("/")
+        ).strip().lower()
+        if not route_parts(route) or route.startswith("review/"):
+            raise ValueError("unsupported or unresolved downstream destination")
         specs = self._enabled_specs()
 
         if domain == "calibration":
@@ -527,16 +519,6 @@ class IngestDelivery:
                 )
             return next(iter(unique.values()))
 
-        domain_matches = [
-            spec for spec, _item in specs if domain in spec.domains
-        ]
-        if len(domain_matches) > 1:
-            raise ValueError(
-                "ambiguous adapter domain mapping: "
-                + ", ".join(sorted(x.adapter_id for x in domain_matches))
-            )
-        if domain_matches:
-            return domain_matches[0]
         raise ValueError(
             f"no downstream adapter for domain={domain!r} route={route!r}"
         )
@@ -756,11 +738,21 @@ class IngestDelivery:
         receipt_id: Optional[str] = None,
         response: Optional[dict[str, Any]] = None,
         finished: bool = True,
+        conn=None,
     ) -> dict[str, Any]:
         attempt_id = "del_" + uuid.uuid4().hex
         created_at = utc_now()
         finished_at = utc_now() if finished else None
-        with self.store.connect() as c:
+        from contextlib import nullcontext
+        with (nullcontext(conn) if conn is not None else self.store.connect()) as c:
+            if status=="DELIVERED":
+                prior=c.execute("""SELECT * FROM delivery_attempts WHERE artifact_id=? AND decision_id=?
+                    AND envelope_sha256=? AND status='DELIVERED' ORDER BY seq DESC LIMIT 1""",
+                    (envelope.get("artifact_id"),(envelope.get("approval") or {}).get("decision_id"),self.envelope_sha256(envelope))).fetchone()
+                if prior:
+                    if prior["receipt_id"]!=receipt_id:
+                        raise ValueError("receipt_conflict")
+                    return self._row(prior)
             c.execute(
                 """
                 INSERT INTO delivery_attempts(
@@ -985,10 +977,175 @@ class IngestDelivery:
             "problems": [] if endpoint else [error],
         }
 
+    def _probe_half_open(self, adapter, endpoint):
+        try:
+            configured=json.loads(os.getenv("MSC_INGEST_ADAPTER_HEALTH_URLS","{}"))
+            health=configured.get(adapter.adapter_id) if isinstance(configured,dict) else None
+            if not isinstance(health,str) or not health:
+                raise ValueError("health_not_configured")
+            original,probe=urlparse(endpoint),urlparse(health)
+            if (original.scheme,original.hostname,original.port)!=(probe.scheme,probe.hostname,probe.port):
+                raise ValueError("health_origin_mismatch")
+            _,headers=configured_contract(adapter.adapter_id,endpoint)
+            result=request_json(health,None,min(self.timeout_seconds,5),method="GET",headers=headers)
+            if result.get("ok") is not True:
+                raise ValueError("health_not_ready")
+        except Exception:
+            raise DeliveryFailure("destination_health_unavailable") from None
+
+    def cancel_handoff(self,job_id,artifact_id,decision_id,revision,key):
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return cancel_handoff(c,job_id,artifact_id,decision_id,revision,key,utc_now())
+
+    def replay_preview(self,job_id,artifact_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            snapshot=replay_snapshot(c,job_id,artifact_id)
+            return {"schema":"MSC-INGEST-HANDOFF-REPLAY-PREVIEW-1.0",
+                    **snapshot,"preview_token":canonical_digest(snapshot),"authorization_granted":False}
+
+    def replay_authorize(self,job_id,artifact_id,key,preview_token):
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return authorize_replay(c,job_id,artifact_id,key,preview_token)
+
+    def stopped_queue(self,job_id,**filters):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return stopped_page(c,job_id,**filters)
+
+    def credential_recovery(self,job_id,artifact_id,key,expected_revision):
+        from msc_ingest_review import IngestReview
+        from msc_ingest_handoff_contract import owner_request
+        with self.store.connect() as c:
+            _,prior=owner_request(c,job_id,key,["credential_retry",artifact_id,expected_revision])
+            if prior:
+                return prior
+            snapshot=credential_snapshot(c,job_id,artifact_id)
+        if type(expected_revision) is not int or snapshot["revision"]!=expected_revision:
+            raise ValueError("stale_review_revision")
+        envelope=IngestReview(self.store,reconcile_existing=False).promotion_for_artifact(artifact_id)
+        if not envelope or envelope["job_id"]!=job_id or self.envelope_sha256(envelope)!=snapshot["envelope_sha256"]:
+            raise ValueError("approval_changed")
+        adapter=self.select_adapter(envelope)
+        endpoint=self._endpoint_for(adapter)
+        if not endpoint or destination_key(adapter.adapter_id,endpoint)!=snapshot["destination_key"]:
+            raise ValueError("destination_changed")
+        capability,headers=configured_contract(adapter.adapter_id,endpoint)
+        validate_capability(request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers),adapter.adapter_id)
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            return credential_rearm(c,job_id,artifact_id,snapshot,key,utc_now())
+
+    def receipt_page(self,job_id,*,after="",limit=100):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return receipt_scan(c,job_id=job_id,after=after,limit=limit)
+
+    def handoff_export(self,job_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            data=census(c,job_id)
+            data["invariants"]=invariant_audit(c,job_id)
+            return data
+
+    def handoff_census(self,job_id):
+        with self.store.connect() as c:
+            c.execute("BEGIN")
+            return census(c,job_id)
+
+    def recover_receipt(self, envelope):
+        adapter=self.select_adapter(envelope)
+        endpoint=self._endpoint_for(adapter)
+        if not endpoint:
+            raise ValueError("destination_not_configured")
+        decision=(envelope.get("approval") or {}).get("decision_id")
+        with self.store.connect() as c:
+            row=c.execute("SELECT * FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",
+                          (envelope["artifact_id"],decision)).fetchone()
+        if not row or row["state"]!="uncertain" or row["destination_key"]!=destination_key(adapter.adapter_id,endpoint):
+            raise ValueError("uncertain_operation_required")
+        if row["envelope_sha256"]!=self.envelope_sha256(envelope):
+            raise ValueError("reconciliation_envelope_checksum_conflict")
+        try:
+            configured=json.loads(os.getenv("MSC_INGEST_RECEIPT_QUERY_URLS","{}"))
+            lookup=configured.get(adapter.adapter_id) if isinstance(configured,dict) else None
+        except ValueError:
+            lookup=None
+        if not isinstance(lookup,str) or not lookup:
+            raise ValueError("receipt_query_contract_not_configured")
+        original,query=urlparse(endpoint),urlparse(lookup)
+        if (original.scheme,original.hostname,original.port)!=(query.scheme,query.hostname,query.port) or query.query or query.fragment:
+            raise ValueError("receipt_query_origin_mismatch")
+        url=lookup+"?"+urlencode({"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"]})
+        _,headers=configured_contract(adapter.adapter_id,endpoint)
+        capability,_=configured_contract(adapter.adapter_id,endpoint)
+        validate_capability(request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers),adapter.adapter_id)
+        result=request_json(url,None,self.timeout_seconds,method="GET",headers=headers)
+        if result.get("status")=="delivered":
+            validate_receipt(result,{"idempotency_key":row["operation_key"],"payload_sha256":row["payload_sha256"],
+                "job_id":envelope["job_id"],"artifact_id":envelope["artifact_id"],"decision_id":decision,
+                "adapter_id":adapter.adapter_id,"content_sha256":envelope["artifact"]["sha256"]})
+        authenticity=receipt_authenticity(result,adapter.adapter_id,endpoint)
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if result.get("status")=="delivered":
+                live=c.execute("SELECT state,payload_sha256 FROM ingest_delivery_operation WHERE operation_key=?",(row["operation_key"],)).fetchone()
+                if not live or live[0]!="uncertain" or live[1]!=row["payload_sha256"]:
+                    raise ValueError("operation_state_changed")
+                accept_evidence(c,row["operation_key"],result,authenticity,utc_now())
+            outcome=reconcile_receipt(c,row["operation_key"],row["payload_sha256"],result)
+            if outcome["state"]=="delivered":
+                self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="DELIVERED",
+                    receipt_id=outcome["receipt_id"],response={"reconciled":True},conn=c)
+        return {"schema":"MSC-INGEST-RECEIPT-RECONCILIATION-1.0",**outcome,"direct_dispatch_performed":False}
+
+    def partial_recover(self, job_id, artifact_ids, review):
+        if not isinstance(artifact_ids,list) or not 1<=len(artifact_ids)<=100 or any(not isinstance(x,str) or not x or len(x)>128 for x in artifact_ids) or len(set(artifact_ids))!=len(artifact_ids):
+            raise ValueError("invalid_partial_recovery_scope")
+        results=[]
+        for ident in artifact_ids:
+            envelope=review.promotion_for_artifact(ident)
+            if not envelope or envelope["job_id"]!=job_id:
+                results.append({"artifact_id":ident,"state":"excluded","reason":"not_approved_in_scope"})
+                continue
+            if self.is_delivered(envelope):
+                results.append({"artifact_id":ident,"state":"already_delivered","sent":False})
+                continue
+            decision=envelope["approval"]["decision_id"]
+            with self.store.connect() as c:
+                row=c.execute("SELECT state,reason_code FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",
+                              (ident,decision)).fetchone()
+            if not row or row["state"]!="retry_wait":
+                results.append({"artifact_id":ident,"state":"excluded","reason":"recovery_not_due_or_reconciliation_required"})
+                continue
+            try:
+                result=self.dispatch(envelope)
+            except Exception:
+                result={"ok":False,"error":"member_recovery_failed"}
+            results.append({"artifact_id":ident,"state":"delivered" if result.get("ok") else "deferred" if result.get("deferred") else "held",
+                            "reason":result.get("error"),"deduplicated":bool(result.get("deduplicated"))})
+        return {"schema":"MSC-INGEST-PARTIAL-RECOVERY-1.0","job_id":job_id,"items":results,
+                "requested":len(artifact_ids),"unrequested_siblings_dispatched":False}
+
     def dispatch(self, envelope: dict[str, Any]) -> dict[str, Any]:
         prior = self._already_delivered(envelope)
         if prior:
+            with self.store.connect() as c:
+                evidence=c.execute("""SELECT 1 FROM ingest_handoff_receipt_evidence e JOIN ingest_delivery_operation o
+                    ON o.operation_key=e.operation_key WHERE o.artifact_id=? AND o.decision_id=?
+                    AND o.envelope_sha256=? AND o.state='delivered' AND e.receipt_id=o.receipt_id AND e.receipt_id=?
+                    AND e.payload_sha256=o.payload_sha256 AND e.destination_key=o.destination_key""",
+                    (envelope.get("artifact_id"),(envelope.get("approval") or {}).get("decision_id"),self.envelope_sha256(envelope),prior["receipt_id"])).fetchone()
+            if not evidence:
+                return {"ok":False,"error":"legacy_receipt_requires_reconciliation","deduplicated":True}
             return {"ok": True, "deduplicated": True, "delivery": prior}
+        # Caller-supplied envelope must be the current owner-approved snapshot.
+        from msc_ingest_review import IngestReview
+        current_envelope=IngestReview(self.store,reconcile_existing=False).promotion_for_artifact(envelope.get("artifact_id"))
+        if not current_envelope or self.envelope_sha256(current_envelope)!=self.envelope_sha256(envelope):
+            return {"ok":False,"error":"current_approval_envelope_changed"}
 
         try:
             adapter, problems = self.validate_envelope(envelope)
@@ -1024,56 +1181,31 @@ class IngestDelivery:
             return {"ok": False, "delivery": attempt, "error": error}
 
         artifact = envelope.get("artifact") or {}
-        staged_path = Path(str(artifact.get("staged_path") or ""))
         try:
-            size = staged_path.stat().st_size
-        except OSError as exc:
-            error = f"staged artifact is unavailable: {exc}"
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
-
-        if size > self.max_inline_bytes:
-            error = (
-                f"artifact size {size} exceeds inline delivery limit "
-                f"{self.max_inline_bytes}; streaming adapter required"
-            )
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
-
-        raw = staged_path.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != artifact.get("sha256"):
-            error = "staged artifact SHA-256 no longer matches promotion envelope"
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="FAILED",
-                error=error,
-            )
-            return {"ok": False, "delivery": attempt, "error": error}
+            if not artifact.get("staged_path"):
+                raise SourceIntegrityError("staged_file_missing")
+            staged_path=Path(artifact["staged_path"])
+            receipt,raw=inspect_source(staged_path,artifact.get("sha256"),
+                expected_size=artifact.get("size_bytes"),capture_limit=self.max_inline_bytes)
+            digest=receipt["sha256"]
+        except SourceIntegrityError as exc:
+            error=exc.code
+            if error!="inline_size_limit" and envelope.get("artifact_id"):
+                self.store.hold_source_integrity(envelope["artifact_id"],expected_sha256=artifact.get("sha256"),code=error,expected_staged_path=artifact.get("staged_path"))
+            attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,status="FAILED",error=error)
+            return {"ok":False,"delivery":attempt,"error":error}
 
         decision_id = (envelope.get("approval") or {}).get("decision_id")
         envelope_hash = self.envelope_sha256(envelope)
+        stable_envelope=dict(envelope)
+        stable_envelope.pop("adapter",None)
         payload = {
             "schema": "MSC-INGEST-DELIVERY-1.0",
             "idempotency_key": (
                 f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}:{envelope_hash[:24]}"
             ),
             "adapter_id": adapter.adapter_id,
-            "promotion": envelope,
+            "promotion": stable_envelope,
             "content": {
                 "encoding": "base64",
                 "size_bytes": len(raw),
@@ -1082,67 +1214,132 @@ class IngestDelivery:
             },
         }
 
-        claim = self._claim_dispatch(
-            envelope,
-            adapter_id=adapter.adapter_id,
-        )
-        if claim.get("state") == "delivered":
-            return {
-                "ok": True,
-                "deduplicated": True,
-                "delivery": claim.get("delivery"),
-            }
-        if claim.get("state") != "claimed":
-            return {
-                "ok": False,
-                "deferred": True,
-                "retryable": True,
-                "error": "delivery already in progress for this approval",
-                "claim_expires_at": claim.get("expires_at"),
-            }
-
-        owner_token = str(claim.get("owner_token") or "")
+        key=payload["idempotency_key"]
+        ph=payload_sha(payload)
+        expected_identity=identity(payload,ph)
+        dest=destination_key(adapter.adapter_id,endpoint)
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            # Current approval and source gate, not merely caller-supplied envelope.
+            current=c.execute("""SELECT a.status,a.sha256,a.staged_path,j.status AS job_status,
+                (SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1) AS latest_decision,
+                EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id) AS held
+                FROM artifacts a JOIN jobs j ON j.id=a.job_id WHERE a.id=? AND a.job_id=?""",
+                (envelope.get("artifact_id"),envelope.get("job_id"))).fetchone()
+            if not current or current["status"]!="APPROVED" or current["job_status"] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or current["held"] or current["latest_decision"]!=decision_id or current["sha256"]!=digest or current["staged_path"]!=artifact["staged_path"]:
+                return {"ok":False,"error":"current_approval_or_source_changed"}
+            if c.execute("SELECT 1 FROM ingest_operator_hold WHERE artifact_id=?",(envelope["artifact_id"],)).fetchone():
+                return {"ok":False,"error":"operator_recovery_hold"}
+            workflow=c.execute("SELECT work_state FROM artifact_workflow WHERE artifact_id=?",(envelope["artifact_id"],)).fetchone()
+            if workflow and workflow[0] not in {"active","completed"}:
+                return {"ok":False,"error":"workflow_stopped"}
+            # A new approval cannot silently escape a prior uncertain or delivered operation.
+            if c.execute("""SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id<>?
+                AND (state IN ('in_flight','uncertain','delivered') OR reason_code='remote_same_key_retry_safe'
+                    OR EXISTS(SELECT 1 FROM ingest_delivery_operation_event e WHERE e.operation_key=ingest_delivery_operation.operation_key
+                              AND e.reason_code='remote_same_key_retry_safe')) LIMIT 1""",
+                (envelope["artifact_id"],decision_id)).fetchone():
+                return {"ok":False,"error":"prior_delivery_requires_reconciliation"}
+            # Legacy ambiguous attempt/claim cannot be blindly adopted.
+            existing=c.execute("SELECT 1 FROM ingest_delivery_operation WHERE artifact_id=? AND decision_id=?",(envelope.get("artifact_id"),decision_id)).fetchone()
+            if not existing and c.execute("""SELECT 1 FROM delivery_attempts WHERE artifact_id=? AND status IN ('FAILED','DELIVERED')
+                    UNION ALL SELECT 1 FROM delivery_claims WHERE artifact_id=? LIMIT 1""",
+                    (envelope.get("artifact_id"),envelope.get("artifact_id"))).fetchone():
+                return {"ok":False,"error":"legacy_delivery_requires_reconciliation"}
+            claim=reserve(c,key=key,artifact_id=envelope["artifact_id"],decision_id=decision_id,
+                envelope_hash=envelope_hash,payload_hash=ph,dest=dest,lease_seconds=int(self.timeout_seconds*4)+30)
+        if claim["state"]=="delivered":
+            # Operation ledger is authoritative for the exact same payload;
+            # rebuild the compatibility receipt only if missing.
+            prior=self._already_delivered(envelope)
+            if not prior:
+                with self.store.connect() as c:
+                    evidence=c.execute("SELECT receipt_id FROM ingest_handoff_receipt_evidence WHERE operation_key=?",(key,)).fetchone()
+                if not evidence or evidence[0]!=claim["receipt_id"]:
+                    return {"ok":False,"error":"legacy_receipt_requires_reconciliation"}
+                prior=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
+                    status="DELIVERED",receipt_id=claim["receipt_id"])
+            return {"ok":True,"deduplicated":True,"delivery":prior}
+        if claim["state"]!="claimed":
+            return {"ok":False,"deferred":claim["state"]=="deferred","error":claim["reason"],
+                    "retryable":claim["state"]=="deferred","due_at":claim.get("due_at")}
+        response=None
+        receipt_id=None
+        authenticity=None
+        code="unknown_delivery_outcome"
+        delay=None
         try:
+            # Capability exchange is read-only; no content goes out until
+            # the explicitly configured owner contract has authenticated.
             try:
-                response = self.transport(endpoint, payload, self.timeout_seconds)
-                receipt_id = response.get("receipt_id") or response.get("id")
-                if not receipt_id:
-                    raise ValueError("destination returned no receipt_id or id")
-            except Exception as exc:
-                error = str(exc)
-                attempt = self._insert_attempt(
-                    envelope,
-                    adapter_id=adapter.adapter_id,
-                    endpoint=endpoint,
-                    status="FAILED",
-                    error=error,
-                )
-                self.store.event(
-                    job_id=envelope.get("job_id"),
-                    artifact_id=envelope.get("artifact_id"),
-                    event_type="ARTIFACT_DELIVERY_FAILED",
-                    detail={"adapter_id": adapter.adapter_id, "error": error},
-                )
-                return {"ok": False, "delivery": attempt, "error": error}
-
-            attempt = self._insert_attempt(
-                envelope,
-                adapter_id=adapter.adapter_id,
-                endpoint=endpoint,
-                status="DELIVERED",
-                receipt_id=str(receipt_id),
-                response=response,
-            )
-            self.store.event(
-                job_id=envelope.get("job_id"),
-                artifact_id=envelope.get("artifact_id"),
-                event_type="ARTIFACT_DELIVERED",
-                detail={
-                    "adapter_id": adapter.adapter_id,
-                    "attempt_id": attempt.get("attempt_id"),
-                    "receipt_id": str(receipt_id),
-                },
-            )
-            return {"ok": True, "deduplicated": False, "delivery": attempt}
-        finally:
-            self._release_dispatch_claim(envelope, owner_token)
+                capability,headers=configured_contract(adapter.adapter_id,endpoint)
+                result=request_json(capability,None,min(5,self.timeout_seconds),method="GET",headers=headers)
+                validate_capability(result,adapter.adapter_id)
+            except DeliveryFailure as exc:
+                raise DeliveryFailure("unauthorized" if exc.code=="unauthorized" else "destination_health_unavailable") from None
+            except ValueError:
+                raise DeliveryFailure("destination_contract_unsupported") from None
+            with self.store.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                if not heartbeat(c,key,claim["token"]):
+                    return {"ok":False,"error":"delivery_lease_lost"}
+            if claim.get("half_open"):
+                self._probe_half_open(adapter,endpoint)
+            with self.store.connect() as c:
+                c.execute("BEGIN IMMEDIATE")
+                gate=c.execute("""SELECT a.status,a.sha256,a.staged_path,j.status,w.work_state,
+                    (SELECT decision_id FROM artifact_decisions WHERE artifact_id=a.id ORDER BY seq DESC LIMIT 1)
+                    FROM artifacts a JOIN jobs j ON j.id=a.job_id LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+                    WHERE a.id=? AND a.job_id=?
+                    AND NOT EXISTS(SELECT 1 FROM ingest_operator_hold h WHERE h.artifact_id=a.id)
+                    AND NOT EXISTS(SELECT 1 FROM ingest_source_integrity_hold h WHERE h.artifact_id=a.id)""",
+                    (envelope["artifact_id"],envelope["job_id"])).fetchone()
+                if not gate or gate[0]!="APPROVED" or gate[1]!=digest or gate[2]!=artifact["staged_path"] or gate[3] in {"FAILED","PROCESSING","REJECTED","SUPERSEDED"} or gate[4] not in {"active","completed"} or gate[5]!=decision_id:
+                    raise DeliveryFailure("approval_changed_before_send")
+                if not begin_send(c,key,claim["token"]):
+                    return {"ok":False,"error":"delivery_lease_lost"}
+            response=(self.transport(endpoint,payload,self.timeout_seconds) if self._custom_transport
+                      else request_json(endpoint,payload,self.timeout_seconds,headers={**headers,"X-MSC-Handoff-Trace":hashlib.sha256(key.encode()).hexdigest()}))
+            try:
+                candidate=validate_receipt(response,expected_identity)
+                authenticity=receipt_authenticity(response,adapter.adapter_id,endpoint)
+                receipt_id=candidate
+            except ValueError as exc:
+                receipt_id=None
+                code=str(exc) if str(exc) in {"legacy_or_unsupported_receipt_schema","receipt_identity_mismatch","receipt_signature_invalid","receipt_signature_missing","receipt_scope_conflict"} else "invalid_receipt"
+                raise DeliveryFailure(code) from None
+            code="delivered"
+        except DeliveryFailure as exc:
+            code,delay=exc.code,exc.delay
+        except Exception:
+            pass
+        with self.store.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            # Receipt, operation state and compatibility attempt commit together.
+            ack_now=datetime.now(timezone.utc)
+            if receipt_id:
+                live=c.execute("""SELECT 1 FROM ingest_delivery_operation o JOIN ingest_delivery_lease_phase p
+                    ON p.operation_key=o.operation_key AND p.token=o.token
+                    WHERE o.operation_key=? AND o.token=? AND o.state='in_flight' AND p.phase='dispatched'
+                    AND julianday(o.expires_at)>julianday(?)""",(key,claim["token"],ack_now.isoformat(timespec="seconds"))).fetchone()
+                if not live:
+                    record_diagnostic(c,key,response,"stale_worker_receipt",utc_now())
+                    return {"ok":False,"error":"delivery_acknowledgement_ignored"}
+                accept_evidence(c,key,response,authenticity,utc_now())
+            outcome=finish(c,key,claim["token"],code=code,receipt_id=receipt_id,delay=delay,now=ack_now)
+            if outcome["state"]=="ignored":
+                if receipt_id:
+                    raise ValueError("receipt_lease_changed")
+                if response is not None:
+                    record_diagnostic(c,key,response,"stale_worker_receipt",utc_now())
+                return {"ok":False,"error":"delivery_acknowledgement_ignored"}
+            if not receipt_id and response is not None:
+                record_diagnostic(c,key,response,code,utc_now())
+            attempt=self._insert_attempt(envelope,adapter_id=adapter.adapter_id,endpoint=endpoint,
+                status="DELIVERED" if receipt_id else "FAILED",receipt_id=receipt_id,
+                error=None if receipt_id else code,response={"verified":True,"authenticity":authenticity} if receipt_id else None,conn=c)
+        self.store.event(job_id=envelope["job_id"],artifact_id=envelope["artifact_id"],
+            event_type="ARTIFACT_DELIVERED" if receipt_id else "ARTIFACT_DELIVERY_FAILED",
+            detail={"adapter_id":adapter.adapter_id,"reason_code":code,"attempt_id":attempt.get("attempt_id")})
+        return {"ok":bool(receipt_id),"deduplicated":False,"delivery":attempt,
+                "error":None if receipt_id else code,"retryable":outcome["state"]=="retry_wait","due_at":outcome.get("due_at")}

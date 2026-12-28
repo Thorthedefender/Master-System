@@ -1,0 +1,37 @@
+{
+  "schema": "MSC-PR36-ISOLATED-RECOVERY-PROBE-1.0",
+  "source_commit": "6636470e3594c442465a8a54408ee6e5e7dd8355",
+  "scope": "Manually copied next_recovery_page selector and minimal supporting constants/function, synthetic SQLite schema with relevant indexes; not the exact full repository harness or migration.",
+  "synthetic_operations": 100000,
+  "jobs": 100,
+  "largest_job_operations": 99901,
+  "pages": 5,
+  "page_size": 20,
+  "selected_per_page": [
+    20,
+    20,
+    20,
+    20,
+    20
+  ],
+  "unique_jobs": 100,
+  "page_ms": [
+    222.585,
+    4.186,
+    2.53,
+    2.599,
+    2.929
+  ],
+  "median_ms": 2.929,
+  "max_ms": 222.585,
+  "peak_python_bytes": 13376,
+  "reopen_each_page": true,
+  "network_dispatch": false,
+  "repository_harness_executed": false,
+  "host_sla_verified": false,
+  "blockers": [
+    "Local checkout failed: Could not resolve host: github.com",
+    "Full migration and regression suites unexecuted",
+    "Host before/after census not measured"
+  ]
+}

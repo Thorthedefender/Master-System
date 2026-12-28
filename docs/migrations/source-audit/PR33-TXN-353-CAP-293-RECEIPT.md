@@ -1,0 +1,7 @@
+# Transaction 353 — LT-FS02-CAP-293
+
+Baseline e20bc3832d1afb2b739dd8bb760271f84cf56800; Action Sensor / Calibration.
+
+`IMPLEMENTED_DECLARED_MULTICHAT_SUSTAIN_WEIGHTING_EXCLUSION / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 764–774 discusses concurrency-based confidence weighting and prohibits extra event magnitude. Inspected native decoder and action-observation writer; no explicit native weighting rule found in inspected files. Added declared weighting provenance exclusion to shared offline UI guard and merged-channel decoder, including existing evidence/action-observation entry points that call the shared guard. No person-specific confidence increase, inferred willingness or selection, activity collection, scoring, or state mutation. Six synthetic regression methods authored, not executed. Decision: exclude declared concurrency-derived personal weighting rather than implement the original confidence boost. Scope is declared labels and inspected guard paths; direct decision/calibration writes, historical data, unlabeled provenance and downstream enforcement remain unaudited here. Locked-source and executable verification pending. Receipt `docs/migrations/source-audit/PR33-TXN-353-CAP-293-RECEIPT.md`. CAP-294 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. CAP-291/292 offline inventory and audience-routing boundaries unchanged. CAP-294 remains unstarted.

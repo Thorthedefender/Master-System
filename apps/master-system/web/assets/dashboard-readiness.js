@@ -1,33 +1,42 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const metrics = [
+    ['data-people','identity_people'], ['data-memory','memory_active'],
+    ['data-world','world_entities'], ['data-artifacts','ingest_artifacts'],
+    ['data-medical','medical_events']
+  ];
+  function render(state) {
+    const flag = state?.fresh_install_likely;
+    $('data-mode').textContent = flag === true ? 'LIKELY FRESH' :
+      flag === false ? 'NOT FLAGGED FRESH' : 'UNKNOWN';
+    $('data-mode').className = 'value' + (flag === true ? ' warn' : '');
+    for (const [id,key] of metrics) {
+      const value = state?.counts?.[key];
+      $(id).textContent = Number.isSafeInteger(value) && value >= 0 ? value : '—';
+    }
+    const reasons = state?.reasons;
+    if (!Array.isArray(reasons) || reasons.some(x => typeof x !== 'string' || !x.trim())) {
+      $('data-reasons').innerHTML = '<div class="item"><strong>Diagnostics unavailable</strong><span>Readiness warnings unknown.</span></div>';
+    } else {
+      $('data-reasons').innerHTML = reasons.map(x => '<div class="item"><strong>Diagnostic</strong><span>' +
+        esc(x) + '</span></div>').join('') ||
+        '<div class="item"><strong>Data state</strong><span>No readiness warnings reported.</span></div>';
+    }
+    // This independent data-count snapshot is not the authoritative
+    // topology/health source. Never overwrite another widget's status.
+  }
   async function load() {
     const box = $('data-readiness');
     if (!box) return;
     try {
       const response = await fetch('/api/runtime/data-readiness', {cache:'no-store'});
       const state = await response.json();
-      if (!response.ok) throw new Error(state.error || ('HTTP ' + response.status));
-      const c = state.counts || {};
-      $('data-mode').textContent = state.fresh_install_likely ? 'FRESH / EMPTY' : 'POPULATED';
-      $('data-mode').className = 'value ' + (state.fresh_install_likely ? 'warn' : 'ok');
-      $('data-people').textContent = c.identity_people ?? 0;
-      $('data-memory').textContent = c.memory_active ?? 0;
-      $('data-world').textContent = c.world_entities ?? 0;
-      $('data-artifacts').textContent = c.ingest_artifacts ?? 0;
-      $('data-medical').textContent = c.medical_events ?? 0;
-      $('data-reasons').innerHTML = (state.reasons || []).map(x => '<div class="item"><strong>Diagnostic</strong><span>' + esc(x) + '</span></div>').join('') || '<div class="item"><strong>Data state</strong><span>No readiness warnings.</span></div>';
-      const person = document.getElementById('node-people');
-      if (person && Number(c.identity_people || 0) === 0) {
-        person.dataset.state = 'blocked';
-        const status = person.querySelector('[data-role="state"]');
-        const detail = person.querySelector('[data-role="detail"]');
-        if (status) status.textContent = 'EMPTY';
-        if (detail) detail.textContent = 'Human Identity store is live but currently empty';
-      }
+      if (!response.ok) throw new Error('Readiness unavailable');
+      render(state);
     } catch (error) {
-      $('data-mode').textContent = 'UNKNOWN';
-      $('data-reasons').innerHTML = '<div class="item"><strong>Readiness unavailable</strong><span>' + esc(error.message) + '</span></div>';
+      render(null);
+      $('data-reasons').innerHTML = '<div class="item"><strong>Readiness unavailable</strong><span>Counts and warnings unknown.</span></div>';
     }
   }
   load();

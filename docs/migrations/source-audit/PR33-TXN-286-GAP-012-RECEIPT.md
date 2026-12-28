@@ -1,0 +1,17 @@
+# PR #33 transaction 286 — GAP-012
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_STALE_MIGRATED_FORMAL_HEAD_ACCEPTANCE  
+**Severity:** HIGH RUNTIME / blocking source-specific acceptance
+
+Source: Learning Thor forensic audit continuation volume 02 §25 GAP-012, ERR-026 (AUDIT-STALE-RUNTIME-HEAD-002), CAP-026, PAT-034; coverage ledger row 286. The audit reports a stale September 24, 2026 runtime/current-head snapshot and valid later frozen formal EOD artifacts for September 25 and 26. The existing Sweep-02 inventory metadata lock lists:
+- Master Wall Formal EOD 2026-09-24.md — file_000000005b5c822fa9d02f0dd4269b8d, 2645 bytes.
+- Master Wall Formal EOD 2026-09-25.md — file_00000000c19c81f5b5218bcc7e6a8153, 1503 bytes.
+- Master Wall Formal EOD 2026-09-26.md — file_000000003f2881f5b81bb0cbf8562496, 1861 bytes.
+
+These are inventory identity/length claims, not independently inspected source bytes or complete close/writeback contracts. No actual original EOD bytes, verified source-specific close bindings, or live target runtime readback supplied in this transaction. Markdown references alone must not be converted into fabricated LT-GE-EOD-CLOSE records.
+
+Foundation reconciliation: transaction 48 CAP-026 already implements native CurrentHeadResolver stale formal-pointer self-heal, append-only repair receipts, formal-head supersession, downgrade protection and readback. The existing Learning Thor EOD adapter accepts only owner-approved complete source close/writeback contracts and imports historical-safe references without fabricating native EOD/snapshot/runtime receipts or formal wall values. Runtime selects the latest eligible frozen formal reference, including migrated legacy source; prior-day resolution excludes same-day close and native wins an exact date tie. Do not create another resolver or force a pointer with SQL outside the existing authority.
+
+Added three targeted fixtures to `tests/test_learning_thor_eod_close.py`: locked September 24–26 source metadata identities; synthetic owner-approved migration closes with September 24 runtime boot, later September 25 and 26 imports, September 27 boot repair, native receipt/snapshot nonfabrication at import, selected migrated source origin, persisted repair, supersession and repeat boot idempotence; rejected later writeback candidate cannot supersede the valid September 25 reference. Existing transaction 48 native fixtures remain intact. The test data is synthetic, not recovered historical wall values. Tests authored, not executed.
+
+Cutover acceptance: recover owner-authorized original frozen artifacts and corresponding complete close/writeback receipts and stable source bindings; independently verify original bytes, dates, provenance and integrity; import through existing reviewed native migration path. Confirm September 25 and 26 are both retained, September 26 is the expected authoritative formal head at September 27 boot if no later valid close exists, prior September 24 history remains resolvable, no newer persisted head is downgraded, repair/supersession receipts agree and historical source values are not silently promoted to live wall. Inspect native readback and owner acceptance before declaring GAP-012 closed. If source contracts are incomplete or ambiguous, keep the gap open and block source-specific cutover acceptance; do not synthesize authoritative records or rewrite historical state. No production mutation, new route or GitHub Actions. Transaction 287 untouched.

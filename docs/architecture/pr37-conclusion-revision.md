@@ -1,0 +1,3 @@
+# PR37-089 Conclusion revision comparison
+
+Persist per-cycle revision receipts binding stable source and claim addresses, assumption ledger, rule/engine revisions, constraints and candidate outcome. Explicit comparison identifies observed changes without causal attribution or plan reuse. Internal append-only comparison method requires an existing explicit scope admission, two supplied snapshots matching stored completed cycles and causal order. No new route or automatic historical search; legacy shared context is not tenant-isolated. Additive idempotent comparison table, no historical backfill. Six regression methods.

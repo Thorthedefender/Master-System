@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import datetime
 import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -80,6 +81,9 @@ def initialize() -> None:
             CREATE INDEX IF NOT EXISTS idx_receipts_person ON receipts(person_ref, seq DESC);
             """
         )
+        columns={row["name"] for row in c.execute("PRAGMA table_info(receipts)")}
+        if "payload_sha256" not in columns:
+            c.execute("ALTER TABLE receipts ADD COLUMN payload_sha256 TEXT")
 
 
 initialize()
@@ -177,21 +181,32 @@ def validate_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[st
     }
 
 
+def receipt_identity(item,digest):
+    return {"schema":"MSC-INGEST-DELIVERY-RECEIPT-1.0","ok":True,"mode":"HANDOFF_ONLY",
+            "authoritative_write_performed":False,"idempotency_key":item["idempotency_key"],
+            "payload_sha256":digest,"adapter_id":item["adapter_id"],"job_id":item["job_id"],
+            "artifact_id":item["artifact_id"],"decision_id":item["decision_id"],
+            "content_sha256":item["content_sha256"],"destination_mode":"SANDBOX_NON_AUTHORITATIVE"}
+
+
 def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str, Any]:
     item = validate_delivery(payload, expected_adapter)
+    digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     with connect() as c:
+        c.execute("BEGIN IMMEDIATE")
         existing = c.execute(
             "SELECT * FROM receipts WHERE idempotency_key=?",
             (item["idempotency_key"],),
         ).fetchone()
         if existing:
             row = _row(existing) or {}
+            if not row.get("payload_sha256") or row["payload_sha256"]!=digest:
+                raise ValueError("idempotency_payload_checksum_conflict_or_legacy_unknown")
             return {
                 "ok": True,
                 "receipt_id": row["receipt_id"],
                 "deduplicated": True,
-                "mode": "SANDBOX_NON_AUTHORITATIVE",
-                "authoritative_write_performed": False,
+                **receipt_identity(item,digest),
             }
 
         receipt_id = "rcpt_" + uuid.uuid4().hex
@@ -201,8 +216,8 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
             INSERT INTO receipts(
                 receipt_id,idempotency_key,adapter_id,job_id,artifact_id,decision_id,
                 domain,person_ref,route,source_name,source_project,content_sha256,
-                size_bytes,received_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                size_bytes,received_at,payload_sha256
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 receipt_id,
@@ -219,6 +234,7 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
                 item["content_sha256"],
                 item["size_bytes"],
                 received_at,
+                digest,
             ),
         )
     return {
@@ -226,9 +242,21 @@ def accept_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[str,
         "receipt_id": receipt_id,
         "deduplicated": False,
         "received_at": received_at,
-        "mode": "SANDBOX_NON_AUTHORITATIVE",
-        "authoritative_write_performed": False,
+        **receipt_identity(item,digest),
     }
+
+
+def lookup_operation(key, digest):
+    if not isinstance(key,str) or not 1<=len(key)<=512 or not isinstance(digest,str) or len(digest)!=64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("invalid_receipt_identity")
+    with connect() as c:
+        row=c.execute("SELECT * FROM receipts WHERE idempotency_key=?",(key,)).fetchone()
+    result={"idempotency_key":key,"payload_sha256":digest,"mode":"SANDBOX_NON_AUTHORITATIVE"}
+    if not row:
+        return {**result,"status":"absent","atomic_same_key_retry_safe":True}
+    if row["payload_sha256"]!=digest:
+        return {**result,"status":"conflict_or_legacy_unknown"}
+    return {**result,**receipt_identity(dict(row),digest),"status":"delivered","receipt_id":row["receipt_id"]}
 
 
 def list_receipts(*, limit: int = 100, adapter_id: Optional[str] = None) -> list[dict[str, Any]]:
@@ -282,6 +310,12 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[receipt-sandbox] {self.address_string()} {fmt % args}", flush=True)
 
     def send_json(self, status: int, payload: dict[str, Any]) -> None:
+        # Sign delivery and lookup receipts using a separately configured key.
+        if payload.get("idempotency_key") and payload.get("payload_sha256"):
+            key=os.getenv("MSC_SANDBOX_RECEIPT_KEY","")
+            if len(key)>=32:
+                payload=dict(payload)
+                payload["receipt_signature"]=hmac.new(key.encode(),json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode(),hashlib.sha256).hexdigest()
         raw = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -289,6 +323,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
+
+    def _authenticated(self):
+        token=os.getenv('MSC_SANDBOX_HANDOFF_TOKEN','')
+        supplied=self.headers.get('Authorization','')
+        return len(token)>=32 and hmac.compare_digest(supplied.encode(),('Bearer '+token).encode())
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -299,6 +338,29 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/sandbox/summary":
             self.send_json(HTTPStatus.OK, summary())
+            return
+        if path.startswith("/api/sandbox/capability/"):
+            adapter=path.rsplit("/",1)[-1]
+            if not self._authenticated():
+                self.send_json(HTTPStatus.UNAUTHORIZED,{"ok":False,"error":"not_authorized"})
+                return
+            if adapter not in ADAPTERS:
+                self.send_json(HTTPStatus.NOT_FOUND,{"ok":False,"error":"unknown_adapter"})
+                return
+            self.send_json(HTTPStatus.OK,{"schema":"MSC-INGEST-HANDOFF-CONTRACT-1.0","adapter_id":adapter,
+                "authenticated":True,"mode":"HANDOFF_ONLY","receipt_schema":"MSC-INGEST-DELIVERY-RECEIPT-1.0",
+                "atomic_idempotency":True,"authoritative_write_permitted":False})
+            return
+        if path == "/api/sandbox/receipt-query":
+            if not self._authenticated():
+                self.send_json(HTTPStatus.UNAUTHORIZED,{"ok":False,"error":"not_authorized"})
+                return
+            try:
+                if set(query)!={"idempotency_key","payload_sha256"} or any(len(x)!=1 for x in query.values()):
+                    raise ValueError("invalid_receipt_query")
+                self.send_json(HTTPStatus.OK,lookup_operation(query["idempotency_key"][0],query["payload_sha256"][0]))
+            except ValueError:
+                self.send_json(HTTPStatus.BAD_REQUEST,{"ok":False,"error":"invalid_receipt_query"})
             return
         if path == "/api/sandbox/receipts":
             try:
@@ -331,6 +393,10 @@ class Handler(BaseHTTPRequestHandler):
         parts = [p for p in parsed.path.split("/") if p]
         if len(parts) != 2 or parts[0] != "ingest" or parts[1] not in ADAPTERS:
             self.send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "unknown_sandbox_destination"})
+            return
+        if not self._authenticated():
+            self.close_connection=True
+            self.send_json(HTTPStatus.UNAUTHORIZED,{"ok":False,"error":"not_authorized"})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))

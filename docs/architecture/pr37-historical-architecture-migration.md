@@ -1,0 +1,7 @@
+# Historical architecture migration drill (PR37-049)
+
+Historical source: deployed PR36 main `59ccc9bd2dc95b047fd9920a02eaf55dd5d77861`, exact base `server.py` Git blob `b0ab3cfe293783d744b3573aa2b85bad5581e3eb`, retained as non-imported test fixture `tests/fixtures/pr37/pr36-server.py.txt`. This is a source-derived historical schema, not a copy of the owner's database. The fixture checks source identity before execution.
+
+The regression runs historical base startup, inserts one typed synthetic row in each of the 13 original tables, starts the current candidate on the same isolated fixture, starts the historical base again, and restarts the candidate. Each startup runs in a separate process with an allowlisted environment, temporary storage and the actual script's HTTP server replaced with a no-socket test double. The comparator checks original column definitions and every synthetic row after each boot; new additive lifecycle/checkpoint schema is allowed. A separate incompatible legacy table fixture checks fail-closed startup and original row retention. There is no production rollback or volume migration.
+
+The full historical canonical server_runtime, native subsystem stores (especially relational migration history), deployed volume provenance, Docker image rollback, concurrency and cross-store effects are not tested by this base-profile fixture. No old/new parallel writer is permitted. Actual executable acceptance remains pending; a passed base fixture would not certify deployment rollback.

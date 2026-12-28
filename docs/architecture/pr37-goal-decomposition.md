@@ -1,0 +1,3 @@
+# PR37-102 Goal decomposition
+
+Explicit goal_decomposition envelope with up to 32 declared nodes, unique IDs, root contract, parent references, required/optional flags, typed local completion predicates and maximum depth eight. Reject orphan, cycle, duplicate, malformed and self-referential nodes before native source reads. Roll up required descendants and parent checks against the admitted fact projection; optional failures remain visible but do not block root. Action-like child intent is held. Receipt verified in core/executive and review checklist. No actual completion certified, no independent child execution, no automatic decomposition of prose or persistent task scheduler. Eight regression methods. No schema migration.

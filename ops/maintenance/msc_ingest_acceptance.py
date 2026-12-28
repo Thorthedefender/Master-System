@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
+from contextlib import closing, contextmanager
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +23,14 @@ CORE_PROJECTIONS = {
     "memory_provenance": "stored",
 }
 EXTERNAL_FAILURE_STATES = {"FAILED", "VALIDATION_FAILED"}
+
+
+@contextmanager
+def _read_only_db(path: Path):
+    # Do not create databases or write to live native stores during acceptance.
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as con:
+        con.execute("PRAGMA query_only=ON")
+        yield con
 
 
 def _load_json(raw: str | None) -> dict[str, Any]:
@@ -47,7 +58,7 @@ def _learning_source_state(
     sources: dict[str, str] = {}
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(learning_db) as con:
+    with _read_only_db(learning_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -94,7 +105,7 @@ def _memory_state(
     matched: dict[str, str] = {}
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(memory_db) as con:
+    with _read_only_db(memory_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -140,7 +151,7 @@ def _memory_extracted_state(
     matched: dict[str, str] = {}
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(memory_db) as con:
+    with _read_only_db(memory_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -185,7 +196,7 @@ def _world_source_state(
     matched: set[str] = set()
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(world_db) as con:
+    with _read_only_db(world_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -221,7 +232,7 @@ def _identity_mention_state(
     counts: dict[str, int] = {}
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(identity_db) as con:
+    with _read_only_db(identity_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -271,7 +282,7 @@ def _projection_state(
     }
     sorted_ids = sorted(artifact_ids)
     chunk_size = 400
-    with sqlite3.connect(projection_db) as con:
+    with _read_only_db(projection_db) as con:
         con.row_factory = sqlite3.Row
         try:
             for start in range(0, len(sorted_ids), chunk_size):
@@ -394,7 +405,7 @@ def _native_candidate_review_state(
     for domain, db_path in domains.items():
         pending_ids: set[str] = set()
         if db_path.is_file() and sorted_ids:
-            with sqlite3.connect(db_path) as con:
+            with _read_only_db(db_path) as con:
                 con.row_factory = sqlite3.Row
                 if _table_exists(con, "ingest_artifact_candidates"):
                     columns = {
@@ -442,17 +453,20 @@ def _external_state(
         return {
             "attempts": 0,
             "delivered_ids": set(),
+            "delivered_receipt_pairs": set(),
             "unconfigured": 0,
             "failed": 0,
             "delivered_without_receipt": 0,
+            "receipt_identity_columns_available": False,
         }
     con.row_factory = sqlite3.Row
+    columns = {str(row["name"]) for row in con.execute("PRAGMA table_info(delivery_attempts)")}
+    # Older ingest stores may not have receipt_id yet. In that case, preserve
+    # optional delivery reporting but refuse receipt-required acceptance.
+    receipt_expr = "receipt_id" if "receipt_id" in columns else "NULL AS receipt_id"
     rows = con.execute(
-        """
-        SELECT artifact_id,status,receipt_id
-        FROM delivery_attempts
-        WHERE job_id=?
-        """,
+        "SELECT artifact_id,status," + receipt_expr
+        + " FROM delivery_attempts WHERE job_id=?",
         (job_id,),
     ).fetchall()
     delivered_ids = {
@@ -462,7 +476,13 @@ def _external_state(
     }
     return {
         "attempts": len(rows),
+        "receipt_identity_columns_available": "receipt_id" in columns,
         "delivered_ids": delivered_ids,
+        "delivered_receipt_pairs": {
+            (str(row["artifact_id"]), str(row["receipt_id"]))
+            for row in rows if row["status"] == "DELIVERED"
+            and str(row["receipt_id"] or "").strip()
+        },
         "unconfigured": sum(
             1 for row in rows if str(row["status"] or "") == "BLOCKED_NOT_CONFIGURED"
         ),
@@ -478,19 +498,102 @@ def _external_state(
     }
 
 
-def _receipt_count(sandbox_db: Path, job_id: str) -> int | None:
+def _receipt_state(sandbox_db: Path, job_id: str) -> dict[str, Any] | None:
+    """Read exact job-scoped receipt identities, never infer them from counts."""
     if not sandbox_db.is_file():
         return None
-    with sqlite3.connect(sandbox_db) as con:
-        try:
-            return int(
-                con.execute(
-                    "SELECT COUNT(DISTINCT artifact_id) FROM receipts WHERE job_id=?",
-                    (job_id,),
-                ).fetchone()[0]
-            )
-        except sqlite3.Error:
-            return None
+    try:
+        with _read_only_db(sandbox_db) as con:
+            columns = {row[1] for row in con.execute("PRAGMA table_info(receipts)")}
+            if not {"job_id", "artifact_id"}.issubset(columns):
+                return None
+            receipt_expr = "receipt_id" if "receipt_id" in columns else "NULL"
+            rows = con.execute(
+                "SELECT artifact_id," + receipt_expr + " FROM receipts WHERE job_id=?",
+                (job_id,),
+            ).fetchall()
+            # Exact receipt identities must remain one-to-one. A set comparison
+            # alone silently collapses duplicate recorded receipts.
+            raw_pairs = [(row[0], row[1]) for row in rows]
+            duplicate_identity_rows = len(raw_pairs) - len(set(raw_pairs))
+            return {
+                "artifact_ids": {str(row[0]) for row in rows if row[0] is not None},
+                "receipt_pairs": {(str(row[0]), str(row[1])) for row in rows
+                                  if row[0] is not None and str(row[1] or "").strip()},
+                "identity_columns_available": "receipt_id" in columns,
+                "invalid_identity_rows": sum(not str(row[0] or "").strip()
+                                             or not str(row[1] or "").strip() for row in rows),
+                "duplicate_identity_rows": duplicate_identity_rows,
+            }
+    except sqlite3.Error:
+        return None
+
+
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+
+
+def _corpus_inventory(inventory: dict, hashes: dict) -> dict:
+    """Build expected path identities from a separately supplied locked inventory."""
+    if not isinstance(inventory, dict) or not isinstance(hashes, dict):
+        raise ValueError("inventory and independent hashes must be JSON objects")
+    records = inventory.get("records")
+    if not isinstance(records, list) or not records:
+        raise ValueError("inventory requires nonempty records")
+    result = {}
+    for record in records:
+        path = record.get("path") if isinstance(record, dict) else None
+        if not isinstance(path, str) or not path.startswith("/Learning Thor/"):
+            raise ValueError("inventory path is outside the Learning Thor root")
+        relative = path.removeprefix("/Learning Thor/")
+        if any(part in {"", ".", ".."} for part in relative.split("/")) or "\\" in relative or "\x00" in relative:
+            raise ValueError("invalid inventory path")
+        size = record.get("size_bytes")
+        digest = hashes.get(relative)
+        if relative in result or type(size) is not int or size < 0:
+            raise ValueError("invalid size or duplicate inventory path")
+        if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+            raise ValueError("every locked path requires an independent SHA-256")
+        result[relative] = (size, digest)
+    if set(result) != set(hashes):
+        raise ValueError("hash manifest must cover exactly the locked inventory")
+    return result
+
+
+def _check_corpus(artifact_rows, expected: dict) -> dict:
+    """Compare recorded ingest identity, not independent archive byte readback."""
+    seen = Counter()
+    mismatched = untrusted = controls = extras = 0
+    for row in artifact_rows:
+        package = _load_json(row["metadata_json"]).get("package")
+        if not isinstance(package, dict) or package.get("trusted_package_manifest") is not True:
+            untrusted += 1
+            continue
+        relative = package.get("project_relative_path")
+        # Controls are counted separately, never counted toward locked source coverage.
+        if package.get("artifact_class") == "PACKAGE_CONTROL":
+            controls += 1
+            continue
+        if not isinstance(relative, str) or relative not in expected:
+            extras += 1
+            continue
+        seen[relative] += 1
+        if (row["size_bytes"], row["sha256"]) != expected[relative]:
+            mismatched += 1
+    missing = len(set(expected) - set(seen))
+    duplicates = sum(max(0, count - 1) for count in seen.values())
+    return {
+        "expected_source_artifacts": len(expected),
+        "matched_source_paths": len(seen),
+        "missing_source_paths": missing,
+        "duplicate_source_paths": duplicates,
+        "mismatched_source_identities": mismatched,
+        "unexpected_source_artifacts": extras,
+        "untrusted_artifacts": untrusted,
+        "package_controls_excluded_from_source_count": controls,
+        "ok": not any((missing, duplicates, mismatched, extras, untrusted)),
+        "archive_bytes_independently_verified": False,
+        "source_hash_authority_verified": False,
+    }
 
 
 def inspect_latest_project(
@@ -501,7 +604,23 @@ def inspect_latest_project(
     require_receipts: bool = False,
     require_external: bool = False,
     allow_auto_stage: bool = False,
+    job_id: str | None = None,
+    expected_package_sha256: str | None = None,
+    corpus_inventory: dict | None = None,
+    independent_hashes: dict | None = None,
 ) -> dict[str, Any]:
+    strict_corpus = any(value is not None for value in
+                        (expected_package_sha256, corpus_inventory, independent_hashes))
+    expected = None
+    corpus = None
+    if strict_corpus:
+        if (project != "Learning Thor" or not isinstance(job_id, str) or not job_id.strip()
+                or not isinstance(expected_package_sha256, str)
+                or not _SHA256.fullmatch(expected_package_sha256)
+                or corpus_inventory is None or independent_hashes is None
+                or not require_learning):
+            raise ValueError("strict corpus mode requires Learning Thor, exact job ID, package SHA-256, inventory, independent hashes and Learning checks")
+        expected = _corpus_inventory(corpus_inventory, independent_hashes)
     ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
     memory_db = data_root / "master" / "memory-fabric.sqlite3"
@@ -523,35 +642,60 @@ def inspect_latest_project(
             "attention": [],
         }
 
-    with sqlite3.connect(ingest_db) as con:
+    with _read_only_db(ingest_db) as con:
         con.row_factory = sqlite3.Row
-        row = con.execute(
-            """
-            SELECT *
-            FROM jobs
-            WHERE source_project=?
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1
-            """,
-            (project,),
-        ).fetchone()
+        if job_id is None:
+            row = con.execute(
+                "SELECT * FROM jobs WHERE source_project=? ORDER BY created_at DESC, id DESC LIMIT 1",
+                (project,),
+            ).fetchone()
+        else:
+            row = con.execute(
+                "SELECT * FROM jobs WHERE source_project=? AND id=?",
+                (project, job_id),
+            ).fetchone()
         if row is None:
             return {
                 "ok": False,
                 "schema": "MSC-INGEST-ACCEPTANCE-2.0",
                 "project": project,
                 "status": "BLOCKED",
-                "failures": [f"no ingest job found for project {project!r}"],
+                "failures": ["requested ingest job not found in project" if job_id is not None else f"no ingest job found for project {project!r}"],
                 "attention": [],
             }
         job = dict(row)
         summary = _load_json(job.get("summary_json"))
         job_id = str(job["id"])
 
+        artifact_columns = {
+            str(column["name"])
+            for column in con.execute(
+                "PRAGMA table_info(artifacts)"
+            ).fetchall()
+        }
+        metadata_expr = (
+            "metadata_json"
+            if "metadata_json" in artifact_columns
+            else "'{}' AS metadata_json"
+        )
+        identity_expr = ""
+        if strict_corpus:
+            if job.get("source_sha256") != expected_package_sha256:
+                failures.append("ingest package SHA-256 does not match pinned package")
+            if not {"sha256", "size_bytes", "metadata_json"}.issubset(artifact_columns):
+                failures.append("ingest artifact identity columns unavailable")
+                corpus = {"ok": False, "archive_bytes_independently_verified": False}
+            else:
+                identity_expr = ",sha256,size_bytes"
         artifact_rows = con.execute(
-            "SELECT id,status,disposition,metadata_json FROM artifacts WHERE job_id=?",
+            "SELECT id,status,disposition," + metadata_expr + identity_expr
+            + " FROM artifacts WHERE job_id=?",
             (job_id,),
         ).fetchall()
+        if strict_corpus and identity_expr:
+            corpus = _check_corpus(artifact_rows, expected)
+            if not corpus["ok"]:
+                failures.append("locked source artifact identities do not reconcile")
         artifact_ids = {str(item["id"]) for item in artifact_rows}
         expected_content_ids: set[str] = set()
         expected_people_ids: set[str] = set()
@@ -624,7 +768,8 @@ def inspect_latest_project(
         master_root,
         artifact_ids,
     )
-    receipt_count = _receipt_count(sandbox_db, job_id)
+    receipt_state = _receipt_state(sandbox_db, job_id)
+    receipt_count = len(receipt_state["artifact_ids"]) if receipt_state is not None else None
 
     if allow_auto_stage:
         if job.get("status") not in {"APPROVED", "STAGED"}:
@@ -821,6 +966,8 @@ def inspect_latest_project(
         )
 
     delivered_ids = external["delivered_ids"]
+    if delivered_ids - artifact_ids:
+        failures.append("delivered external artifacts do not belong to the selected ingest job")
     if require_external:
         missing_external = sorted(approved_ids - delivered_ids)
         if missing_external:
@@ -833,12 +980,19 @@ def inspect_latest_project(
             )
 
     if require_receipts:
-        if receipt_count is None:
+        if not external["receipt_identity_columns_available"]:
+            failures.append("external delivery receipt identity column is unavailable")
+        if receipt_state is None:
             failures.append("receipt sandbox database is missing or unreadable")
-        elif receipt_count != len(delivered_ids):
-            failures.append(
-                f"receipt count {receipt_count} does not match delivered external artifacts {len(delivered_ids)}"
-            )
+        else:
+            if receipt_state["artifact_ids"] != delivered_ids:
+                failures.append("receipt artifact identities do not match delivered external artifacts")
+            if not receipt_state["identity_columns_available"] or receipt_state["invalid_identity_rows"]:
+                failures.append("receipt identity columns or values are unavailable")
+            if receipt_state["duplicate_identity_rows"]:
+                failures.append("receipt sandbox has duplicate artifact/receipt identity rows")
+            elif receipt_state["receipt_pairs"] != external["delivered_receipt_pairs"]:
+                failures.append("receipt IDs do not match recorded delivered artifact receipt IDs")
 
     handoff = summary.get("handoff")
     handoff = handoff if isinstance(handoff, dict) else {}
@@ -889,9 +1043,15 @@ def inspect_latest_project(
             "external_unconfigured": int(external["unconfigured"]),
             "external_failed": int(external["failed"]),
             "external_delivered_without_receipt": int(external["delivered_without_receipt"]),
+            "external_receipt_identity_columns_available": bool(external["receipt_identity_columns_available"]),
             "receipt_sandbox": receipt_count,
+            "receipt_sandbox_identity_pairs": len(receipt_state["receipt_pairs"]) if receipt_state is not None else None,
+            "receipt_sandbox_duplicate_identity_rows": receipt_state["duplicate_identity_rows"] if receipt_state is not None else None,
         },
         "handoff": handoff,
+        "corpus_identity": corpus,
+        "strict_corpus_mode": strict_corpus,
+        "full_migration_acceptance_certified": False,
         "external_adapter_policy": {
             "required_for_native_completion": False,
             "required_by_this_check": bool(require_external),
@@ -904,7 +1064,7 @@ def inspect_latest_project(
         },
         "success_definition": (
             (
-                "Every artifact in the latest project job is either explicitly "
+                "Every artifact in the selected project job is either explicitly "
                 "approved or safely AUTO_STAGE, has completed its ingest workflow, "
                 "and has actual native Evidence, registered Learning provenance, "
                 "active provenance Memory, a World source observation, extracted "
@@ -913,7 +1073,7 @@ def inspect_latest_project(
             )
             if allow_auto_stage
             else (
-                "Every artifact in the latest clean project job is approved, has "
+                "Every artifact in the selected clean project job is approved, has "
                 "completed its ingest workflow, and has actual native Evidence, "
                 "registered Learning provenance, active provenance Memory, a "
                 "World source observation, extracted source Memory wherever text "
@@ -934,6 +1094,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-root", default="/msc-data")
     parser.add_argument("--project", default="Learning Thor")
+    parser.add_argument("--job-id", help="Pin exact ingest job instead of newest project job")
+    parser.add_argument("--package-sha256", help="Independently pinned source package SHA-256")
+    parser.add_argument("--corpus-inventory", type=Path)
+    parser.add_argument("--independent-hashes", type=Path)
     parser.add_argument("--no-learning", action="store_true")
     parser.add_argument(
         "--allow-auto-stage",
@@ -951,7 +1115,7 @@ def main() -> int:
     parser.add_argument(
         "--require-receipts",
         action="store_true",
-        help="Require receipt-sandbox rows to reconcile with delivered external artifacts.",
+        help="Require exact receipt-sandbox artifact and receipt IDs to reconcile with delivered external attempts.",
     )
     parser.add_argument(
         "--no-receipts",
@@ -960,14 +1124,26 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    result = inspect_latest_project(
-        Path(args.data_root),
-        project=args.project,
-        require_learning=not args.no_learning,
-        require_receipts=bool(args.require_receipts and not args.no_receipts),
-        require_external=bool(args.require_external),
-        allow_auto_stage=bool(args.allow_auto_stage),
-    )
+    try:
+        inventory = json.loads(args.corpus_inventory.read_text(encoding="utf-8")) if args.corpus_inventory else None
+        hashes = json.loads(args.independent_hashes.read_text(encoding="utf-8")) if args.independent_hashes else None
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    try:
+        result = inspect_latest_project(
+            Path(args.data_root),
+            project=args.project,
+            require_learning=not args.no_learning,
+            require_receipts=bool(args.require_receipts and not args.no_receipts),
+            require_external=bool(args.require_external),
+            allow_auto_stage=bool(args.allow_auto_stage),
+            job_id=args.job_id,
+            expected_package_sha256=args.package_sha256,
+            corpus_inventory=inventory,
+            independent_hashes=hashes,
+        )
+    except (ValueError, sqlite3.Error) as exc:
+        parser.error(str(exc))
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1
 

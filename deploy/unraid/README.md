@@ -19,10 +19,7 @@ Unraid:8010 -> Secure Connector:8443
  ingest-node:8085       receipt-sandbox:8090
  Docker-private          Docker-private
 
-optional private remote:
-Tailscale HTTPS -> Secure Connector:8443 -> Master
-
-optional public edge:
+optional direct remote (owner-selected, no VPN):
 Caddy HTTPS -> Secure Connector:8443 -> Master
 ```
 
@@ -102,6 +99,17 @@ MSC_MIGRATION_SOURCE_ROOT
 ```
 
 Master sees that directory as read-only `/migration-sources`.
+
+Optional owner-controlled discovery concurrency is configured in the host-local `.env`: `MSC_MIGRATION_DISCOVERY_WORKERS=1` (default), `auto`, or a positive integer. `MSC_MIGRATION_RESOURCE_POLICY` is blank by default; setting its JSON value enables normal/high-power worker limits and RAM reserves during owner-selected local-time windows. Both values are passed to Master by Compose. Recreate Master through the normal deployment procedure to apply changes. See `docs/migrations/source-audit/PR33-TXN-315-RESOURCE-POLICY.md` for the policy fields. This controls read-only discovery only; it does not start migrations, enforce exclusive host reservations, or enable GPU execution.
+
+For the Learning Thor full-ingest corpus, use the hash-verified staging helper instead of an ad-hoc copy:
+
+```bash
+./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+./learning-thor-migration-source.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+```
+
+The first command performs the private-corpus parser/migration regression read-only. The second performs an atomic SHA-256-verified copy into `MSC_MIGRATION_SOURCE_ROOT`; it refuses to overwrite different bytes and does not start the migration. After staging, use **Master → Migrations → Discover sources** to preview, hash-lock, approve, and explicitly start the Learning Thor plan.
 
 The Migration Center can inventory supported JSON / SQLite / ZIP / text sources without importing them. Unknown schemas require explicit mapping into a normalized migration preview before an owner can create, approve, and apply a migration plan.
 
@@ -219,7 +227,12 @@ The shared deployment engine:
 - runs Unraid readiness;
 - verifies previously active enrolled devices survived unchanged;
 - records continuity evidence;
-- restores the previous code SHA when deployment/readiness/continuity fails.
+- resolves isolated prebuilt images by ID instead of inspecting running live containers;
+- tests candidate and prior Master startup on a private SQLite backup of the live relational store before switching images (healthy-stack updates);
+- pins exact prior core image IDs and verifies the actual running image IDs after deployment or rollback;
+- restores the previous checkout and pinned images when deployment/readiness/continuity fails, then requires health, readiness and enrollment continuity before reporting rollback success.
+
+A successful image rollback does **not** prove compatibility of every older database write path. Do not automatically restore all appdata or claim data rollback: later writes could be lost. Keep the verified pre-update archive and the failed-state diagnostics. If rollback is unhealthy, stop automated retries, preserve both states, and obtain owner approval for any targeted database recovery. The checkout SHA and prior running image IDs are recorded separately in `update-state/pre-update-images.txt`. The relational probe only tests a copy of that database, not every live store; unhealthy recovery cannot perform the prior running-stack probe. Pinned rollback and staged image tags consume disk until explicitly retired after verified deployment.
 
 The updater does **not** enroll, approve, revoke, or repair devices.
 
@@ -239,17 +252,98 @@ It verifies the package against the exact installed source SHA before creating G
 
 Host-local `deploy/unraid/.env` and `runtime/` are ignored by Git.
 
-## Private remote access
+## Direct remote access (LTE, 5G, external Wi-Fi) — no VPN
 
-The optional `remote` profile runs Tailscale. Configure the local `.env`, then:
+The owner-selected remote path is direct HTTPS: phone → public DNS address →
+home router → self-hosted Caddy → MSC Secure Connector → Master. No overlay,
+relay, VPN application or third-party tunnel is required. Only Caddy is public;
+the existing LAN route and device enrollment are unchanged. The public edge
+is explicitly opt-in and still requires MSC device-key authentication.
 
-```bash
-./bootstrap.sh --remote
-```
+1. Enroll and approve the phone on the LAN first. Obtain a publicly routable
+   home IP from your ISP and a DNS hostname you control (use DNS-only A/AAAA
+   records; dynamic DNS can update a changing public IP). Carrier-grade NAT
+   or ISP-blocked inbound ports cannot be repaired by MSC; request public IP
+   service, or a working public IPv6 path with the correct firewall rules.
+2. Edit the existing host-local .env without replacing tokens or appdata:
+   `MSC_REMOTE_ACCESS_MODE=direct-https`, `MSC_REMOTE_PUBLIC=true`,
+   `MSC_PUBLIC_HOSTNAME=<your real hostname>`,
+   `MSC_REMOTE_HOSTNAME=<same hostname>`,
+   `MSC_REMOTE_ACCESS_URL=https://<same hostname>/msc`,
+   `MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false`.
+3. Forward external TCP 80 and 443 to Caddy's published host ports on Tower.
+   If Unraid already owns host ports 80/443, set MSC_PUBLIC_HTTP_PORT=18080
+   and MSC_PUBLIC_HTTPS_PORT=18443 and forward WAN TCP 80 to Tower:18080,
+   WAN TCP 443 to Tower:18443. UDP 443 is optional. Do not forward the
+   Unraid administration UI, LAN 8010, Master 8000, Connector 8443, ingest
+   8085 or sandbox 8090. Do not enable UPnP or DMZ.
+4. After the approved code is deployed and LAN health is confirmed, run
+   `bash remote-enable.sh` from deploy/unraid. This starts only Caddy,
+   checks the running Connector and compares its edge token without printing
+   it, then verifies a publicly trusted TLS certificate for the configured
+   hostname and unauthenticated denial boundaries. A failed new activation
+   stops only Caddy; existing certificate data and LAN remain intact.
+   `bash bootstrap.sh --remote` (or --public-edge) is the fresh-install path.
+5. Set the enrolled MSC Android app's Server address to the printed HTTPS
+   URL, disable Wi-Fi and verify connection with mobile data and no VPN.
+   The local check intentionally bypasses router hairpin NAT; it is not WAN
+   or cellular acceptance. If DNS uses IPv6, ensure that address actually
+   reaches the edge, or omit the incorrect AAAA record. On LAN, a router
+   with hairpin NAT or split DNS can make the same hostname usable; otherwise
+   keep the existing LAN address.
 
-Use the private HTTPS MSC URL ending in `/msc` on enrolled clients.
+Run `bash remote-check.sh` for a local recheck. To disable direct access,
+stop only msc-public-edge using the public-edge Compose profile, remove the
+router forwarding, and set MSC_REMOTE_PUBLIC=false in the host-local .env.
+Master configuration-only status may not refresh until its next approved restart.
+Never use a certificate bypass or public HTTP for authenticated MSC traffic.
 
-No public Funnel endpoint is enabled by the default private profile.
+## Legacy optional private overlay (not used for direct access)
+
+This compatibility profile is not required or enabled by the direct path.
+The optional remote profile runs Tailscale Serve with HTTPS, a private
+Caddy gateway and the same Secure Connector device-key authentication used
+on the LAN. Tailnet membership is not MSC enrollment.
+
+1. Enroll and approve the phone/desktop on the LAN first. Enable MagicDNS
+   and HTTPS certificates in your Tailscale admin console. Restrict tailnet
+   grants to your authorized devices/users and TCP 443 on the MSC node.
+2. Edit the existing host-local .env (do not replace it):
+   MSC_REMOTE_ACCESS_MODE=tailscale, MSC_REMOTE_PUBLIC=false,
+   MSC_TAILSCALE_HOSTNAME=msc-control, MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false.
+   Supply a host-local first-join TS_AUTHKEY if the node has no persisted
+   state. Do not paste keys into chat, logs or Git.
+3. After the approved upgrade is deployed and the LAN stack is healthy, run
+   `bash private-remote-enable.sh`. This starts only the two optional remote containers,
+   verifies the running Connector supports the private boundary, and retries
+   local readiness checks. A failed first activation stops only that optional
+   pair and preserves persisted state. The diagnostic binds the Serve route
+   to the node’s actual tailnet DNS name and prints the URL only after all
+   local checks pass. For a fresh MSC install use
+   `bash bootstrap.sh --private-overlay` instead, then `bash private-remote-check.sh`.
+   If the node is not authorized or Serve is unavailable, complete tailnet
+   setup before proceeding. Set MSC_REMOTE_ACCESS_URL to the reported
+   HTTPS address ending in /msc, and recreate Master to refresh its
+   configuration-only status.
+4. Install/activate Tailscale on your already MSC-enrolled phone, join the
+   same authorized tailnet, and set the MSC app server URL to that HTTPS URL.
+   Turn Wi-Fi off, use cellular data and verify MSC key authentication,
+   page loading and permitted operations. The existing LAN URL remains valid.
+   No automatic fallback to an insecure or alternate server is added.
+
+The private gateway shares the Tailscale container network namespace and listens only on loopback. Docker DNS remains enabled for Connector discovery; custom TS_EXTRA_ARGS are not passed to this private profile. No host port is published by either service.
+No Funnel, exit node or subnet router is configured. Do not forward 8010,
+8000, 8443, 8085 or 8090 from the internet. Tailscale coordination and
+relay connectivity are external dependencies; a working LAN is not proof
+of remote connectivity. The local diagnostic does not prove cellular reachability. A successful
+activation does not recreate Master, so its configuration-only remote status
+may remain unchanged until its next approved restart. The actual HTTPS URL
+printed by the diagnostic is the client configuration value.
+To disable the private route, run
+`docker compose --profile remote stop msc-remote-access msc-private-edge`
+from this directory. Keep persistent node state for later use.
+If upgrading an already-enabled older remote profile, make sure the configured Caddy image is available locally before the updater runs (it uses --pull never); otherwise use the normal manual bootstrap after the approved update. The public edge is separate; if previously running, explicitly stop it
+before relying on private-only access and remove its router forwarding.
 
 ## Public HTTPS edge
 
@@ -259,10 +353,10 @@ bootstrap generates separately from the Connector internal-admin token. The
 Connector ignores forwarded client-address metadata unless that edge token is
 valid.
 
-Public Caddy exposure is intentionally separate and opt-in:
+For direct remote activation of an already deployed stack, run:
 
 ```bash
-./bootstrap.sh --public-edge
+bash remote-enable.sh
 ```
 
 The script refuses that path unless public exposure was explicitly enabled and a real hostname was configured. Secure Connector remains between Caddy and Master.

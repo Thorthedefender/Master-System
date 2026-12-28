@@ -1,0 +1,5 @@
+# PR37-111 — cumulative resource assessment
+
+Optional plan_resources metadata defines fixed integer units (CPU milliseconds, disk bytes, elapsed milliseconds, effect count), per-step declared demand and plan-level limits. Required dependency closure and full declared graph are assessed separately. All declared steps are summed once; unknown demand stays unknown, and known partial totals can already exceed a cap. Serial sum is a conservative planning estimate, not measured wall time or concurrent peak storage. Exact fits do not prove host capacity.
+
+Native core/executive recompute the receipt, route mandatory resource gaps into review holds, and pin it into the plan revision. Metadata cannot become a completion fact. No host capacity probe, resource reservation, measured estimation error or execution permission is created. Caller-declared limits are not enforced host quotas. Partial until authentic capacity, reservation and actual measurement are integrated. Eight regression methods added; execution pending.

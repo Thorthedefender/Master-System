@@ -13,7 +13,8 @@ class UnraidUpdaterLockTests(unittest.TestCase):
         self.assertIn('UPDATE_LOCK_FILE="${MSC_UPDATE_LOCK_FILE:-$STATE_ROOT/update.lock}"', text)
         self.assertIn('flock -n 9', text)
         self.assertIn('export MSC_UPDATE_LOCK_HELD=1', text)
-        self.assertIn('MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA"', text)
+        self.assertIn('DEPLOY_ARGS=(--target-sha "$APPROVED_SHA" --recover-unhealthy)', text)
+        self.assertIn('MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" "${DEPLOY_ARGS[@]}"', text)
 
     def test_direct_deploy_refuses_parallel_update(self):
         text = DEPLOY.read_text(encoding="utf-8")

@@ -1,0 +1,3 @@
+# PR37-070 Counterexample search
+
+Native second-pass search uses the exact evaluated enabled rule projection and final frozen fact map, not new data access. Records opposing applicable rule candidates with typed value/premise digests, preserves existing contradiction graph references, bounds output to 128 entries and fails closed on omitted opposition or inconsistent snapshot. Missing-information and abstention gate substantive review. Six regression methods. Scope is structured native rules and retained conflict graph, not off-ranked memory/world retrieval, semantic counterexample discovery or authenticated external truth. No new source lookup, no automatic action.

@@ -40,12 +40,20 @@
     }catch(_err){return [];}
   }
 
+  // Browser storage may be disabled or full. Navigation must remain usable.
+  function saveHistory(items){
+    try{
+      sessionStorage.setItem(HISTORY_KEY,JSON.stringify(items));
+      return true;
+    }catch(_err){return false;}
+  }
+
   function remember(){
     const route=routeKey();
     if(!route)return;
     const items=historyList();
     if(items[items.length-1]!==route)items.push(route);
-    sessionStorage.setItem(HISTORY_KEY,JSON.stringify(items.slice(-40)));
+    saveHistory(items.slice(-40));
   }
 
   function goBack(){
@@ -53,8 +61,8 @@
     const items=historyList();
     while(items.length && items[items.length-1]===route)items.pop();
     const target=items.pop()||'/master/dashboard';
-    sessionStorage.setItem(HISTORY_KEY,JSON.stringify(items));
-    location.assign(target);
+    // If we cannot remove the previous entry, do not follow stale history.
+    location.assign(saveHistory(items)?target:'/master/dashboard');
   }
 
   remember();

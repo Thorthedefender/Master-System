@@ -87,6 +87,17 @@ class ReceiptSandboxTests(unittest.TestCase):
         self.assertEqual(receipt["person_ref"], "alice")
         self.assertIsNone(sandbox.get_receipt("rcpt_missing"))
 
+    def test_same_key_changed_payload_is_rejected(self):
+        original=payload()
+        receipt=sandbox.accept_delivery(original,"growth-engine")
+        altered=payload()
+        altered["promotion"]["source"]={"name":"changed"}
+        with self.assertRaisesRegex(ValueError,"idempotency_payload_checksum_conflict"):
+            sandbox.accept_delivery(altered,"growth-engine")
+        found=sandbox.lookup_operation(receipt["idempotency_key"],receipt["payload_sha256"])
+        self.assertEqual(found["receipt_id"],receipt["receipt_id"])
+        self.assertEqual(found["status"],"delivered")
+
     def test_repeated_idempotency_key_returns_same_receipt(self):
         first = sandbox.accept_delivery(payload(), "growth-engine")
         second = sandbox.accept_delivery(payload(), "growth-engine")

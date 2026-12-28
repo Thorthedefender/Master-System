@@ -1,0 +1,5 @@
+# PR37-119 — plan risk tiers
+
+Classifies each catalog-bound effect using reported scope, reversibility and admitted cost/risk estimates. Mutations have a high floor; reported external, cross-project or irreversible effects have a critical floor. GET has at least moderate review risk, because method alone proves neither absence of side effects nor disclosure safety. Missing effect/scope/risk and invalid mutation reversibility remain unknown; known severe floors are retained even when the final tier is unknown. Mandatory and full-graph risk rollups never average away severe or unknown steps.
+
+Core/executive recompute the receipt and bind it to immutable plan revisions. Evidence sufficiency escalates critical/high/unknown risk regardless of preference. Optional metadata is strictly bounded and excluded from reasoning facts. No native target enumeration, verified external effect, actual isolation or calibrated risk model is claimed. All declared plans remain held. Eight synthetic regression methods added; execution pending.

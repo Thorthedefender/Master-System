@@ -10,6 +10,7 @@
   let positions=new Map();
   let view={x:0,y:0,scale:1};
   let pointer=null;
+  let suppressedNodeClick=null;
   let selected=null;
   let loaded=false;
   let kind='all';
@@ -24,12 +25,22 @@
   }
 
   function loadLayout(){
+    // Layout is a local display preference, not graph data. Keep good
+    // entries even if a different entry is damaged; absent positions are
+    // assigned by the ordinary automatic layout.
+    const restored=new Map();
+    const coordinate=value=>Number.isFinite(value)&&Math.abs(value)<=1e6;
     try{
       const raw=JSON.parse(localStorage.getItem(LAYOUT_KEY)||'{}');
-      positions=new Map(Object.entries(raw).map(([id,p])=>[
-        id,{x:Number(p.x)||0,y:Number(p.y)||0}
-      ]));
-    }catch(_){positions=new Map()}
+      if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+        for(const [id,p] of Object.entries(raw)){
+          if(!id.trim()||!p||typeof p!=='object'||Array.isArray(p))continue;
+          if(!coordinate(p.x)||!coordinate(p.y))continue;
+          restored.set(id,{x:p.x,y:p.y});
+        }
+      }
+    }catch(_){}
+    positions=restored;
   }
   function saveLayout(){
     try{localStorage.setItem(LAYOUT_KEY,JSON.stringify(Object.fromEntries(positions)))}catch(_){}
@@ -51,13 +62,20 @@
 
   const columnFor=node=>({
     ingest_job:0,
-    artifact:1,
-    native_projection:2,
-    learning_candidate:3,
-    identity_mention:3,
-    system_candidate:3,
-    memory_record:4
-  }[node.kind] ?? 4);
+    source_container:0,
+    source_content:0,
+    source_occurrence:1,
+    immutable_archive:2,
+    artifact:2,
+    artifact_reference:2,
+    evidence_anchor:3,
+    source_tier_assignment:3,
+    native_projection:4,
+    learning_candidate:5,
+    identity_mention:5,
+    system_candidate:5,
+    memory_record:6
+  }[node.kind] ?? 6);
 
   function ensurePositions(){
     if(!data)return;
@@ -130,7 +148,11 @@
 
   function linkFor(node){
     if(!node)return null;
-    if(node.kind==='ingest_job'||node.kind==='artifact')return'/master/ingest';
+    if([
+      'ingest_job','artifact','artifact_reference','source_container',
+      'source_content','source_occurrence','immutable_archive','evidence_anchor',
+      'source_tier_assignment'
+    ].includes(node.kind))return'/master/ingest';
     if(node.kind==='identity_mention')return'/master/people';
     if(node.kind==='learning_candidate')return'/master/learning';
     if(node.kind==='system_candidate')return'/master/learning';
@@ -168,11 +190,13 @@
     document.querySelectorAll('#lineage-node-layer [data-node-id]').forEach(group=>{
       group.addEventListener('pointerdown',event=>{
         event.stopPropagation();
+        if(pointer||event.button!==0)return;
+        suppressedNodeClick=null;
         const id=group.dataset.nodeId;
         const p=worldPoint(event);
         const current=positions.get(id)||{x:0,y:0};
         pointer={
-          mode:'node',id,
+          mode:'node',id,pointerId:event.pointerId,
           start:p,
           origin:{...current},
           moved:false
@@ -183,6 +207,11 @@
       group.addEventListener('click',event=>{
         event.stopPropagation();
         if(pointer?.moved)return;
+        // A browser click may follow pointerup after the drag state was cleared.
+        if(event.detail!==0&&suppressedNodeClick===group.dataset.nodeId){
+          suppressedNodeClick=null;
+          return;
+        }
         selected=group.dataset.nodeId;
         render();
       });
@@ -207,17 +236,19 @@
   function initInteractions(){
     const svg=$('lineage-graph');if(!svg)return;
     svg.addEventListener('pointerdown',event=>{
-      if(event.target.closest?.('[data-node-id]'))return;
+      if(pointer||event.button!==0||event.target.closest?.('[data-node-id]'))return;
+      suppressedNodeClick=null;
       const p=svgPoint(event);
-      pointer={mode:'pan',start:p,origin:{x:view.x,y:view.y},moved:false};
+      pointer={mode:'pan',pointerId:event.pointerId,start:p,origin:{x:view.x,y:view.y},moved:false};
       svg.setPointerCapture?.(event.pointerId);
     });
     svg.addEventListener('pointermove',event=>{
-      if(!pointer)return;
+      if(!pointer||event.pointerId!==pointer.pointerId)return;
       if(pointer.mode==='node'){
         const p=worldPoint(event);
         const dx=p.x-pointer.start.x,dy=p.y-pointer.start.y;
         if(Math.abs(dx)+Math.abs(dy)>2)pointer.moved=true;
+        if(!pointer.moved)return;
         positions.set(pointer.id,{
           x:pointer.origin.x+dx,
           y:pointer.origin.y+dy
@@ -227,18 +258,32 @@
         const p=svgPoint(event);
         const dx=p.x-pointer.start.x,dy=p.y-pointer.start.y;
         if(Math.abs(dx)+Math.abs(dy)>2)pointer.moved=true;
+        if(!pointer.moved)return;
         view.x=pointer.origin.x+dx;
         view.y=pointer.origin.y+dy;
         applyTransform();
       }
     });
-    const finish=()=>{
-      if(pointer?.mode==='node')saveLayout();
-      document.querySelectorAll('.lineage-node.dragging').forEach(x=>x.classList.remove('dragging'));
+    const finish=(event,cancelled=false)=>{
+      if(!pointer||event.pointerId!==pointer.pointerId)return;
+      const gesture=pointer;
       pointer=null;
+      if(gesture.mode==='node'&&gesture.moved){
+        suppressedNodeClick=gesture.id;
+        if(cancelled){
+          positions.set(gesture.id,gesture.origin);
+          renderGeometry();
+        }else saveLayout();
+      }else if(gesture.mode==='pan'&&gesture.moved&&cancelled){
+        view.x=gesture.origin.x;
+        view.y=gesture.origin.y;
+        applyTransform();
+      }
+      document.querySelectorAll('.lineage-node.dragging').forEach(x=>x.classList.remove('dragging'));
     };
-    svg.addEventListener('pointerup',finish);
-    svg.addEventListener('pointercancel',finish);
+    svg.addEventListener('pointerup',event=>finish(event));
+    svg.addEventListener('pointercancel',event=>finish(event,true));
+    svg.addEventListener('lostpointercapture',event=>finish(event,true));
     svg.addEventListener('wheel',event=>{
       event.preventDefault();
       const point=svgPoint(event);

@@ -168,10 +168,12 @@ class HumanIdentityStoreTests(unittest.TestCase):
         )
 
         alias_resolution = self.store.resolve_reference("Els")
-        self.assertEqual(alias_resolution["status"], "resolved")
-        self.assertEqual(alias_resolution["person_id"], "person-els")
+        self.assertEqual(alias_resolution["status"], "candidate")
+        self.assertIsNone(alias_resolution["person_id"])
+        self.assertEqual(alias_resolution["matches"][0]["person_id"], "person-els")
         id_resolution = self.store.resolve_reference("person-thor")
-        self.assertEqual(id_resolution["person_id"], "person-thor")
+        self.assertIsNone(id_resolution["person_id"])
+        self.assertEqual(id_resolution["matches"][0]["person_id"], "person-thor")
 
         resolved = self.store.register_mention(
             "Els",
@@ -181,8 +183,8 @@ class HumanIdentityStoreTests(unittest.TestCase):
             confidence=0.99,
             provenance={"relative_path": "conversation.png"},
         )
-        self.assertEqual(resolved["status"], "resolved")
-        self.assertEqual(resolved["resolved_person_id"], "person-els")
+        self.assertEqual(resolved["status"], "unresolved")
+        self.assertIsNone(resolved["resolved_person_id"])
 
         unresolved = self.store.register_mention(
             "Mike from roofing",
@@ -201,7 +203,7 @@ class HumanIdentityStoreTests(unittest.TestCase):
         )
         self.assertEqual(
             self.store.state()["summary"]["unresolved_mentions"],
-            1,
+            2,
         )
 
         self.store.create_person(
@@ -217,7 +219,7 @@ class HumanIdentityStoreTests(unittest.TestCase):
         )
         self.assertEqual(corrected["status"], "resolved")
         self.assertEqual(corrected["resolved_person_id"], "person-mike")
-        self.assertEqual(self.store.state()["summary"]["unresolved_mentions"], 0)
+        self.assertEqual(self.store.state()["summary"]["unresolved_mentions"], 1)
 
         person = self.store.get_person("person-els")
         self.assertEqual(person["aliases"][0]["alias"], "Els")
@@ -346,13 +348,10 @@ class HumanIdentityStoreTests(unittest.TestCase):
             item["mention_id"]: item
             for item in self.store.list_mentions(limit=20)
         }
-        self.assertEqual(
-            mentions[second["mention_id"]]["resolved_person_id"],
-            "person-jamie",
-        )
+        self.assertIsNone(mentions[second["mention_id"]]["resolved_person_id"])
         self.assertEqual(
             mentions[second["mention_id"]]["resolution_basis"],
-            "auto_reconcile_exact",
+            "explicit_authorized_association_required",
         )
 
         with self.store.connect() as con:
@@ -404,11 +403,8 @@ class HumanIdentityStoreTests(unittest.TestCase):
             confidence=0.9,
         )
         self.assertEqual(replayed["mention_id"], mention["mention_id"])
-        self.assertEqual(replayed["status"], "resolved")
-        self.assertEqual(
-            replayed["resolved_person_id"],
-            "person-els-late",
-        )
+        self.assertEqual(replayed["status"], "unresolved")
+        self.assertIsNone(replayed["resolved_person_id"])
 
         with self.store.connect() as c:
             events = [
@@ -422,7 +418,7 @@ class HumanIdentityStoreTests(unittest.TestCase):
                     (mention["mention_id"],),
                 ).fetchall()
             ]
-        self.assertTrue(
+        self.assertFalse(
             any(
                 item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
                 for item in events
@@ -455,14 +451,11 @@ class HumanIdentityStoreTests(unittest.TestCase):
             for item in self.store.list_mentions(limit=20)
             if item["mention_id"] == mention["mention_id"]
         )
-        self.assertEqual(updated["status"], "resolved")
-        self.assertEqual(
-            updated["resolved_person_id"],
-            "person-els-immediate",
-        )
+        self.assertEqual(updated["status"], "unresolved")
+        self.assertIsNone(updated["resolved_person_id"])
         self.assertEqual(
             updated["resolution_basis"],
-            "auto_reconcile_exact",
+            "explicit_authorized_association_required",
         )
 
         with self.store.connect() as c:
@@ -477,7 +470,7 @@ class HumanIdentityStoreTests(unittest.TestCase):
                     (mention["mention_id"],),
                 ).fetchall()
             ]
-        self.assertTrue(
+        self.assertFalse(
             any(
                 item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
                 for item in events
@@ -512,7 +505,7 @@ class HumanIdentityStoreTests(unittest.TestCase):
         self.assertEqual(mention["status"], "unresolved")
         self.assertEqual(
             mention["resolution_basis"],
-            "ambiguous_exact_reference",
+            "explicit_authorized_association_required",
         )
 
     def test_correction_requires_value_without_mutating_original(self):

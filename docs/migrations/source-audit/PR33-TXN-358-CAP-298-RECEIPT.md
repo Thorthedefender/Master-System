@@ -1,0 +1,7 @@
+# Transaction 358 — LT-FS02-CAP-298
+
+Baseline c33adb2d8461f81bcafe1c57b1d0c515afd32f4b; Relationship State / Action Sensor.
+
+`IMPLEMENTED_DECLARED_PERSONAL_FLOW_DEPTH_EXCLUSION / EXECUTABLE_AND_NATIVE_PARITY_PENDING`. Locked Daily Growth Tracker 2026-09-12 v2 retrieved by exact version and matching file ID/reported size; line 598 distinguishes current positive flow depth from other frontier dimensions. Inspected CAP-113 FrontierModel and CAP-115 InspectableDepth new-evaluation paths. Added explicit D_flow provenance exclusion in shared evidence guard, merged-channel decoder and both native new-evaluation entry points before store access. No person-specific flow projection, scoring, behavioral inference, activity acquisition or state mutation. Seven synthetic regression methods authored, not executed. Decision: exclude declared personal flow-depth authority rather than implement inferred personal state. Generic live-flow telemetry and existing receipt readback unchanged. Unlabeled provenance, direct writes, existing historical records and broader downstream paths unaudited; original native depth calculation not implemented. Receipt `docs/migrations/source-audit/PR33-TXN-358-CAP-298-RECEIPT.md`. CAP-299 not started; no GitHub Actions.
+
+Locked source: Daily Growth Tracker 2026-09-12.md, file_00000000413481f58cda81fde4503516, v2, 47111 reported bytes, line 598. Exact version retrieval succeeded; no independent byte hash supplied. CAP-297 exclusion preserved. Other frontier dimensions not implemented here.

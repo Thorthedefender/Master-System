@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.identity.msc_identity_enrollment import Enrollment, install as install_enrollment
+from services.identity.msc_technical_relationships import install as install_technical_relationships
+from services.relational.msc_technical_relational_memory import install as install_technical_memory
+from services.fabric.msc_technical_semantic_memory import install as install_technical_semantic
+from services.fabric.msc_technical_learning_review import install as install_technical_learning
+from services.fabric.msc_technical_event_journal import install as install_technical_events
+from services.fabric.msc_technical_run_coordinator import install as install_technical_runs
 
 
 EVIDENCE_CLASSES = {
@@ -57,6 +64,7 @@ class HumanIdentityStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        self.enrollment = Enrollment(self)
 
     def connect(self) -> sqlite3.Connection:
         return durable_connect(self.db_path)
@@ -191,6 +199,13 @@ class HumanIdentityStore:
             people_columns = {row["name"] for row in c.execute("PRAGMA table_info(people)").fetchall()}
             if "authority_mode" not in people_columns:
                 c.execute("ALTER TABLE people ADD COLUMN authority_mode TEXT NOT NULL DEFAULT 'self_controlled'")
+            install_enrollment(c)
+            install_technical_relationships(c)
+            install_technical_memory(c)
+            install_technical_semantic(c)
+            install_technical_learning(c)
+            install_technical_events(c)
+            install_technical_runs(c)
 
     @staticmethod
     def _json_value(raw: str) -> Any:
@@ -275,65 +290,39 @@ class HumanIdentityStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def resolve_reference(self, reference: str) -> dict[str, Any]:
-        raw = str(reference or "").strip()
-        normalized = normalize_identity_reference(raw)
-        if not raw or not normalized:
-            return {
-                "reference": raw,
-                "normalized": normalized,
-                "status": "unresolved",
-                "matches": [],
-            }
-        with self.connect() as c:
-            exact = c.execute(
-                "SELECT person_id,display_name FROM people WHERE person_id=? AND status='active'",
-                (raw,),
-            ).fetchall()
-            display = c.execute(
-                """
-                SELECT person_id,display_name FROM people
-                WHERE status='active'
-                  AND lower(trim(display_name))=lower(trim(?))
-                """,
-                (raw,),
-            ).fetchall()
-            aliases = c.execute(
-                """
-                SELECT p.person_id,p.display_name
-                FROM person_aliases a
-                JOIN people p ON p.person_id=a.person_id
-                WHERE a.normalized_alias=? AND p.status='active'
-                """,
-                (normalized,),
-            ).fetchall()
-        match_map: dict[str, dict[str, Any]] = {}
-        for basis, rows in (
-            ("person_id", exact),
-            ("display_name", display),
-            ("alias", aliases),
+    def _reference_candidates(self,c,raw,normalized):
+        match_map = {}
+        for basis,sql,param in (
+            ("person_id","SELECT person_id,display_name FROM people WHERE person_id=? AND status='active'",raw),
+            ("display_name","SELECT person_id,display_name FROM people WHERE status='active' AND lower(trim(display_name))=lower(trim(?))",raw),
+            ("alias","SELECT DISTINCT p.person_id AS person_id,p.display_name AS display_name FROM person_aliases a JOIN people p ON p.person_id=a.person_id WHERE a.normalized_alias=? AND p.status='active'",normalized),
         ):
+            rows=c.execute("SELECT * FROM ("+sql+") AS candidates ORDER BY candidates.person_id LIMIT 101",(param,)).fetchall()
+            if len(rows)>100:
+                return [],True
             for row in rows:
-                pid = str(row["person_id"])
-                item = match_map.setdefault(
-                    pid,
-                    {
-                        "person_id": pid,
-                        "display_name": row["display_name"],
-                        "match_basis": [],
-                    },
-                )
-                if basis not in item["match_basis"]:
-                    item["match_basis"].append(basis)
-        matches = sorted(match_map.values(), key=lambda item: item["person_id"])
-        status = "resolved" if len(matches) == 1 else "ambiguous" if len(matches) > 1 else "unresolved"
-        return {
-            "reference": raw,
-            "normalized": normalized,
-            "status": status,
-            "matches": matches,
-            "person_id": matches[0]["person_id"] if len(matches) == 1 else None,
-        }
+                item=match_map.setdefault(row["person_id"],{"person_id":row["person_id"],"display_name":row["display_name"],"match_basis":[]})
+                item["match_basis"].append(basis)
+            if len(match_map)>100:
+                return [],True
+        return sorted(match_map.values(),key=lambda item:item["person_id"]),False
+
+    def resolve_reference(self, reference: str) -> dict[str, Any]:
+        """Legacy discovery only. Neither a unique alias nor an ID proves a binding."""
+        from contextlib import closing
+        if type(reference) is not str or len(reference)>240:
+            raise ValueError("invalid_identity_reference")
+        raw=reference.strip()
+        normalized=normalize_identity_reference(raw)
+        matches,overflow=[],False
+        if normalized:
+            with closing(self.connect()) as c:
+                c.execute("BEGIN")
+                matches,overflow=self._reference_candidates(c,raw,normalized)
+        status="held" if overflow else "ambiguous" if len(matches)>1 else "candidate" if matches else "unresolved"
+        return {"reference":raw,"normalized":normalized,"status":status,"matches":matches,
+                "person_id":None,"confirmed_binding":False,"scope_verified":False,
+                "candidate_limit_exceeded":overflow,"grants_authority":False}
 
     @staticmethod
     def _mention_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -371,19 +360,10 @@ class HumanIdentityStore:
         if confidence < 0 or confidence > 1:
             raise ValueError("confidence must be between 0 and 1")
 
-        resolution = self.resolve_reference(raw_text)
-        resolved_person_id = (
-            resolution.get("person_id")
-            if resolution.get("status") == "resolved"
-            else None
-        )
-        status = "resolved" if resolved_person_id else "unresolved"
-        basis = None
-        if resolved_person_id:
-            match = (resolution.get("matches") or [{}])[0]
-            basis = ",".join(match.get("match_basis") or []) or "exact"
-        elif resolution.get("status") == "ambiguous":
-            basis = "ambiguous_exact_reference"
+        # Historical text and name matches are not consent or identity proof.
+        resolved_person_id = None
+        status = "unresolved"
+        basis = "explicit_authorized_association_required"
 
         ts = now()
         with self.connect() as c:
@@ -492,7 +472,7 @@ class HumanIdentityStore:
                     "",
                     json.dumps(
                         {
-                            "resolution_status": resolution.get("status"),
+                            "resolution_status": status,
                             "resolved_person_id": resolved_person_id,
                         },
                         sort_keys=True,
@@ -506,80 +486,9 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(row) or {}
 
-    def reconcile_mentions_for_reference(
-        self,
-        reference: str,
-        *,
-        actor: str = "system",
-    ) -> list[dict[str, Any]]:
-        """Re-evaluate unresolved mentions after a person/alias change.
-
-        Only a unique exact person-id/display-name/alias match can resolve
-        automatically. Ambiguous references remain unresolved for owner review.
-        """
-        raw = str(reference or "").strip()
-        normalized = normalize_identity_reference(raw)
-        if not raw or not normalized:
-            return []
-        resolution = self.resolve_reference(raw)
-        if resolution.get("status") != "resolved" or not resolution.get("person_id"):
-            return []
-
-        person_id = str(resolution["person_id"])
-        ts = now()
-        changed: list[dict[str, Any]] = []
-        with self.connect() as c:
-            rows = c.execute(
-                """
-                SELECT * FROM person_mentions
-                WHERE normalized_text=? AND status='unresolved'
-                ORDER BY created_at,mention_id
-                """,
-                (normalized,),
-            ).fetchall()
-            for row in rows:
-                basis = str(row["resolution_basis"] or "")
-                if basis in {"owner_confirmed", "owner_rejected"}:
-                    continue
-                c.execute(
-                    """
-                    UPDATE person_mentions
-                    SET status='resolved',resolved_person_id=?,
-                        resolution_basis='auto_reconcile_exact',
-                        updated_at=?
-                    WHERE mention_id=?
-                    """,
-                    (person_id, ts, row["mention_id"]),
-                )
-                c.execute(
-                    """
-                    INSERT INTO person_mention_events(
-                        event_id,mention_id,event_type,actor,note,payload_json,created_at
-                    ) VALUES(?,?,?,?,?,?,?)
-                    """,
-                    (
-                        f"mention-event-{uuid.uuid4().hex}",
-                        row["mention_id"],
-                        "AUTO_RESOLVE_REFERENCE_UPDATE",
-                        str(actor or "system")[:200],
-                        "",
-                        json.dumps(
-                            {
-                                "person_id": person_id,
-                                "reference": raw,
-                            },
-                            sort_keys=True,
-                        ),
-                        ts,
-                    ),
-                )
-                updated = c.execute(
-                    "SELECT * FROM person_mentions WHERE mention_id=?",
-                    (row["mention_id"],),
-                ).fetchone()
-                if updated is not None:
-                    changed.append(self._mention_row(updated) or {})
-        return changed
+    def reconcile_mentions_for_reference(self, reference: str, *, actor: str = "system") -> list[dict[str, Any]]:
+        """No automatic historical mention attribution from names or aliases."""
+        return []
 
     def resolve_mention(
         self,
@@ -644,7 +553,7 @@ class HumanIdentityStore:
         actor: str,
         note: str = "",
     ) -> dict[str, Any]:
-        """Resolve every unresolved mention with the seed's exact normalized text.
+        """Resolve only matching unresolved mentions in the seed's exact source and role.
 
         This is an explicit owner action. It never performs fuzzy matching and
         never creates a person or alias implicitly.
@@ -676,14 +585,20 @@ class HumanIdentityStore:
             normalized = str(seed["normalized_text"] or "").strip()
             if not normalized:
                 raise ValueError("mention has no normalized identity reference")
+            matches,overflow=self._reference_candidates(c,seed["raw_text"],normalized)
+            if overflow or len(matches)>1 or (matches and matches[0]["person_id"]!=person_id):
+                raise ValueError("ambiguous_or_conflicting_identity_reference")
             rows = c.execute(
                 """
                 SELECT * FROM person_mentions
                 WHERE normalized_text=? AND status='unresolved'
-                ORDER BY created_at,mention_id
+                  AND source_kind=? AND source_ref=? AND relationship_role=?
+                ORDER BY created_at,mention_id LIMIT 101
                 """,
-                (normalized,),
+                (normalized,seed["source_kind"],seed["source_ref"],seed["relationship_role"]),
             ).fetchall()
+            if len(rows)>100:
+                raise ValueError("identity_group_limit_exceeded")
             resolved: list[dict[str, Any]] = []
             for row in rows:
                 c.execute(
@@ -739,6 +654,8 @@ class HumanIdentityStore:
             "normalized_text": normalized,
             "person_id": person_id,
             "exact_match_only": True,
+            "source_scoped": True,
+            "confirmed_scoped_binding": False,
         }
 
     def create_person_from_mention(
@@ -1475,7 +1392,8 @@ class HumanIdentityStore:
                 "cross_person_first_person_claims_forbidden": True,
                 "guardian_managed_profiles_explicit": True,
                 "ingest_mentions_do_not_create_people": True,
-                "exact_alias_or_display_resolution_only": True,
+                "exact_alias_or_display_resolution_only": False,
+                "automatic_historical_mention_resolution": False,
                 "ambiguous_mentions_require_owner_resolution": True,
             },
         }

@@ -1,0 +1,14 @@
+# PR #33 transaction 284 — GAP-010
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_COMPILED_SOURCE_RECOVERY_LIMITATION  
+**Severity:** HIGH
+
+Source: Learning Thor forensic audit continuation volume 02 §25 GAP-010; companion coverage ledger row 284. The named `thor_master_system_compiled.py` is referenced in source material but exact bytes were not inspected. Potential executable/orchestration logic may be missing. Searches of available Project/Library retrieval and repository file search did not locate the original artifact; the Sweep-02 inventory lock does not list that filename. These are scoped negative results, not proof of deletion or nonexistence. No authorized original bytes were supplied.
+
+Recovery: obtain the exact owner-authorized historical file from a supported source-native interface or user-held export/backup. Preserve original bytes, logical identity, version, source provenance and independent digest evidence locally. Do not commit private originals or reconstructed substitutes. Use `services/migrations/msc_compiled_thor_source_inspection.py` inspect_compiled_thor_source(capture=...) with schema MSC-COMPILED-THOR-SOURCE-CAPTURE-1.0, project_id, source_ref, version_ref (null if unknown), filename (exact named artifact), raw_bytes (bytes) and expected_sha256 (null if unavailable). Offline helper bounds capture to 1 MiB, hashes exact bytes, compares optional declared digest, detects Python encoding, and parses AST without importing or executing source. Larger files require separately authorized review, not truncation. Digest conflict prevents parsing; invalid encodings, invalid syntax, empty and missing captures are explicit. Static inventory lists top-level symbols, import references, statement/node/call counts and source locations; it does not return raw code or string literals. Treat recovered code as untrusted; use an isolated review environment.
+
+Matching a supplied digest or successfully parsing syntax does not authenticate the original, establish semantic behavior, prove safety, or certify MSC parity. Independently verify source/version and inspect exact functions, dependencies, orchestration, side effects, authority boundaries and missing capabilities before mapping to MSC native services. Record evidence-backed differences in subsequent transactions; any execution or integration requires separate owner-reviewed security and acceptance controls. No synthetic compiled source, new runtime route, source/destination writes, source execution/import or automatic ingest.
+
+Retain GAP-010 open in acceptance reconciliation. The checked transaction records formal disposition, not source recovery or code-level parity. GAP-011 numeric calibration replay remains untouched.
+
+Validation: 13 isolated synthetic regression fixtures in `tests/test_compiled_thor_source_inspection.py` authored, not executed. No GitHub Actions.

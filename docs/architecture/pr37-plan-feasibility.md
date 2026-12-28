@@ -1,0 +1,5 @@
+# PR37-105 — native plan feasibility preflight
+
+PR37-104 compares dependency-closed review alternatives; catalog presence and reported costs cannot establish live feasibility. The native core now emits per-step capability descriptor, admitted estimate-reference digests, scope, grant/input/capacity blockers and prerequisite holds, then recomputes the receipt in core and executive verification. A mandatory held step forces conditional review. Caller observations cannot supply native grants or resource capacity. No graph preserves the prior no-plan behavior.
+
+The legacy cognitive lane lacks authenticated operation grants, explicit per-operation input contracts, live capacity reservations and live invocation health evidence. Therefore every declared step remains held, including unbound steps. This is a partial implementation, not a positive feasibility or activation path. Alternative generation remains a non-executing review comparison. No new route or permission. Seven regression methods added; execution pending.

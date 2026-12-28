@@ -71,6 +71,16 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                     "raw_screenshot_count": 1,
                     "historical_raw_screenshot_pixels_present": True,
                 }), encoding="utf-8")
+                supplement = (
+                    work
+                    / "05_Growth_Fix_Repair_Conversation_Supplement.md"
+                )
+                supplement.write_text(
+                    "# Growth repair conversation supplement\n\n"
+                    "Recovered from conversation history. The original "
+                    "standalone source artifact is not present.\n",
+                    encoding="utf-8",
+                )
 
                 raw_result = runtime.process_source(raw_zip, assume_settled=True)
                 raw_job = runtime.STORE.get_job(raw_result["job"]["id"], include_artifacts=True)
@@ -80,6 +90,7 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
 
                 runtime.process_source(manifest, assume_settled=True)
                 runtime.process_source(summary, assume_settled=True)
+                runtime.process_source(supplement, assume_settled=True)
 
                 # Split-package discovery must not depend on the generic
                 # list_jobs() view, which is deliberately capped at 500 rows.
@@ -92,6 +103,10 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                     assert inspection["verified"] is True, inspection
                     assert inspection["expected_raw_files"] == 1, inspection
                     assert inspection["actual_raw_files"] == 1, inspection
+                    assert (
+                        "05_growth_fix_repair_conversation_supplement.md"
+                        in inspection["control_jobs"]
+                    ), inspection
 
                     repaired = repair_learning_thor_split(runtime)
                 finally:
@@ -99,7 +114,7 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                 assert repaired["ok"] is True, repaired
                 job = repaired["job"]
                 assert job["source_project"] == "Learning Thor", job
-                assert job["summary"]["review_required_count"] == 0, job["summary"]
+                assert job["summary"]["review_required_count"] == 3, job["summary"]
                 assert job["summary"]["quarantine_count"] == 0, job["summary"]
 
                 corrected = runtime.STORE.get_job(job["id"], include_artifacts=True)
@@ -108,9 +123,51 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                     if ((item.get("metadata") or {}).get("package") or {}).get("artifact_class")
                     == "RAW_SCREENSHOT"
                 )
-                assert trusted["status"] == "APPROVED", trusted
+                assert trusted["status"] == "STAGED", trusted
+                assert trusted["disposition"] == "REVIEW_REQUIRED", trusted
                 assert trusted["domain"] == "knowledge", trusted
                 assert trusted["metadata"]["package"]["trusted_package_manifest"] is True, trusted
+
+                recovered_supplement = next(
+                    item for item in corrected["artifacts"]
+                    if (
+                        ((item.get("metadata") or {}).get("package") or {}).get(
+                            "artifact_class"
+                        )
+                        == "CONVERSATION_DERIVED_SUPPLEMENT"
+                    )
+                )
+                supplement_package = recovered_supplement["metadata"]["package"]
+                recovery = supplement_package["conversation_recovery"]
+                assert supplement_package["evidence_credit"] == "none"
+                assert supplement_package["raw_source"] is False
+                assert recovery["schema"] == (
+                    "MSC-LT-CONVERSATION-RECOVERY-1.0"
+                )
+                assert recovery["conversation_derived"] is True
+                assert recovery[
+                    "original_standalone_artifact_present"
+                ] is False
+                assert recovery[
+                    "may_masquerade_as_original_artifact"
+                ] is False
+                assert recovery["source_identity_applies_to"] == (
+                    "supplement_bytes_only"
+                )
+                tier = recovered_supplement["metadata"][
+                    "source_tier_assignment"
+                ]
+                assert tier["normalized_tier"] == "tier3", tier
+                assert tier["basis"] == "derived_or_model_source", tier
+                source_identity = recovered_supplement["metadata"][
+                    "source_identity"
+                ]
+                assert source_identity["content_sha256"] == (
+                    recovered_supplement["sha256"]
+                )
+                assert recovery[
+                    "original_standalone_artifact_identity_established"
+                ] is False
 
                 raw_after = runtime.STORE.get_job(raw_job["id"], include_artifacts=True)
                 prior = raw_after["artifacts"][0]

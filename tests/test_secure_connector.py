@@ -172,7 +172,13 @@ class SecureConnectorTests(unittest.TestCase):
         finally:
             server.server_close()
 
+    def test_private_overlay_denies_enrollment_but_allows_enrolled_key_auth(self):
+        self._exercise_remote_enrollment_and_auth("private-overlay")
+
     def test_public_https_edge_denies_enrollment_but_allows_enrolled_key_auth(self):
+        self._exercise_remote_enrollment_and_auth("public-https")
+
+    def _exercise_remote_enrollment_and_auth(self, marker):
         server = ConnectorServer(("127.0.0.1", 0), H, self.store)
         server.edge_token = "e" * 64
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -184,7 +190,7 @@ class SecureConnectorTests(unittest.TestCase):
             raw = json.dumps(body).encode("utf-8")
             conn.request("POST", path, body=raw, headers={
                 "Content-Type": "application/json",
-                "X-MSC-Remote-Edge": "public-https",
+                "X-MSC-Remote-Edge": marker,
                 "X-MSC-Edge-Token": "e" * 64,
                 "X-Forwarded-Proto": "https",
             })
@@ -231,6 +237,27 @@ class SecureConnectorTests(unittest.TestCase):
             self.assertTrue(verified["ok"])
             self.assertEqual(verified["device"]["person_id"], "person-owner")
             self.assertTrue(verified["native_session_token"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_private_overlay_marker_and_internal_admin_are_fail_closed(self):
+        server = ConnectorServer(("127.0.0.1",0),H,self.store)
+        server.edge_token="e"*64
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            for path,token,expected in (("/api/connector/meta","wrong","untrusted_remote_edge"),
+                                        ("/internal/status","e"*64,"remote_internal_denied")):
+                conn=http.client.HTTPConnection(*server.server_address,timeout=5)
+                try:
+                    conn.request("GET",path,headers={"X-MSC-Remote-Edge":"private-overlay","X-MSC-Edge-Token":token})
+                    response=conn.getresponse()
+                    self.assertEqual(response.status,403)
+                    self.assertEqual(json.loads(response.read())["error"],expected)
+                finally:
+                    conn.close()
         finally:
             server.shutdown()
             server.server_close()

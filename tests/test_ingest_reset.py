@@ -471,9 +471,18 @@ class IngestResetTests(unittest.TestCase):
         self.assertIn('-v "$ROOT:/msc-code:ro"', text)
         self.assertIn('-v "$MSC_DATA_ROOT/master:/data:ro"', text)
         self.assertIn('-v "$ZIP_PATH:/private-corpus/learning-thor.zip:ro"', text)
-        self.assertIn(
-            "python -m unittest tests.ingest.test_learning_thor_external_corpus -v",
-            text,
+        # The preflight runs source-lock and migration tests before the
+        # private corpus fixture using a shell argument array (one token per line).
+        for token in (
+            "python -m unittest",
+            "tests.test_learning_thor_source_inventory",
+            "tests.test_learning_thor_migration",
+            "tests.ingest.test_learning_thor_external_corpus",
+        ):
+            self.assertIn(token, text)
+        self.assertLess(
+            text.index("tests.test_learning_thor_migration"),
+            text.index("tests.ingest.test_learning_thor_external_corpus"),
         )
         self.assertNotIn("command -v python3", text)
         self.assertNotIn("rm -rf", text)

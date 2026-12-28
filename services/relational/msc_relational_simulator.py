@@ -28,6 +28,746 @@ REQUIRED_MECHANICS = {
 NT_LEVELS = [f"NT{i}" for i in range(8)]
 
 
+LEGACY_V3_PROTOCOL_ERROR = "MSC-LEGACY-V3-PROTOCOL-EXCLUDED-323"
+_LEGACY_V3_PROTOCOL_LABELS = frozenset({
+    "lt-nt-3.0", "learning_thor_naughty_test_protocol_v3.0_complete.md",
+    "learning_thor_naughty_test_protocol_v3.0_complete",
+})
+
+
+def require_no_legacy_v3_protocol(*labels: Any, provenance: Any = None) -> None:
+    """Do not run the superseded private V3.0 protocol through the V2.2 core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_PROTOCOL_LABELS
+
+    stack = [provenance]
+    visited = set()
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_PROTOCOL_ERROR + ": superseded V3.0 protocol cannot execute")
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "protocol", "protocol_id", "protocol_ref", "source_ref",
+                "source_path", "relative_path", "source_name")):
+            raise ValueError(LEGACY_V3_PROTOCOL_ERROR + ": superseded V3.0 protocol cannot execute")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+LEGACY_V3_BUILD_ERROR = "MSC-LEGACY-V3-BUILD-EXCLUDED-324"
+_LEGACY_V3_BUILD_LABELS = frozenset({
+    "v3.0-complete", "learning_thor_simulator_v3.0_complete_2026-09-29.md",
+    "learning_thor_simulator_v3.0_complete_2026-09-29",
+})
+
+
+def require_no_legacy_v3_build(*labels: Any, provenance: Any = None) -> None:
+    """Do not treat a declared superseded simulator build as the current core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_BUILD_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_BUILD_ERROR + ": superseded V3.0 build cannot execute")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "build", "build_id", "simulator_build", "simulator_version",
+                "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(LEGACY_V3_BUILD_ERROR + ": superseded V3.0 build cannot execute")
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies"))
+
+
+LEGACY_V3_RUN_CALIBRATION_ERROR = "MSC-LEGACY-V3-RUN-CALIBRATION-EXCLUDED-326"
+_LEGACY_V3_RUN_CALIBRATION_LABELS = frozenset({
+    "learning_thor_naughty_test_v3.0_run_local_calibration_2026-09-29.md",
+    "learning_thor_naughty_test_v3.0_run_local_calibration_2026-09-29",
+})
+
+
+def require_no_legacy_v3_run_calibration(*labels: Any, provenance: Any = None) -> None:
+    """Prevent declared historical run-local calibration from becoming runnable."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_RUN_CALIBRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_RUN_CALIBRATION_ERROR + ": legacy run-local calibration cannot become runnable")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name",
+                "calibration_ref", "calibration_source")):
+            raise ValueError(LEGACY_V3_RUN_CALIBRATION_ERROR + ": legacy run-local calibration cannot become runnable")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+LEGACY_V3_MANIFEST_ERROR = "MSC-LEGACY-V3-MANIFEST-NOT-NATIVE-327"
+_LEGACY_V3_MANIFEST_LABELS = frozenset({
+    "learning_thor_naughty_test_v3.0_run_manifest_2026-09-29.json",
+    "learning_thor_naughty_test_v3.0_run_manifest_2026-09-29",
+})
+
+
+def require_no_legacy_v3_manifest(*labels: Any, provenance: Any = None) -> None:
+    """A declared legacy manifest cannot supply current execution authority."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _LEGACY_V3_MANIFEST_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": historical manifest is not native run authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "manifest_ref")):
+            raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": historical manifest is not native run authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_historical_run_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Inspect nonpersonal execution claims without certifying or replaying them.
+
+    No source values other than generic validation flags are emitted. Arithmetic
+    consistency is not proof of execution; absent replay is never assumed done.
+    """
+    if not isinstance(manifest, dict):
+        raise ValueError(LEGACY_V3_MANIFEST_ERROR + ": manifest must be an object")
+    def positive_int(value):
+        return type(value) is int and value > 0
+
+    count, blocks, size = (manifest.get(key) for key in ("simulations", "blocks", "block_size"))
+    consistent = all(positive_int(value) for value in (count, blocks, size)) and count == blocks * size
+    seed = manifest.get("seed")
+    errors = manifest.get("fatal_errors")
+    mutation = manifest.get("master_wall_mutated")
+    replay = manifest.get("full_raw_timeline_replay")
+    return {
+        "schema": "MSC-HISTORICAL-RUN-MANIFEST-CLAIMS-1.0",
+        "draw_count_arithmetic_consistent": consistent,
+        "seed_claim_well_formed": type(seed) is int and seed >= 0,
+        "fatal_error_claim_zero": type(errors) is int and errors == 0,
+        "zero_mutation_claim": mutation is False,
+        "raw_replay_declared_deferred": isinstance(replay, str) and replay.strip().upper() == "DEFERRED",
+        "native_execution_verified": False,
+        "native_replay_verified": False,
+        "native_zero_mutation_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+LEGACY_V3_SUPERSESSION_ERROR = "MSC-LEGACY-V3-SUPERSESSION-NOT-RUNTIME-328"
+_LEGACY_V3_SUPERSESSION_SOURCE = "learning_thor_naughty_test_v3.0_supersession_receipt_2026-09-29"
+
+
+def require_no_legacy_v3_supersession(*labels: Any, provenance: Any = None) -> None:
+    """A historical versioning receipt cannot authorize current execution."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        basename = value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        return basename in {_LEGACY_V3_SUPERSESSION_SOURCE, _LEGACY_V3_SUPERSESSION_SOURCE + ".md"}
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_SUPERSESSION_ERROR + ": historical supersession is not runtime authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "receipt_ref")):
+            raise ValueError(LEGACY_V3_SUPERSESSION_ERROR + ": historical supersession is not runtime authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_legacy_v3_supersession() -> dict[str, Any]:
+    """Historical version lineage only; never a selection of active engines."""
+    return {
+        "schema": "MSC-HISTORICAL-SIMULATOR-SUPERSESSION-1.0",
+        "historical_successor_protocol": "LT-NT-3.0",
+        "historical_successor_build": "V3.0-COMPLETE",
+        "source_declares_run_executed": False,
+        "current_runtime_selected": False,
+        "native_execution_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+LEGACY_V3_RECLASSIFICATION_ERROR = "MSC-LEGACY-V3-PROVISIONAL-RUN-NOT-CANONICAL-329"
+_LEGACY_V3_RECLASSIFICATION_SOURCE = "learning_thor_naughty_test_v3.0_run_reclassification_receipt"
+
+
+def require_no_legacy_v3_reclassification(*labels: Any, provenance: Any = None) -> None:
+    """Do not use the historical provisional-run receipt as executable input."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        basename = value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1]
+        return basename in {_LEGACY_V3_RECLASSIFICATION_SOURCE, _LEGACY_V3_RECLASSIFICATION_SOURCE + ".md"}
+
+    if any(matches(label) for label in labels):
+        raise ValueError(LEGACY_V3_RECLASSIFICATION_ERROR + ": provisional historical receipt is not runtime authority")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "source_ref", "source_path", "relative_path", "source_name", "receipt_ref")):
+            raise ValueError(LEGACY_V3_RECLASSIFICATION_ERROR + ": provisional historical receipt is not runtime authority")
+        stack.extend(item.get(key) for key in ("payload", "metadata", "provenance", "source_policy"))
+
+
+def summarize_legacy_v3_reclassification() -> dict[str, Any]:
+    """Represent the source's later classification without editing prior results."""
+    return {
+        "schema": "MSC-HISTORICAL-SIMULATOR-RECLASSIFICATION-1.0",
+        "source_classification": "PROVISIONAL_PRE_TIMELINE_REPLAY_ARCHITECTURE_TEST",
+        "source_declares_raw_results_preserved": True,
+        "source_declares_full_replay_completed": False,
+        "historical_successor_protocol": "LT-NT-3.1",
+        "historical_successor_build": "V3.1-COMPLETE",
+        "native_execution_verified": False,
+        "canonical_native_run": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_PROTOCOL_ERROR = "MSC-V31-DUAL-TIMELINE-PROTOCOL-NOT-IMPLEMENTED-330"
+_V31_PROTOCOL_LABELS = frozenset({
+    "lt-nt-3.1", "learning_thor_naughty_test_protocol_v3.1_complete.md",
+    "learning_thor_naughty_test_protocol_v3.1_complete",
+})
+
+
+def require_no_v31_protocol(*labels: Any, provenance: Any = None) -> None:
+    """Fail closed when the declared protocol needs unsupported replay semantics."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_PROTOCOL_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_PROTOCOL_ERROR + ": V3.1 replay protocol is not implemented by this core")
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, dict) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if any(matches(item.get(key)) for key in (
+                "protocol", "protocol_id", "protocol_ref", "source_ref",
+                "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_PROTOCOL_ERROR + ": V3.1 replay protocol is not implemented by this core")
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies", "source_manifest"))
+
+
+def describe_v31_replay_requirements() -> dict[str, Any]:
+    """Non-executable protocol metadata; not proof of replay or readiness."""
+    return {
+        "schema": "MSC-HISTORICAL-V31-PROTOCOL-REQUIREMENTS-1.0",
+        "protocol": "LT-NT-3.1",
+        "historical_replay_required": True,
+        "live_replay_required": True,
+        "separate_source_labels_required": True,
+        "source_gaps_censored": True,
+        "held_out_validation_required": True,
+        "replay_before_sampling_required": True,
+        "source_declared_required_draws": 1_000_000,
+        "native_protocol_implemented": False,
+        "native_replay_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_BUILD_ERROR = "MSC-V31-BUILD-NOT-IMPLEMENTED-331"
+_V31_BUILD_LABELS = frozenset({
+    "v3.1-complete", "learning_thor_simulator_v3.1_complete_2026-09-30.md",
+    "learning_thor_simulator_v3.1_complete_2026-09-30",
+})
+
+
+def require_no_v31_build(*labels: Any, provenance: Any = None) -> None:
+    """Do not execute a declared unsupported build through the legacy core."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_BUILD_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_BUILD_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "build", "build_id", "simulator_build", "simulator_version",
+                "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_BUILD_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies", "source_manifest"))
+
+
+def describe_v31_build_boundary() -> dict[str, Any]:
+    """Describe source requirements, not verified native execution."""
+    return {
+        "build": "V3.1-COMPLETE",
+        "source_declared_not_yet_run": True,
+        "chronological_replay_required": True,
+        "held_out_validation_required": True,
+        "manual_route_masses_not_controlling": True,
+        "native_build_implemented": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_REPLAY_INTEGRATION_ERROR = "MSC-V31-TIMELINE-REPLAY-NOT-IMPLEMENTED-332"
+_V31_REPLAY_INTEGRATION_LABELS = frozenset({
+    "lt-nt-timeline-replay-1.0", "learning_thor_naughty_test_timeline_replay_integration_v3.1.md",
+    "learning_thor_naughty_test_timeline_replay_integration_v3.1",
+})
+
+
+def require_no_v31_replay_integration(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared unsupported replay integration before legacy execution."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_REPLAY_INTEGRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_REPLAY_INTEGRATION_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "integration_id", "timeline_replay", "timeline_replay_id", "replay_id",
+                "replay_ref", "source_ref", "source_path", "relative_path", "source_name")):
+            raise ValueError(V31_REPLAY_INTEGRATION_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "timeline_replay"))
+
+
+def describe_v31_timeline_replay_boundary() -> dict[str, Any]:
+    """Requirements only; no personal timeline or event records are loaded."""
+    return {
+        "integration_id": "LT-NT-TIMELINE-REPLAY-1.0",
+        "chronological_order_required": True,
+        "historical_live_isolation_required": True,
+        "source_gap_censoring_required": True,
+        "gap_is_evidence_of_nonoccurrence": False,
+        "manual_route_weights_controlling": False,
+        "native_replay_implemented": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_EVENT_REGISTRY_ERROR = "MSC-V31-TIMELINE-REGISTRY-AUTHORITY-EXCLUDED-333"
+_V31_EVENT_REGISTRY_LABELS = frozenset({
+    "learning_thor_naughty_test_timeline_event_registry_v1.0.csv",
+    "learning_thor_naughty_test_timeline_event_registry_v1.0",
+    "file_00000000f3d881f5aa645355f34292c9",
+})
+
+
+def require_no_v31_event_registry(*labels: Any, provenance: Any = None) -> None:
+    """Do not use a declared private section index as replay or run authority."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_EVENT_REGISTRY_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_EVENT_REGISTRY_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "registry", "registry_ref", "event_registry", "event_registry_ref",
+                "source_ref", "source_path", "relative_path", "source_name",
+                "source_file", "source_file_id", "file_id")):
+            raise ValueError(V31_EVENT_REGISTRY_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "registry", "event_registry", "timeline_replay", "sources"))
+
+
+def describe_v31_event_registry_boundary() -> dict[str, Any]:
+    """A section-index contract is not verified event-level evidence."""
+    return {
+        "artifact_kind": "timeline_section_index",
+        "source_row_verification_required": True,
+        "section_marker_is_verified_event": False,
+        "mention_is_evidence_of_occurrence": False,
+        "metadata_is_event_packet": False,
+        "historical_live_isolation_required": True,
+        "native_registry_imported": False,
+        "native_replay_verified": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_DUAL_CALIBRATION_ERROR = "MSC-V31-DUAL-CALIBRATION-NOT-COMPILED-334"
+_V31_DUAL_CALIBRATION_LABELS = frozenset({
+    "lt-rs-cal-1.1-dual-timeline", "learning_thor_rs_action_threshold_calibration_v1.1_dual_timeline.md",
+    "learning_thor_rs_action_threshold_calibration_v1.1_dual_timeline", "file_00000000cf2481f5b4826b27f40db3dc",
+})
+
+
+def require_no_v31_dual_calibration(*labels: Any, provenance: Any = None) -> None:
+    """Reject declared uncompiled dual-timeline calibration."""
+    def matches(value):
+        if not isinstance(value, str):
+            return False
+        value = value.strip().casefold().replace(chr(92), "/")
+        return value.split("#", 1)[0].split("?", 1)[0].rsplit("/", 1)[-1] in _V31_DUAL_CALIBRATION_LABELS
+
+    if any(matches(label) for label in labels):
+        raise ValueError(V31_DUAL_CALIBRATION_ERROR)
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(matches(item.get(key)) for key in (
+                "calibration", "calibration_id", "calibration_ref", "calibration_version",
+                "version", "semantic_schema", "source_ref", "source_path",
+                "relative_path", "source_name", "source_file_id", "file_id")):
+            raise ValueError(V31_DUAL_CALIBRATION_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources"))
+
+
+def describe_v31_dual_calibration_boundary() -> dict[str, Any]:
+    return {
+        "calibration_id": "LT-RS-CAL-1.1-DUAL-TIMELINE",
+        "source_declared_posterior_not_compiled": True,
+        "chronological_replay_required": True,
+        "legacy_route_masses_comparison_only": True,
+        "native_posterior_compiled": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_REPLAY_PREREQUISITE_ERROR = "MSC-V31-REPLAY-PREREQUISITES-UNVERIFIED-335"
+
+
+def require_no_unverified_v31_replay(*, provenance: Any = None) -> None:
+    """Do not accept self-declared V3.1 replay prerequisites as execution authority."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+                "v31_replay_receipt", "v31_replay_prerequisites",
+                "v31_replay_complete", "v31_held_out_validation",
+                "v31_replay_verified")):
+            raise ValueError(V31_REPLAY_PREREQUISITE_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources", "execution"))
+
+
+def describe_v31_replay_prerequisite_boundary() -> dict[str, Any]:
+    """Requirements are not proof that replay, fitting, or validation happened."""
+    return {
+        "historical_replay_required": True,
+        "live_replay_required": True,
+        "calibration_required": True,
+        "transfer_weighting_required": True,
+        "held_out_validation_required": True,
+        "native_prerequisites_verified": False,
+        "self_declared_receipt_authoritative": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_HISTORICAL_TRANSFER_ERROR = "MSC-V31-HISTORICAL-TRANSFER-UNVERIFIED-336"
+
+
+def require_no_unverified_v31_historical_transfer(*, provenance: Any = None) -> None:
+    """Reject declared historical-transfer weights lacking native validation."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+                "HistoricalTransferWeight", "historical_transfer_weight",
+                "v31_historical_transfer_weight", "v31_historical_transfer_receipt")):
+            raise ValueError(V31_HISTORICAL_TRANSFER_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "calibration", "sources", "execution",
+            "directionality_evidence"))
+
+
+def describe_v31_historical_transfer_boundary() -> dict[str, Any]:
+    """Record the calibration boundary without computing private transfer weights."""
+    return {
+        "historical_and_live_lanes_separate": True,
+        "native_transfer_validation_required": True,
+        "caller_declared_weight_authoritative": False,
+        "native_transfer_validated": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_SOURCE_GAP_ERROR = "MSC-SOURCE-GAP-NOT-EXECUTABLE-EVIDENCE-337"
+
+
+def require_no_uncensored_source_gap(*, provenance: Any = None) -> None:
+    """Fail closed on explicitly declared source gaps in legacy simulation inputs."""
+    gap_labels = {"source_gap", "source_gap / no synthetic event / no noncontact inference"}
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if item.get("source_gap") is True or any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in gap_labels
+            for key in ("source_status", "coverage_status", "event_status", "source_type", "status")
+        ):
+            raise ValueError(V31_SOURCE_GAP_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "events", "packets", "execution"))
+
+
+def describe_source_gap_censoring_boundary() -> dict[str, Any]:
+    """Missing coverage carries no affirmative or negative observation."""
+    return {
+        "classification": "SOURCE_GAP",
+        "censored": True,
+        "synthetic_event_allowed": False,
+        "nonoccurrence_inference_allowed": False,
+        "source_evidence": False,
+        "native_replay_implemented": False,
+    }
+
+
+V31_REQUIRED_RUN_COUNT = 1_000_000
+V31_RUN_COUNT_ERROR = "MSC-V31-DECLARED-RUN-COUNT-NOT-AUTHORITY-338"
+
+
+def require_no_unverified_v31_run_count(*, provenance: Any = None) -> None:
+    """Do not confuse a declared count with a verified native execution receipt."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        for key in ("v31_required_simulation_count", "v31_simulation_count",
+                    "v31_completed_run_count", "v31_run_count_receipt"):
+            if key in item:
+                raise ValueError(V31_RUN_COUNT_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution"))
+
+
+def describe_v31_run_count_boundary() -> dict[str, Any]:
+    """Source-declared requirement, not permission or proof of execution."""
+    return {
+        "source_declared_required_draws": V31_REQUIRED_RUN_COUNT,
+        "exact_count_required": True,
+        "count_alone_authorizes_execution": False,
+        "native_execution_verified": False,
+        "native_completed_draws": None,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+V31_READINESS_ERROR = "MSC-V31-DECLARED-READINESS-NOT-EXECUTION-339"
+
+
+def require_no_unverified_v31_readiness(*, provenance: Any = None) -> None:
+    """Prevent source-declared readiness from authorizing legacy execution."""
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if any(key in item for key in (
+            "v31_ready", "v31_readiness", "v31_run_status",
+            "v31_execution_status", "v31_readiness_receipt"
+        )):
+            raise ValueError(V31_READINESS_ERROR)
+        if any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in {
+                "ready / not yet run",
+                "ready / dual-timeline integrated / not yet run",
+                "ready_for_replay_then_run",
+            }
+            for key in ("status", "build_status", "run_status", "execution_status")
+        ):
+            raise ValueError(V31_READINESS_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution"))
+
+
+def describe_v31_readiness_boundary() -> dict[str, Any]:
+    """A historical source declaration is not a current runtime state."""
+    return {
+        "source_declared_status": "READY / NOT YET RUN",
+        "source_declared_ready_for_replay": True,
+        "native_replay_verified": False,
+        "native_execution_verified": False,
+        "native_release_verified": False,
+        "native_completed_draws": None,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
+MULTIDAY_COLOCATION_MODE_ERROR = "MSC-MULTIDAY-COLOCATION-MODE-DISABLED-340"
+
+
+def require_no_multiday_colocation_mode(*, provenance: Any = None) -> None:
+    """Keep the declared unsupported multi-day mode disabled."""
+    labels = {"monday_to_monday", "monday_to_monday_colocation",
+              "multi_day_monday_to_monday_colocation",
+              "monday-to-monday", "monday-to-monday co-location"}
+    stack = [provenance]
+    visited = set()
+    while stack:
+        item = stack.pop()
+        if not isinstance(item, (dict, list, tuple)) or id(item) in visited:
+            continue
+        visited.add(id(item))
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        for key in ("monday_to_monday_enabled", "multiday_colocation_enabled",
+                    "monday_to_monday_colocation_enabled"):
+            if key in item and item[key] is not False:
+                raise ValueError(MULTIDAY_COLOCATION_MODE_ERROR)
+        if any(
+            isinstance(item.get(key), str) and item[key].strip().casefold() in labels
+            for key in ("mode", "simulation_mode", "scenario_mode", "scenario", "scenario_id")
+        ):
+            raise ValueError(MULTIDAY_COLOCATION_MODE_ERROR)
+        stack.extend(item.get(key) for key in (
+            "payload", "metadata", "provenance", "source_policy", "dependencies",
+            "source_manifest", "sources", "execution", "nt_scenarios",
+            "directionality_evidence", "configuration"))
+
+
+def describe_multiday_colocation_mode_boundary() -> dict[str, Any]:
+    return {
+        "source_declared_enabled": False,
+        "native_enabled": False,
+        "native_reenable_supported": False,
+        "runnable": False,
+        "source_evidence": False,
+    }
+
+
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
@@ -261,7 +1001,22 @@ def run_full_simulation(
     nt_scenarios: list[dict[str, Any]] | None = None,
     simulation_count: int = SIMULATION_COUNT_REQUIRED,
     test_mode: bool = False,
+    protocol_id: str | None = None,
+    simulator_build: str | None = None,
 ) -> dict[str, Any]:
+    require_no_legacy_v3_protocol(protocol_id, provenance=directionality_evidence)
+    require_no_v31_protocol(protocol_id, provenance=directionality_evidence)
+    require_no_legacy_v3_build(simulator_build, provenance=directionality_evidence)
+    require_no_v31_build(simulator_build, provenance=directionality_evidence)
+    require_no_v31_replay_integration(provenance=directionality_evidence)
+    require_no_v31_event_registry(provenance=directionality_evidence)
+    require_no_v31_dual_calibration(provenance=directionality_evidence)
+    require_no_unverified_v31_replay(provenance=directionality_evidence)
+    require_no_unverified_v31_historical_transfer(provenance=directionality_evidence)
+    require_no_uncensored_source_gap(provenance=directionality_evidence)
+    require_no_unverified_v31_run_count(provenance=directionality_evidence)
+    require_no_unverified_v31_readiness(provenance=directionality_evidence)
+    require_no_multiday_colocation_mode(provenance=[directionality_evidence, nt_scenarios])
     if simulation_count <= 0:
         raise ValueError("simulation_count must be positive")
     if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:
@@ -291,9 +1046,13 @@ def run_full_simulation(
     release_requirements_missing = []
     if len(scenarios) != 8:
         release_requirements_missing.append("complete_nt0_nt7_scenario_axis")
-    for key in ("raw_current_episode_counts", "smoothing_prior", "historical_transfer_weight", "evidence_status"):
+    for key in ("raw_current_episode_counts", "smoothing_prior", "evidence_status"):
         if key not in evidence_meta:
             release_requirements_missing.append(f"directionality_evidence.{key}")
+    # The unverified transfer field is prohibited, not a release prerequisite.
+    # Native historical transfer validation has no authoritative implementation yet.
+    if not test_mode:
+        release_requirements_missing.append("native_historical_transfer_validation")
     if not historical_frontiers:
         release_requirements_missing.append("historical_frontiers")
     if not current_frontiers:

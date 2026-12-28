@@ -39,7 +39,12 @@ jobs:
         run: |
           git config user.name "msc-deploy-bot"
           git config user.email "actions@users.noreply.github.com"
-          git push origin "${TARGET_SHA}:refs/heads/deploy-approved" --force
+          git fetch origin main deploy-approved
+          if [ "$(git rev-parse origin/main)" != "$TARGET_SHA" ]; then
+            echo "Refusing stale CI approval: tested commit is no longer main." >&2
+            exit 1
+          fi
+          git push origin "${TARGET_SHA}:refs/heads/deploy-approved"
           echo "deploy-approved -> ${TARGET_SHA}"
 
   deploy-windows:

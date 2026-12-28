@@ -1,0 +1,5 @@
+# PR37-118 — hard constraint optimization
+
+Bounded native review alternatives are filtered before preference scoring. Existing projected hard constraints and scope, mandatory dependency closure, resource envelope and optional exact cost/risk ceilings are checked separately. plan_limits declares USD or EUR minor-unit cost ceiling and maximum reported risk. Unknown/mismatched currency, missing resource estimates, exceeded caps or held upstream review reject the option without a preference score. Passing projected options are sorted by matched explicit soft preference weights with deterministic digest tie-break. No automatic winner or executable feasibility certification. 
+
+Core/executive recompute the receipt and bind it to revisions. Limits are reserved metadata, not completion evidence. Actual native target effects, execution feasibility, authenticated evidence and resource capacity are still unavailable; existing feasibility and evidence holds remain intact. This compares bounded generated review variants rather than solving arbitrary constraints or scheduling. Eight regression methods added, execution pending.

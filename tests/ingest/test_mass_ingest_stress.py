@@ -68,7 +68,7 @@ class MassIngestStressTests(unittest.TestCase):
                 finally:
                     n.shutil.disk_usage = real_disk_usage
                 assert low["accepted"] is False, low
-                assert any("insufficient free space" in x for x in low["blockers"]), low
+                assert "insufficient_storage" in low["blockers"], low
                 assert low["side_effects"]["staging_written"] is False, low
                 assert low["side_effects"]["database_written"] is False, low
                 assert n.STORE.queue_counts().get("jobs_total", 0) == before_jobs

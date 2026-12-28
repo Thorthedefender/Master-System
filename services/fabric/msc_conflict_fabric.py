@@ -17,6 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from services.storage.msc_sqlite import durable_connect
+from services.fabric.msc_source_authority import source_descriptor, candidate_identity, review_order, authority_report
+from services.fabric import msc_conflict_review as review_policy
 from typing import Any
 
 
@@ -94,25 +96,31 @@ class ConflictResolutionStore:
 
     @staticmethod
     def _claim(claims: dict[str, list[dict[str, Any]]], key: str, value: Any,
-               source: str, confidence: float | None = None) -> None:
+               source: str, confidence: float | None = None, *, lane="legacy_unknown", identity=None) -> None:
         key = str(key or "").strip()[:240]
         if not key:
             return
         claims.setdefault(key, []).append({
             "value": value,
             "source": str(source)[:300],
+            "authority": source_descriptor(lane, identity if identity is not None else source),
             "confidence": None if confidence is None else max(0.0, min(1.0, float(confidence))),
         })
 
     def _extract_claims(self, cycle: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         claims: dict[str, list[dict[str, Any]]] = {}
         for key, value in (cycle.get("observations") or {}).items():
-            self._claim(claims, key, value, "observation", 0.9)
+            self._claim(claims, key, value, "observation", None, lane="reported_observation", identity="cycle_input")
+
+        for declaration in (cycle.get("evidence") or {}).get("declarations", []):
+            self._claim(claims, declaration["key"], declaration["value"], "runtime", None,
+                        lane="runtime_declaration", identity="native_cycle")
 
         for row in (cycle.get("logic") or {}).get("trace") or []:
             rule = str(row.get("name") or row.get("rule_id") or "logic-rule")
-            for key, value in (row.get("derived") or {}).items():
-                self._claim(claims, key, value, f"logic:{rule}", 0.8)
+            for key, value in (row.get("proposed", row.get("derived")) or {}).items():
+                self._claim(claims, key, value, f"logic:{rule}", None,
+                            lane="rule_hypothesis", identity=row.get("rule_id") or rule)
 
         world = cycle.get("world_context") or {}
         entities = world.get("relevant_entities") or []
@@ -123,16 +131,28 @@ class ConflictResolutionStore:
             name = str(entity.get("name") or entity.get("entity_id") or "entity")
             confidence = float(entity.get("confidence") or 0.0)
             for key, value in (entity.get("state") or {}).items():
-                self._claim(claims, f"{name}.{key}", value, f"world:{name}", confidence)
+                self._claim(claims, f"{name}.{key}", value, f"world:{name}", confidence,
+                            lane="world_receipt" if (entity.get("freshness") or {}).get("current_evidence_eligible") is True else "legacy_unknown",
+                            identity=entity.get("entity_id") or name)
                 if single:
-                    self._claim(claims, key, value, f"world:{name}", confidence)
+                    self._claim(claims, key, value, f"world:{name}", confidence,
+                                lane="world_receipt" if (entity.get("freshness") or {}).get("current_evidence_eligible") is True else "legacy_unknown",
+                                identity=entity.get("entity_id") or name)
         return claims
 
     def analyze(self, cycle: dict[str, Any]) -> dict[str, Any]:
         cycle_id = str(cycle.get("cycle_id") or "").strip()
         if not cycle_id:
             raise ValueError("cycle_id is required")
-        claims = self._extract_claims(cycle)
+        graph=cycle.get("contradiction_graph")
+        if graph is not None:
+            if graph.get("schema")!="MSC-COGNITIVE-CONTRADICTION-GRAPH-1.0" or graph.get("scan_complete_for_projection") is not True:
+                raise ValueError("invalid_native_contradiction_graph")
+            claims={row["claim_key"]:row["candidates"] for row in graph["disagreements"]}
+            if len(claims)!=graph["count"]:
+                raise ValueError("contradiction_address_collision")
+        else:
+            claims = self._extract_claims(cycle)
         detected: list[dict[str, Any]] = []
         now = _now()
         with self._lock, self._connect() as con:
@@ -140,22 +160,28 @@ class ConflictResolutionStore:
                 distinct = {_canon(item["value"]) for item in candidates}
                 if len(distinct) < 2:
                     continue
-                # Keep one representative per source/value pair.
-                unique: list[dict[str, Any]] = []
-                seen: set[tuple[str, str]] = set()
-                for item in candidates:
-                    marker = (item["source"], _canon(item["value"]))
-                    if marker not in seen:
-                        seen.add(marker)
-                        unique.append(item)
-                fp = _fingerprint(key, [item["value"] for item in unique])
+                unique = review_order(candidates)
+                # Native runs never inherit another cycle\'s candidates/resolution.
+                from services.system.msc_master_runtime_context import current_context
+                try:
+                    run=current_context()
+                except ValueError:
+                    run=None
+                fp = _fingerprint(json.dumps([run.run_id,key]) if run is not None else key, [item["value"] for item in unique])
                 row = con.execute("SELECT * FROM cognitive_conflicts WHERE fingerprint=?", (fp,)).fetchone()
                 severity = self._severity(key)
                 if row:
                     conflict_id = row["conflict_id"]
+                    previous = json.loads(row["candidates_json"] or "[]")
+                    changed = {candidate_identity(x) for x in unique} - {candidate_identity(x) for x in previous}
+                    unique = review_order([*unique, *previous])
+                    reopen = row["status"] == "resolved" and (bool(changed) or row["cycle_id"]!=cycle_id or
+                        review_policy.snapshot(conflict_id,cycle_id,key,unique)!=
+                        (json.loads(row["resolution_json"] or "{}")).get("snapshot_sha256"))
                     con.execute(
-                        "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=? WHERE conflict_id=?",
-                        (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now, conflict_id),
+                        "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=?,status=?,resolution_json=? WHERE conflict_id=?",
+                        (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now,
+                         "open" if reopen else row["status"], None if reopen else row["resolution_json"], conflict_id),
                     )
                 else:
                     conflict_id = str(uuid.uuid4())
@@ -174,25 +200,27 @@ class ConflictResolutionStore:
             self._pulse(min(0.95, 0.6 + 0.08 * len(detected) + 0.1 * high), {"cycle_id": cycle_id, "conflicts": len(detected), "high": high})
         return {"ok": True, "cycle_id": cycle_id, "count": len(detected), "conflicts": detected}
 
-    def resolve(self, conflict_id: str, *, selected_value: Any, notes: str = "") -> dict[str, Any]:
-        conflict_id = str(conflict_id or "").strip()
-        if not conflict_id:
-            raise ValueError("conflict_id is required")
-        now = _now()
-        with self._lock, self._connect() as con:
-            row = con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?", (conflict_id,)).fetchone()
-            if not row:
-                raise ValueError("conflict not found")
-            resolution = {
-                "selected_value": selected_value,
-                "notes": str(notes or "")[:4000],
-                "resolved_at": now,
-                "mode": "owner_or_reviewer_adjudication",
-                "authoritative_state_mutated": False,
-            }
-            con.execute("UPDATE cognitive_conflicts SET status='resolved',resolution_json=?,last_seen_at=? WHERE conflict_id=?", (json.dumps(resolution, sort_keys=True, default=str), now, conflict_id))
-            con.execute("INSERT INTO conflict_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "RESOLVED", conflict_id, json.dumps(resolution, sort_keys=True, default=str), now))
-            return {"ok": True, "conflict": self.get(conflict_id, con=con)}
+    def resolve(self, conflict_id, *, selected_value=None, notes="", review=None, headers=None):
+        # No legacy value-only mutation; authenticate inside the native store.
+        grant=review_policy.authorize(headers or {})
+        if type(review) is not dict or conflict_id!=review.get("conflict_id"):
+            raise ValueError("invalid_conflict_review")
+        now=_now()
+        with self._lock,self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            row=con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?",(conflict_id,)).fetchone()
+            if row is None:
+                raise PermissionError("conflict_review_scope_denied")
+            candidates=json.loads(row["candidates_json"])
+            resolution=review_policy.review(row,candidates,review,grant)
+            resolution["resolved_at"]=now
+            resolution["correction_receipt_sha256"]=review_policy.sha(resolution)
+            updated=con.execute("UPDATE cognitive_conflicts SET status='resolved',resolution_json=?,last_seen_at=? WHERE conflict_id=? AND status='open'",
+                                (json.dumps(resolution,sort_keys=True),now,conflict_id))
+            if updated.rowcount!=1:
+                raise ValueError("conflict_review_not_open")
+            con.execute("INSERT INTO conflict_events VALUES(?,?,?,?,?)",(str(uuid.uuid4()),"RESOLVED",conflict_id,json.dumps(resolution,sort_keys=True),now))
+            return {"ok":True,"conflict":self.get(conflict_id,con=con)}
 
     def get(self, conflict_id: str, *, con: sqlite3.Connection | None = None) -> dict[str, Any] | None:
         own = con is None
@@ -202,9 +230,19 @@ class ConflictResolutionStore:
             if not row:
                 return None
             item = dict(row)
-            item["candidates"] = json.loads(item.pop("candidates_json") or "[]")
+            item["candidates"] = review_order(json.loads(item.pop("candidates_json") or "[]"))
+            item["authority_review"] = authority_report(item["candidates"])
+            item["review_snapshot_sha256"]=review_policy.snapshot(item["conflict_id"],item["cycle_id"],item["claim_key"],item["candidates"])
+            item["review_candidates"]=[{"candidate_sha256":review_policy.sha(c),"candidate":c} for c in item["candidates"]]
+            item["review_grant_required"]=True
             raw_resolution = item.pop("resolution_json")
             item["resolution"] = json.loads(raw_resolution) if raw_resolution else None
+            receipt=item["resolution"]
+            valid_review=(type(receipt) is dict and receipt.get("schema")==review_policy.SCHEMA
+                          and receipt.get("snapshot_sha256")==item["review_snapshot_sha256"]
+                          and receipt.get("correction_receipt_sha256")==review_policy.sha({k:v for k,v in receipt.items() if k!="correction_receipt_sha256"}))
+            item["review_status"]="attested_receipt_integrity_matches" if item["status"]=="resolved" and valid_review else ("legacy_or_invalid_resolution_unverified" if item["status"]=="resolved" else "unresolved")
+            item["source_truth_verified"]=False
             return item
         finally:
             if own:

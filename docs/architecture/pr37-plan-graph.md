@@ -1,0 +1,3 @@
+# PR37-103 Plan graph validation
+
+Optional explicit observations.plan_graph with root goal contract, declared entry steps, up to 32 steps and 128 edges, exact goal references, required flags, prerequisite IDs, optional registered capability reference and estimate references. Stable topological order, reject duplicates, cycles, missing prerequisites, unreachable nodes (including all-predecessor reachability), missing required goal coverage. Required closure retains even nominally optional prerequisites. No implicit plan construction or dispatch. Scope/goal review holds, metadata excluded from facts, core/executive verification and safe diagnostic codes. Eight regression methods. Structural validity is not feasibility, permission or actual completion.

@@ -1,0 +1,9 @@
+# Transaction 330 — LT-FS02-CAP-270
+
+Baseline 8b78d5d8d92951d043c7d1219380bd20359d95c0; Evidence / Telegram Decoder.
+
+## Source and disposition
+
+`IMPLEMENTED_ORGANIZATIONAL_UI_EVIDENCE_GUARD / LEGACY_AUDIT_AND_LOCKED_SOURCE_PARITY_PENDING`. Reused Telegram Decoder.md v1 (file ID/reported size match, locked v12 unavailable), lines 83–104 and 207–215: folder/pin/unread are organizational or account UI metadata, not relational evidence. CAP-267–269 isolated decoders and existing event/action/episode blocks retained; CAP-270 adds explicit no-relational-corroboration/no-credit policy, preserves independent source tier, extends exact structured provenance to context/metric keys and source policy, rejects candidate-level/episode definitions before writes, blocks text evidence (including linked declared legacy events), context and actor telemetry writes. Ordinary message text is not scanned. Six synthetic regression methods authored, not executed; both route contracts JSON parsed. No native organizational persistence, prior-record rewrites, account access or relationship-state mutation. Existing historical data/read-side eligibility audit and independent locked-source/executable parity pending; no claim of exhaustive prevention of concealed provenance. Receipt `docs/migrations/source-audit/PR33-TXN-330-CAP-270-RECEIPT.md`. CAP-271 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. The contextual policy conservatively disables relational corroboration for these three categories; the offline UI decoders still preserve organizational observations. Dedicated reviewed persistence and read-side audit of existing stored rows are not implemented. This is a forward write guard on inspected paths, not an assertion that all historic or mislabeled data is safe. Synthetic fixtures only; no real-person source records committed.

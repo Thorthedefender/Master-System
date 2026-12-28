@@ -5,6 +5,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import server_integrated
+from tests.pr37_proxy_fixture import fresh_ingest_health,health_response
 
 
 class MasterLargeIngestProxyTests(unittest.TestCase):
@@ -14,6 +15,9 @@ class MasterLargeIngestProxyTests(unittest.TestCase):
         class IngestProbe(BaseHTTPRequestHandler):
             def log_message(self, fmt, *args):
                 pass
+
+            def do_GET(self):
+                health_response(self)
 
             def do_POST(self):
                 length = int(self.headers.get("Content-Length", "0"))
@@ -52,25 +56,26 @@ class MasterLargeIngestProxyTests(unittest.TestCase):
         master_thread.start()
 
         try:
-            body = b"y" * (1536 * 1024)
-            conn = http.client.HTTPConnection(*master.server_address, timeout=10)
-            conn.request(
-                "POST",
-                "/api/ingest/upload?filename=large.zip&relative_path=large.zip",
-                body=body,
-                headers={
-                    "Content-Type": "application/octet-stream",
-                    "Content-Length": str(len(body)),
-                },
-            )
-            response = conn.getresponse()
-            payload = json.loads(response.read().decode("utf-8") or "{}")
-            conn.close()
+            with fresh_ingest_health(server_integrated,server_integrated.INGEST_UPSTREAM):
+                body = b"y" * (1536 * 1024)
+                conn = http.client.HTTPConnection(*master.server_address, timeout=10)
+                conn.request(
+                    "POST",
+                    "/api/ingest/upload?filename=large.zip&relative_path=large.zip",
+                    body=body,
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": str(len(body)),
+                    },
+                )
+                response = conn.getresponse()
+                payload = json.loads(response.read().decode("utf-8") or "{}")
+                conn.close()
 
-            self.assertEqual(response.status, 201)
-            self.assertEqual(payload["received"], len(body))
-            self.assertEqual(captured["received"], len(body))
-            self.assertIn("/api/ingest/upload", captured["path"])
+                self.assertEqual(response.status, 201)
+                self.assertEqual(payload["received"], len(body))
+                self.assertEqual(captured["received"], len(body))
+                self.assertIn("/api/ingest/upload", captured["path"])
         finally:
             master.shutdown()
             master.server_close()

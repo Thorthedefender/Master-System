@@ -1,0 +1,5 @@
+# PR37-123 — decision validity window
+
+Native proposal validity starts at the server-side planning timestamp, not a caller-supplied clock. Default maximum age is 900 seconds; an explicit contract can only shorten it, and a mandatory step deadline caps it further. Exact expiry is exclusive and backward clock observations fail closed. Receipt pins the graph and retained source-dependency digest; historical replay recomputes the original window without refreshing it.
+
+Core/executive verify the receipt and plan revision binds it. Native review and execution preflight require a current window and retain separate operator-grant and native source checks. Old cycles without a window cannot be used by current review/dispatch-preflight methods; historical inspection remains distinct. Validity does not authenticate source truth, issue execution grants, or guarantee monotonic wall time across restarts. Expiration is checked on access; persistent queue expiration is addressed in PR37-124. Eight regression methods added; execution pending.

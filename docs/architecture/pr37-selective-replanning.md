@@ -1,0 +1,5 @@
+# PR37-135 — replanning on state change
+
+Native supersession computes an exact graph delta, including added, removed, modified and downstream affected steps. Unchanged independent steps retain their identity. Retained-source, rule, world revision or non-graph input changes conservatively affect all steps because per-step source attribution is not verified. Existing checkpoint history is never rewritten; unresolved checkpoint uncertainty prevents supersession or correction, even for a structurally unaffected step. The new stored revision must undergo fresh native source validation; old approval is not reused. A separate selective replan receipt is attached to the native supersession record.
+
+Partial: actual completed-effect receipts and native selective execution/reconciliation adapters are unavailable. No completed effect or safe retry is inferred from review checkpoints. Seven regression methods added, execution pending.

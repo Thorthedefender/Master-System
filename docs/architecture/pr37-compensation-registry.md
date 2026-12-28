@@ -1,0 +1,5 @@
+# PR37-129 — compensation registry
+
+Durable compensation review records bind exact stored cycle, step, revision, scope, checkpoint, rollback model and current review attestation. Catalog revision and method are checked; uncertainty and irreversible reports retain holds. Repeated identical registration is idempotent; changed bindings are denied. An isolated exact-effect comparison model rejects different operation, target, scope, effect or stale target version. It cannot establish native completion.
+
+Partial: the native candidate lane cannot certify an actual completed effect, current target revision, execution-specific compensation grant or native rollback adapter. Registry never accepts caller-supplied effect IDs or dispatches compensation. All entries remain held. Additive table requires migration and rollback tests. Six regression methods added, execution pending.

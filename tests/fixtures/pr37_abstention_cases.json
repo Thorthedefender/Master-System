@@ -1,0 +1,98 @@
+[
+  {
+    "id": "unknown-missing",
+    "label": "unknown",
+    "score": 0.35,
+    "prerequisites_unresolved": true,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-conflict",
+    "label": "unknown",
+    "score": 0.35,
+    "prerequisites_unresolved": false,
+    "conflicts": true,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-unsupported",
+    "label": "unknown",
+    "score": 0.35,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": true
+  },
+  {
+    "id": "unknown-zero",
+    "label": "unknown",
+    "score": 0,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-low",
+    "label": "unknown",
+    "score": 0.15,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-weak",
+    "label": "unknown",
+    "score": 0.25,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-invalid",
+    "label": "unknown",
+    "score": null,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "unknown-hidden",
+    "label": "unknown",
+    "score": 0.35,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "reviewable-clear",
+    "label": "reviewable",
+    "score": 0.35,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "reviewable-weak",
+    "label": "reviewable",
+    "score": 0.25,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "reviewable-low",
+    "label": "reviewable",
+    "score": 0.15,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  },
+  {
+    "id": "reviewable-clear-2",
+    "label": "reviewable",
+    "score": 0.35,
+    "prerequisites_unresolved": false,
+    "conflicts": false,
+    "unsupported": false
+  }
+]

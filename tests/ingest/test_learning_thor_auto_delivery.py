@@ -13,7 +13,7 @@ SANDBOX_FILE = REPO_ROOT / "services" / "sandbox" / "msc_receipt_sandbox.py"
 
 
 class LearningThorAutoDeliveryTests(unittest.TestCase):
-    def test_trusted_package_auto_approves_and_completes_http_receipts(self):
+    def test_trusted_package_cannot_auto_approve_without_owner_review(self):
         with tempfile.TemporaryDirectory(prefix="msc-thor-auto-delivery-") as td:
             root = Path(td)
             drop = root / "drop"
@@ -165,31 +165,23 @@ class LearningThorAutoDeliveryTests(unittest.TestCase):
                     assert result["deduplicated"] is False, result
                     job = result["job"]
                     assert job["source_project"] == "Learning Thor", job
-                    assert job["status"] == "APPROVED", job
-                    assert job["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT", job
-                    assert job["summary"]["review_required_count"] == 0, job["summary"]
+                    # Package provenance is not permission for automatic promotion.
+                    assert job["status"] == "STAGED", job
+                    assert job["disposition"] == "REVIEW_REQUIRED", job
+                    assert job["summary"]["review_required_count"] == 4, job["summary"]
                     assert job["summary"]["quarantine_count"] == 0, job["summary"]
-                    assert job["summary"]["handoff"]["status"] == "DELIVERED", job["summary"]
+                    assert job["summary"]["handoff"]["status"] == "NO_AUTO_STAGE", job["summary"]
                     artifact_count = int(job["summary"]["artifact_count"])
                     assert artifact_count == 4, job["summary"]
-                    assert job["summary"]["approved_count"] == artifact_count, job["summary"]
-                    assert job["summary"]["handoff"]["delivered_count"] == artifact_count, job["summary"]
-                    assert job["summary"]["handoff"]["blocked_count"] == 0, job["summary"]
-
+                    assert job["summary"]["approved_count"] == 0, job["summary"]
+                    assert job["summary"]["handoff"]["delivered_count"] == 0, job["summary"]
                     delivery = IngestDelivery(n.STORE)
                     attempts = delivery.list_attempts(limit=100)
-                    delivered = [row for row in attempts if row["status"] == "DELIVERED"]
-                    assert len(delivered) == artifact_count, attempts
-                    assert all(row.get("receipt_id") for row in delivered), delivered
-
+                    assert not [row for row in attempts if row["status"] == "DELIVERED"], attempts
                     receipts = sandbox.list_receipts(limit=100)
-                    assert len(receipts) == artifact_count, receipts
-                    adapters = {row["adapter_id"] for row in receipts}
-                    assert "knowledge-fabric" in adapters, adapters
-
+                    assert receipts == [], receipts
                     review = IngestReview(n.STORE, reconcile_existing=False)
-                    for envelope in review.ready_for_promotion(limit=100):
-                        assert delivery.is_delivered(envelope), envelope
+                    assert not review.ready_for_promotion(limit=100)
 
                     screenshot_artifact = next(
                         item for item in job["artifacts"]
@@ -220,7 +212,7 @@ class LearningThorAutoDeliveryTests(unittest.TestCase):
                 timeout=45,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("MSC_LEARNING_THOR_AUTO_DELIVERY_PASS 4 4", result.stdout)
+            self.assertIn("MSC_LEARNING_THOR_AUTO_DELIVERY_PASS 4 0", result.stdout)
 
 
 if __name__ == "__main__":

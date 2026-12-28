@@ -1,0 +1,101 @@
+{
+  "deployment_authorized": false,
+  "failed_run_id": 52244177011,
+  "hosted_ci_executed": false,
+  "independent_build_provenance_verified": false,
+  "isolated_resolver_dry_run": {
+    "candidate_lock_resolved": true,
+    "installed": false,
+    "network_used_by_resolver": false,
+    "original_lock_rejected": true,
+    "pip": "26.3",
+    "python": "3.12.16",
+    "receipt_sha256": "504bdabd75b53fb338e33fd94852baa3a9b296dc5a4626e5ec3fc47e020427a0",
+    "selected_artifacts": 5
+  },
+  "lock_sha256": "9cd9755439c00bc65b801ae7588b93859474e86ce29b123c38f071f739709fc2",
+  "packages": [
+    {
+      "applicable_requirements": [
+        "cffi>=2.0.0; platform_python_implementation != \"PyPy\""
+      ],
+      "embedded_metadata_sha256": "ded529ae70bd0d96088af3745376f28a814adf41f465b5ec89d482dc112eed00",
+      "filename": "cryptography-51.0.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "name": "cryptography",
+      "prior_manifest_metadata_sha256": "53f651e6247078b4b1588591b02e090fb6c1155ddbfd29e8c128228af9cec30b",
+      "registry_advisory_ids": [],
+      "registry_yanked": false,
+      "sha256": "aed7bd2c5880af4e8dca50e56433c2f796a024fd6320f6eec904e228fccecae9",
+      "size": 4884956,
+      "url": "https://files.pythonhosted.org/packages/58/f5/f32332f6ed7c4938c234a69c8a67bb6392fc9923374a7ebc05a405f96d4b/cryptography-51.0.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "version": "51.0.1"
+    },
+    {
+      "applicable_requirements": [
+        "pycparser; implementation_name != \"PyPy\""
+      ],
+      "embedded_metadata_sha256": "558bafb9093a8e790175d9ecff9688382981d744877dad86fd6770db0f4dc918",
+      "filename": "cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "name": "cffi",
+      "registry_advisory_ids": [],
+      "registry_release_json_sha256": "2255e530e3f80593a354e3d84a29966924d0e10309d1e3a6d50f845ab7d8df66",
+      "registry_yanked": false,
+      "sha256": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf",
+      "size": 221822,
+      "url": "https://files.pythonhosted.org/packages/b1/db/dceb9dd5b231e1da801793f8acc9f3c52a7e1afe40bb1aae37e02b0faad5/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "version": "2.1.1"
+    },
+    {
+      "applicable_requirements": [],
+      "embedded_metadata_sha256": "ad8db5fe2b0e0a3b0e8419fe5041b80be92470a40b06bd9c1462a0a8bb637c92",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "name": "pycparser",
+      "prior_manifest_metadata_sha256": "670e730ae15d0c0fcebbf1606120abcaaf9d436e3e3604dcf3e563e5ae745871",
+      "registry_advisory_ids": [],
+      "registry_yanked": false,
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "size": 62600,
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+      "version": "3.12"
+    },
+    {
+      "applicable_requirements": [
+        "pycryptodomex"
+      ],
+      "embedded_metadata_sha256": "2f9c5a8174b6d370dc3991c093333cbea3b2415f70ecaf57745f7a8dd70edd7f",
+      "filename": "pyzipper-0.4.0-py3-none-any.whl",
+      "name": "pyzipper",
+      "prior_manifest_metadata_sha256": "ff4fd8b94e51452bad0014fb0fe19fa2642f26812b78b48eef2af52cd85fe23c",
+      "registry_advisory_ids": [],
+      "registry_yanked": false,
+      "sha256": "aa7b8a0fe741d67aac36ead85f6e735af107b72f84e0775f2ed565fc0d3a2f02",
+      "size": 36643,
+      "url": "https://files.pythonhosted.org/packages/1e/9a/db7b20df854ea3a7f25ee9d7bc31ff3ecce085843bcf4c06bd9c1dcc34e0/pyzipper-0.4.0-py3-none-any.whl",
+      "version": "0.4.0"
+    },
+    {
+      "applicable_requirements": [],
+      "embedded_metadata_sha256": "5251446c1e72244c1229239610cd914e521c6e34b51ab719d702c51bca898858",
+      "filename": "pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "name": "pycryptodomex",
+      "prior_manifest_metadata_sha256": "f42aa3d1381bb19ca18fb8b051b1b1fdb235312c8d2f65dceac10f1d772cfd8d",
+      "registry_advisory_ids": [],
+      "registry_yanked": false,
+      "sha256": "e340408a601003f235b50117cd16f87b2a5b4760765aafe93340eeaadeb0414d",
+      "size": 2280278,
+      "url": "https://files.pythonhosted.org/packages/05/18/38963ed164a09e2de52f2f8308937254bb7c1ec42ef6a9873d793c62f1bd/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "version": "3.24.2"
+    }
+  ],
+  "parent_main": "65f9573f3a9f44ab5a42d14bd579c9bfb0c491a0",
+  "previous_manifest_sha256": "1e71c0454e5684861e8547e8b39d80ea150d4ead93b818d66aeaa1e135cacec0",
+  "runtime_install_performed": false,
+  "schema": "MSC-CI-DEPENDENCY-LOCK-REVIEW-1.0",
+  "target": {
+    "architecture": "x86_64",
+    "implementation": "CPython",
+    "os": "linux",
+    "python": "3.12"
+  },
+  "wheel_bytes_metadata_and_transitive_requirements_verified": true
+}

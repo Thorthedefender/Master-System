@@ -1,0 +1,5 @@
+# PR37-136 — divergence detection
+
+An optional exact intended projection contract binds each step to its existing bounded target declaration. Projection digests refer to canonical World Model records excluding freshness and temporal wrappers. Only previously retained, currently admitted and fresh exact IDs may be compared against a bounded native snapshot. Missing, stale or inaccessible targets return unknown. A matching snapshot does not prove a step ran or caused the state. Disagreement and unknown observations persist a digest-bound discrepancy receipt and atomically mark the checkpoint uncertain; dependency recovery, preflight and selective replanning retain that hold. Exact observation replay is idempotent and per-cycle report count is bounded.
+
+Partial: actual effect-specific execution receipts, independent postcondition adapters, automatic native dispatch pausing and cross-store atomicity remain absent. Native review inspection is explicit, not background polling. Additive table requires migration and rollback tests. Seven regression methods added, unexecuted.

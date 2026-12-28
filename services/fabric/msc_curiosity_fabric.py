@@ -87,7 +87,7 @@ class CuriosityFabricStore:
         question = str(question or "").strip()[:2000]
         if not question:
             raise ValueError("question is required")
-        fp = _fingerprint(question)
+        fp = _fingerprint(json.dumps([session_id,question],ensure_ascii=True)) if session_id else _fingerprint(question)
         priority = max(0.0, min(1.0, float(priority)))
         now = _now()
         row = con.execute("SELECT * FROM curiosity_items WHERE fingerprint=?", (fp,)).fetchone()

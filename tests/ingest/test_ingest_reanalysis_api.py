@@ -110,7 +110,7 @@ class IngestReanalysisApiTests(unittest.TestCase):
                     )
                     assert status == 409, (status, rejected)
                     assert rejected["error"] == "artifact_reanalysis_rejected", rejected
-                    assert "SHA-256" in rejected["detail"], rejected
+                    assert rejected["detail"] in {"source_size_mismatch", "source_checksum_mismatch"}, rejected
                     print("MSC_REANALYSIS_API_PASS")
                 finally:
                     server.shutdown()
@@ -163,6 +163,9 @@ class IngestReanalysisApiTests(unittest.TestCase):
                     include_artifacts=True,
                 )
                 artifact = job["artifacts"][0]
+                # Explicit owner approval is required before a recycle can reopen work.
+                if artifact["disposition"] in {"REVIEW_REQUIRED", "QUARANTINE"}:
+                    api.REVIEW.decide(artifact["id"], action="APPROVE", route="knowledge/fixture", actor="fixture-owner")
                 runtime.STORE.transition_artifact_workflow(
                     artifact["id"],
                     stage="verified",
@@ -290,6 +293,9 @@ class IngestReanalysisApiTests(unittest.TestCase):
                 result = runtime.process_source(source, assume_settled=True)
                 job = runtime.STORE.get_job(result["job"]["id"], include_artifacts=True)
                 artifact = job["artifacts"][0]
+                # Explicit owner approval is required before a recycle can reopen work.
+                if artifact["disposition"] in {"REVIEW_REQUIRED", "QUARANTINE"}:
+                    api.REVIEW.decide(artifact["id"], action="APPROVE", route="knowledge/fixture", actor="fixture-owner")
                 runtime.STORE.transition_artifact_workflow(
                     artifact["id"],
                     stage="verified",

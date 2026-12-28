@@ -16,6 +16,48 @@ from services.storage.msc_sqlite import durable_connect
 
 
 SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
+PROVENANCE_GRAPH_SCHEMA = "MSC-PROVENANCE-LINEAGE-GRAPH-1.0"
+COVERAGE_VECTOR_SCHEMA = "MSC-EVIDENCE-COVERAGE-VECTOR-1.0"
+_LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
+    "DECODER",
+    "PROTOCOL_OR_ARCHITECTURE",
+    "PROJECT_CONTROL_LIST",
+}
+_LEARNING_THOR_DEFINITION_OR_OUTPUT_CLASSES = {
+    "CALIBRATION",
+    "MODEL_OR_PROJECT_ARTIFACT",
+    "SIMULATION_OR_SANDBOX",
+    "FORECAST_OR_PREDICTION",
+}
+_LEARNING_THOR_RUNTIME_DEFINITION_CLASSES = {
+    "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+    "PERSONAL_GROWTH_RUNTIME",
+}
+_LEARNING_THOR_RUNTIME_DEFINITION_MARKERS = (
+    "/config/",
+    "/manifests/",
+    "/schemas/",
+    "contract",
+    "architecture",
+    "handoff",
+    "feature_registry",
+    "execution_plan",
+    "boot_manifest",
+    "subengine_config",
+    "dashboard_schema",
+)
+_LEARNING_THOR_RUNTIME_TELEMETRY_MARKERS = (
+    "/daily/",
+    "/logs/",
+    "/state/",
+    "/eod/",
+    "current_day_event_register",
+    "daily_state",
+    "persistence_journal",
+    "health_and_errors",
+    "final_run_receipt",
+)
+
 _SYSTEM_HINTS = {
     "engine", "generator", "config", "configuration", "build", "runtime",
     "model", "prompt", "schema", "pipeline", "workflow", "decoder",
@@ -30,6 +72,50 @@ _CONFIG_EXTENSIONS = {
 def _stable_hash(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _learning_thor_system_candidate(
+    job: dict[str, Any],
+    artifact: dict[str, Any],
+    package: dict[str, Any],
+    content_analysis: dict[str, Any],
+) -> bool:
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return False
+    if not bool(package.get("trusted_package_manifest")):
+        return False
+    artifact_class = str(package.get("artifact_class") or "").strip().upper()
+    if artifact_class in _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES:
+        return True
+    path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()
+    if artifact_class in _LEARNING_THOR_DEFINITION_OR_OUTPUT_CLASSES:
+        if artifact_class == "FORECAST_OR_PREDICTION":
+            return False
+        return any(
+            token in path
+            for token in (
+                "protocol",
+                "architecture",
+                "schema",
+                "config",
+                "engine",
+                "simulator",
+                "decoder",
+                "registry",
+            )
+        )
+    if artifact_class not in _LEARNING_THOR_RUNTIME_DEFINITION_CLASSES:
+        return False
+    path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()
+    if any(token in path for token in _LEARNING_THOR_RUNTIME_TELEMETRY_MARKERS):
+        return False
+    return (
+        any(
+            token in path
+            for token in _LEARNING_THOR_RUNTIME_DEFINITION_MARKERS
+        )
+        or bool(content_analysis.get("system_definition_candidate"))
+    )
 
 
 def _system_candidate(relative_path: str, artifact_type: str, domain: str) -> bool:
@@ -169,6 +255,335 @@ class IngestProjectionStore:
         item["detail"] = self._loads(item.pop("detail_json"), {})
         return item
 
+
+    @staticmethod
+    def _coverage_dimension(
+        *,
+        observed: int = 0,
+        unknown: int = 0,
+        unsampled: int = 0,
+        censored: int = 0,
+        basis: str,
+    ) -> dict[str, Any]:
+        observed = max(0, int(observed))
+        unknown = max(0, int(unknown))
+        unsampled = max(0, int(unsampled))
+        censored = max(0, int(censored))
+        total = observed + unknown + unsampled + censored
+        if total == 0 or unsampled == total:
+            state = "unsampled"
+        elif observed == total:
+            state = "observed"
+        elif censored == total:
+            state = "censored"
+        elif unknown == total:
+            state = "unknown"
+        else:
+            state = "partial"
+        return {
+            "state": state,
+            "sample_count": total,
+            "observed_count": observed,
+            "unknown_count": unknown,
+            "unsampled_count": unsampled,
+            "censored_count": censored,
+            "basis": str(basis or ""),
+            "absence_is_negative_evidence": False,
+        }
+
+    def evidence_coverage_vector(self, artifact_id: str) -> dict[str, Any]:
+        """Return Evidence Engine observability coverage for one source artifact.
+
+        This is deliberately distinct from projection-completion coverage. It
+        records which fields were actually sampled/observable in source-backed
+        windows and preserves unknown, unsampled, and censored states as
+        non-negative evidence.
+        """
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM ingest_evidence WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": COVERAGE_VECTOR_SCHEMA,
+                "artifact_id": artifact_id,
+                "status": "missing_evidence_registration",
+                "sample_windows": [],
+                "dimensions": {},
+                "unknown_dimensions": [],
+                "coverage_percentage": None,
+                "coverage_percentage_reason": (
+                    "No evidence registration exists; a sampling denominator "
+                    "cannot be invented."
+                ),
+                "policy": {
+                    "authority": "evidence_engine",
+                    "missing_is_not_negative_evidence": True,
+                    "unsampled_is_not_inactivity": True,
+                    "censored_is_not_negative_evidence": True,
+                    "derived_engines_may_rewrite": False,
+                },
+            }
+
+        evidence = dict(row)
+        metadata = self._loads(evidence.get("metadata_json") or "{}", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        package = (
+            metadata.get("package")
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        source_identity = (
+            metadata.get("source_identity")
+            if isinstance(metadata.get("source_identity"), dict)
+            else {}
+        )
+        source_tier = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+        sections = (
+            package.get("canonical_interaction_decode")
+            if isinstance(package.get("canonical_interaction_decode"), list)
+            else []
+        )
+
+        sample_windows: list[dict[str, Any]] = []
+        samples: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for section_index, raw_section in enumerate(sections, start=1):
+            if not isinstance(raw_section, dict):
+                continue
+            messages = (
+                raw_section.get("messages")
+                if isinstance(raw_section.get("messages"), list)
+                else []
+            )
+            clean_messages = [
+                message for message in messages if isinstance(message, dict)
+            ]
+            event_times = sorted(
+                str(message.get("event_time") or "").strip()
+                for message in clean_messages
+                if str(message.get("event_time") or "").strip()
+            )
+            group_id = str(raw_section.get("group_id") or "").strip()
+            section_sha = str(
+                raw_section.get("section_sha256") or ""
+            ).strip()
+            window_id = (
+                "lt-window:" + group_id
+                if group_id
+                else (
+                    "lt-window:sha256:" + section_sha
+                    if section_sha
+                    else f"artifact-window:{artifact_id}:{section_index}"
+                )
+            )
+            sample_windows.append(
+                {
+                    "window_id": window_id,
+                    "sampling_basis": "package_canonical_reference_text",
+                    "event_date": raw_section.get("event_date"),
+                    "event_time_start": event_times[0] if event_times else None,
+                    "event_time_end": event_times[-1] if event_times else None,
+                    "source_timezone": raw_section.get("source_timezone"),
+                    "channel": raw_section.get("channel"),
+                    "sample_count": len(clean_messages),
+                    "sample_state": (
+                        "observed" if clean_messages else "unsampled"
+                    ),
+                    "group_id": group_id or None,
+                    "reference_path": raw_section.get("reference_path"),
+                }
+            )
+            for message in clean_messages:
+                samples.append((raw_section, message))
+
+        if not sample_windows:
+            sample_windows.append(
+                {
+                    "window_id": "artifact-window:" + artifact_id,
+                    "sampling_basis": "artifact_source_only",
+                    "event_date": package.get("event_date_from_path") or None,
+                    "event_time_start": None,
+                    "event_time_end": None,
+                    "source_timezone": None,
+                    "channel": None,
+                    "sample_count": 0,
+                    "sample_state": "unsampled",
+                    "group_id": None,
+                    "reference_path": None,
+                }
+            )
+
+        sample_count = len(samples)
+        if sample_count:
+            text_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("text") or "").strip()
+            )
+            time_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("event_time") or "").strip()
+            )
+            channel_observed = sum(
+                1
+                for section, _ in samples
+                if str(section.get("channel") or "").strip()
+            )
+            speaker_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("speaker_label") or "").strip()
+            )
+            timezone_observed = sum(
+                1
+                for section, message in samples
+                if str(
+                    message.get("source_timezone")
+                    or section.get("source_timezone")
+                    or ""
+                ).strip()
+            )
+            reply_target_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("target_label") or "").strip()
+            )
+
+            dimensions = {
+                "source_material": self._coverage_dimension(
+                    observed=1,
+                    basis="registered immutable source artifact",
+                ),
+                "canonical_message_text": self._coverage_dimension(
+                    observed=text_observed,
+                    unknown=sample_count - text_observed,
+                    basis="exact source-visible canonical reference text",
+                ),
+                "event_time": self._coverage_dimension(
+                    observed=time_observed,
+                    unknown=sample_count - time_observed,
+                    basis="source-visible canonical message timestamp",
+                ),
+                "channel": self._coverage_dimension(
+                    observed=channel_observed,
+                    unknown=sample_count - channel_observed,
+                    basis="canonical interaction section channel",
+                ),
+                "speaker": self._coverage_dimension(
+                    observed=speaker_observed,
+                    unknown=sample_count - speaker_observed,
+                    basis="source-visible canonical speaker label",
+                ),
+                "source_timezone": self._coverage_dimension(
+                    observed=timezone_observed,
+                    unknown=sample_count - timezone_observed,
+                    basis="canonical reference source timezone",
+                ),
+                "reply_target": self._coverage_dimension(
+                    observed=reply_target_observed,
+                    unknown=sample_count - reply_target_observed,
+                    basis=(
+                        "explicit formal reply target only; adjacency does not "
+                        "resolve target"
+                    ),
+                ),
+            }
+        else:
+            dimensions = {
+                "source_material": self._coverage_dimension(
+                    observed=1,
+                    basis="registered source artifact",
+                ),
+                "canonical_message_text": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "event_time": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "channel": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "speaker": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "source_timezone": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "reply_target": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+            }
+
+        semantic_states = [
+            item["state"]
+            for key, item in dimensions.items()
+            if key != "source_material"
+        ]
+        if not sample_count:
+            status = "unsampled"
+        elif all(state == "observed" for state in semantic_states):
+            status = "observed"
+        else:
+            status = "partial"
+
+        unknown_dimensions = sorted(
+            key
+            for key, item in dimensions.items()
+            if item["state"] in {"partial", "unknown", "unsampled", "censored"}
+        )
+        return {
+            "ok": True,
+            "schema": COVERAGE_VECTOR_SCHEMA,
+            "artifact_id": artifact_id,
+            "status": status,
+            "authority": "evidence_engine",
+            "source": {
+                "source_project": evidence.get("source_project"),
+                "relative_path": evidence.get("relative_path"),
+                "content_identity": source_identity.get("content_identity"),
+                "occurrence_identity": source_identity.get("occurrence_identity"),
+                "source_tier": source_tier.get("normalized_tier"),
+            },
+            "sample_windows": sample_windows,
+            "declared_sample_count": sample_count,
+            "dimensions": dimensions,
+            "unknown_dimensions": unknown_dimensions,
+            "coverage_percentage": None,
+            "coverage_percentage_reason": (
+                "The source-project contract does not provide a complete real-world "
+                "sampling denominator; MSC reports explicit sampled/unknown states "
+                "instead of inventing a completeness percentage."
+            ),
+            "policy": {
+                "authority": "evidence_engine",
+                "missing_is_not_negative_evidence": True,
+                "unknown_is_not_negative_evidence": True,
+                "unsampled_is_not_inactivity": True,
+                "censored_is_not_negative_evidence": True,
+                "adjacency_does_not_resolve_reply_target": True,
+                "derived_engines_may_rewrite": False,
+                "pipeline_completion_coverage_is_separate": True,
+            },
+        }
+
     def register_evidence(self, job: dict[str, Any], artifact: dict[str, Any]) -> dict[str, Any]:
         artifact_id = str(artifact.get("id") or "").strip()
         if not artifact_id:
@@ -233,6 +648,41 @@ class IngestProjectionStore:
                 "raw_bytes_owner": "ingest",
             },
         )
+        coverage_vector = self.evidence_coverage_vector(artifact_id)
+        self.record_projection(
+            artifact_id,
+            "evidence_coverage",
+            str(coverage_vector.get("status") or "unknown"),
+            fingerprint=fingerprint,
+            detail=coverage_vector,
+        )
+        source_tier_assignment = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+        if source_tier_assignment:
+            normalized_tier = str(
+                source_tier_assignment.get("normalized_tier") or ""
+            ).strip().lower()
+            status = str(
+                source_tier_assignment.get("status") or "unresolved"
+            ).strip().lower()
+            self.record_projection(
+                artifact_id,
+                "source_tier",
+                (
+                    "assigned_" + normalized_tier
+                    if normalized_tier in {"tier1", "tier2", "tier3"}
+                    else "unresolved"
+                ),
+                fingerprint=fingerprint,
+                detail={
+                    **source_tier_assignment,
+                    "assignment_status": status,
+                    "downstream_reinterpretation_allowed": False,
+                },
+            )
         return self.artifact_state(artifact_id)
 
     def register_context_projections(self, job: dict[str, Any], artifact: dict[str, Any]) -> None:
@@ -340,10 +790,25 @@ class IngestProjectionStore:
             if isinstance(metadata.get("content_analysis"), dict)
             else {}
         )
-        system_candidate = bool(content_analysis.get("system_definition_candidate")) or _system_candidate(
-            str(artifact.get("relative_path") or ""),
-            str(artifact.get("artifact_type") or ""),
-            str(artifact.get("domain") or ""),
+        package = (
+            metadata.get("package")
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        learning_thor_system_candidate = _learning_thor_system_candidate(
+            job,
+            artifact,
+            package,
+            content_analysis,
+        )
+        system_candidate = (
+            bool(content_analysis.get("system_definition_candidate"))
+            or learning_thor_system_candidate
+            or _system_candidate(
+                str(artifact.get("relative_path") or ""),
+                str(artifact.get("artifact_type") or ""),
+                str(artifact.get("domain") or ""),
+            )
         )
         if system_candidate:
             analysis_status = str(content_analysis.get("status") or "pending_content_analysis")
@@ -387,7 +852,15 @@ class IngestProjectionStore:
                 registry_status,
                 fingerprint=fingerprint,
                 detail={
-                    "reason": "engine/config/build-like artifact detected",
+                    "reason": (
+                        "trusted Learning Thor system/runtime artifact class"
+                        if learning_thor_system_candidate
+                        else "engine/config/build-like artifact detected"
+                    ),
+                    "artifact_class": package.get("artifact_class"),
+                    "trusted_learning_thor_system_candidate": bool(
+                        learning_thor_system_candidate
+                    ),
                     "content_analysis_status": analysis_status,
                     "content_analysis_completed": registry_status == "candidate_ready_for_owner_review",
                     "parser": content_analysis.get("parser"),
@@ -411,6 +884,423 @@ class IngestProjectionStore:
             fingerprint=self._fingerprint(job, artifact),
             detail=detail or {},
         )
+
+
+    def provenance_lineage(self, artifact_id: str) -> dict[str, Any]:
+        """Return a bounded read-model graph over authoritative source lineage.
+
+        The graph is reconstructed from durable native evidence/projection state.
+        It never mutates source identity, duplicate credit, tier authority, or raw
+        archive facts, and it never invents missing lineage components.
+        """
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+
+        with self.connect() as c:
+            evidence_row = c.execute(
+                "SELECT * FROM ingest_evidence WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            projection_rows = c.execute(
+                """
+                SELECT * FROM ingest_projections
+                WHERE artifact_id=? ORDER BY destination
+                """,
+                (artifact_id,),
+            ).fetchall()
+
+        if evidence_row is None:
+            return {
+                "ok": False,
+                "schema": PROVENANCE_GRAPH_SCHEMA,
+                "artifact_id": artifact_id,
+                "lineage_complete": False,
+                "nodes": [],
+                "edges": [],
+                "summary": {"nodes": 0, "edges": 0, "by_kind": {}},
+                "uncertainty": {
+                    "status": "missing_evidence_registration",
+                    "missing_authoritative_components": ["ingest_evidence"],
+                    "inferred_components": [],
+                    "unknowns_preserved": True,
+                },
+                "policy": {
+                    "source_fact_authority": "evidence_engine",
+                    "derived_engines_may_rewrite_source_facts": False,
+                    "graph_is_read_model": True,
+                    "raw_source_bytes_embedded": False,
+                    "missing_components_are_inferred": False,
+                },
+            }
+
+        evidence = dict(evidence_row)
+        metadata = self._loads(evidence.get("metadata_json") or "{}", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        source = self._loads(evidence.get("source_json") or "{}", {})
+        if not isinstance(source, dict):
+            source = {}
+        source_identity = (
+            metadata.get("source_identity")
+            if isinstance(metadata.get("source_identity"), dict)
+            else {}
+        )
+        archive = (
+            metadata.get("raw_source_archive")
+            if isinstance(metadata.get("raw_source_archive"), dict)
+            else {}
+        )
+        governor = (
+            metadata.get("evidence_governor")
+            if isinstance(metadata.get("evidence_governor"), dict)
+            else {}
+        )
+        source_tier = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
+        node_ids: set[str] = set()
+        edge_ids: set[str] = set()
+
+        def add_node(
+            node_id: str,
+            kind: str,
+            title: str,
+            status: str = "",
+            **detail: Any,
+        ) -> str:
+            node_id = str(node_id or "").strip()
+            if not node_id:
+                return ""
+            if node_id not in node_ids:
+                node_ids.add(node_id)
+                nodes.append(
+                    {
+                        "id": node_id,
+                        "kind": kind,
+                        "title": str(title or node_id),
+                        "status": str(status or ""),
+                        "detail": detail,
+                    }
+                )
+            return node_id
+
+        def add_edge(source_id: str, target_id: str, kind: str, **detail: Any) -> None:
+            source_id = str(source_id or "").strip()
+            target_id = str(target_id or "").strip()
+            if not source_id or not target_id:
+                return
+            edge_id = f"{source_id}->{target_id}:{kind}"
+            if edge_id in edge_ids:
+                return
+            edge_ids.add(edge_id)
+            edges.append(
+                {
+                    "id": edge_id,
+                    "source": source_id,
+                    "target": target_id,
+                    "kind": kind,
+                    "detail": detail,
+                }
+            )
+
+        artifact_node = add_node(
+            "artifact:" + artifact_id,
+            "artifact",
+            str(evidence.get("relative_path") or artifact_id),
+            "registered",
+            artifact_id=artifact_id,
+            job_id=evidence.get("job_id"),
+            sha256=evidence.get("sha256"),
+            domain=evidence.get("domain"),
+            artifact_type=evidence.get("artifact_type"),
+            source_project=evidence.get("source_project"),
+            authority="ingest_evidence",
+        )
+
+        container_identity = str(
+            source_identity.get("container_identity") or ""
+        ).strip()
+        container_node = ""
+        if container_identity:
+            container_node = add_node(
+                "source-container:" + container_identity,
+                "source_container",
+                str(source.get("name") or "Source container"),
+                "immutable",
+                identity=container_identity,
+                sha256=source_identity.get("container_sha256") or source.get("sha256"),
+                project=source.get("project"),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        content_identity = str(source_identity.get("content_identity") or "").strip()
+        content_node = ""
+        if content_identity:
+            content_node = add_node(
+                "source-content:" + content_identity,
+                "source_content",
+                "Exact source content",
+                "immutable",
+                identity=content_identity,
+                sha256=source_identity.get("content_sha256") or evidence.get("sha256"),
+                size_bytes=source_identity.get("size_bytes"),
+                hash_algorithm=source_identity.get("hash_algorithm") or "sha256",
+                path_independent=bool(
+                    source_identity.get("content_identity_path_independent", True)
+                ),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        occurrence_identity = str(
+            source_identity.get("occurrence_identity") or ""
+        ).strip()
+        occurrence_node = ""
+        if occurrence_identity:
+            occurrence_node = add_node(
+                occurrence_identity,
+                "source_occurrence",
+                str(
+                    source_identity.get("logical_path")
+                    or evidence.get("relative_path")
+                    or occurrence_identity
+                ),
+                "preserved",
+                identity=occurrence_identity,
+                occurrence_sha256=source_identity.get("occurrence_sha256"),
+                logical_path=source_identity.get("logical_path"),
+                trusted_manifest=bool(source_identity.get("trusted_manifest")),
+                manifest_declared_sha256=source_identity.get(
+                    "manifest_declared_sha256"
+                ),
+                manifest_hash_verified=bool(
+                    source_identity.get("manifest_hash_verified")
+                ),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        archive_node = ""
+        archive_path = str(archive.get("archive_path") or "").strip()
+        if archive:
+            archive_node = add_node(
+                "source-archive:" + artifact_id,
+                "immutable_archive",
+                "Immutable source archive",
+                "verified" if archive.get("verified", True) else "unverified",
+                schema=archive.get("schema"),
+                archive_path=archive_path or None,
+                sha256=archive.get("sha256"),
+                size_bytes=archive.get("size_bytes"),
+                immutable=bool(archive.get("immutable", True)),
+                write_once=bool(archive.get("write_once", True)),
+                derived_engines_may_rewrite=False,
+            )
+
+        anchor_id = str(
+            governor.get("evidence_anchor_id")
+            or source_identity.get("evidence_anchor_id")
+            or ""
+        ).strip()
+        anchor_node = ""
+        if anchor_id:
+            anchor_node = add_node(
+                anchor_id,
+                "evidence_anchor",
+                "Evidence anchor",
+                str(governor.get("credit_status") or "assigned"),
+                anchor_id=anchor_id,
+                anchor_basis=governor.get("anchor_basis"),
+                canonical_artifact_id=governor.get("canonical_artifact_id"),
+                canonical_content_sha256=governor.get(
+                    "canonical_content_sha256"
+                ),
+                credit_status=governor.get("credit_status"),
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+                is_canonical_anchor=bool(governor.get("is_canonical_anchor")),
+                authority="evidence_governor",
+                derived_engines_may_override=False,
+            )
+
+        tier_node = ""
+        if source_tier:
+            tier_status = str(source_tier.get("status") or "unresolved").strip()
+            normalized_tier = str(
+                source_tier.get("normalized_tier") or ""
+            ).strip().lower()
+            tier_node = add_node(
+                "source-tier:" + artifact_id,
+                "source_tier_assignment",
+                (
+                    "Source tier " + normalized_tier.upper()
+                    if normalized_tier
+                    else "Source tier unresolved"
+                ),
+                tier_status,
+                schema=source_tier.get("schema"),
+                normalized_tier=normalized_tier or None,
+                declared_source_tier=source_tier.get("declared_source_tier"),
+                decision_basis=source_tier.get("decision_basis"),
+                authority=source_tier.get("assignment_authority")
+                or source_tier.get("tier_authority")
+                or "evidence_engine",
+                downstream_reinterpretation_allowed=False,
+            )
+
+        if container_node and occurrence_node:
+            add_edge(
+                container_node,
+                occurrence_node,
+                "contains_occurrence",
+                authority="evidence_engine",
+            )
+        if content_node and occurrence_node:
+            add_edge(
+                content_node,
+                occurrence_node,
+                "instantiates_occurrence",
+                authority="evidence_engine",
+            )
+        if occurrence_node and archive_node:
+            add_edge(
+                occurrence_node,
+                archive_node,
+                "archived_as",
+                immutable=True,
+            )
+        if occurrence_node:
+            add_edge(
+                occurrence_node,
+                artifact_node,
+                "ingested_as",
+                source_facts_rewriteable=False,
+            )
+        if anchor_node:
+            add_edge(
+                artifact_node,
+                anchor_node,
+                "credited_to",
+                credit_status=governor.get("credit_status"),
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+            )
+        if tier_node:
+            add_edge(
+                artifact_node,
+                tier_node,
+                "assigned_source_tier",
+                reinterpretation_allowed=False,
+            )
+
+        duplicate_of = str(
+            governor.get("duplicate_of_artifact_id") or ""
+        ).strip()
+        if duplicate_of and duplicate_of != artifact_id:
+            canonical_node = add_node(
+                "artifact:" + duplicate_of,
+                "artifact_reference",
+                "Canonical evidence artifact",
+                "canonical_reference",
+                artifact_id=duplicate_of,
+                authority="evidence_governor",
+            )
+            add_edge(
+                artifact_node,
+                canonical_node,
+                "duplicate_of",
+                authority="evidence_governor",
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+            )
+
+        for raw in projection_rows:
+            projection = dict(raw)
+            destination = str(projection.get("destination") or "").strip()
+            if not destination:
+                continue
+            projection_node = add_node(
+                f"projection:{artifact_id}:{destination}",
+                "native_projection",
+                destination.replace("_", " ").title(),
+                str(projection.get("status") or ""),
+                artifact_id=artifact_id,
+                destination=destination,
+                fingerprint=projection.get("fingerprint"),
+                projection_detail=self._loads(
+                    projection.get("detail_json") or "{}", {}
+                ),
+                authority="derived_projection",
+            )
+            add_edge(
+                artifact_node,
+                projection_node,
+                "projects_to",
+                source_facts_rewriteable=False,
+            )
+
+        missing: list[str] = []
+        for label, node_id in (
+            ("source_container_identity", container_node),
+            ("source_content_identity", content_node),
+            ("source_occurrence_identity", occurrence_node),
+            ("immutable_source_archive", archive_node),
+            ("evidence_anchor", anchor_node),
+            ("source_tier_assignment", tier_node),
+        ):
+            if not node_id:
+                missing.append(label)
+
+        by_kind: dict[str, int] = {}
+        for node in nodes:
+            by_kind[str(node.get("kind") or "unknown")] = (
+                by_kind.get(str(node.get("kind") or "unknown"), 0) + 1
+            )
+
+        return {
+            "ok": True,
+            "schema": PROVENANCE_GRAPH_SCHEMA,
+            "artifact_id": artifact_id,
+            "lineage_complete": not missing,
+            "nodes": nodes,
+            "edges": edges,
+            "summary": {
+                "nodes": len(nodes),
+                "edges": len(edges),
+                "by_kind": by_kind,
+            },
+            "uncertainty": {
+                "status": "complete" if not missing else "partial",
+                "missing_authoritative_components": missing,
+                "inferred_components": [],
+                "unknowns_preserved": True,
+            },
+            "policy": {
+                "source_fact_authority": "evidence_engine",
+                "duplicate_credit_authority": "evidence_governor",
+                "source_tier_authority": "evidence_engine",
+                "derived_engines_may_rewrite_source_facts": False,
+                "graph_is_read_model": True,
+                "raw_source_bytes_embedded": False,
+                "missing_components_are_inferred": False,
+            },
+        }
 
     def artifact_state(self, artifact_id: str) -> dict[str, Any]:
         with self.connect() as c:
@@ -475,6 +1365,8 @@ class IngestProjectionStore:
             "schema": SCHEMA,
             "artifact_id": artifact_id,
             "evidence": evidence,
+            "evidence_coverage_vector": self.evidence_coverage_vector(artifact_id),
+            "provenance_lineage": self.provenance_lineage(artifact_id),
             "projections": projection_rows,
             "system_candidate": system_item,
             "required_core_destinations": sorted(required),

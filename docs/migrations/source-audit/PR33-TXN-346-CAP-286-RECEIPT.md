@@ -1,0 +1,7 @@
+# Transaction 346 — LT-FS02-CAP-286
+
+Baseline 3d7afb754d455688f9f9634db0876e315cef1fb1; Temporal Engine.
+
+`EXISTING_NATIVE_INTERVAL_RECONCILED_AND_CLOCK_VALIDITY_HARDENED / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 489–497 states the exact read-to-reply subtraction. Native decode_response_timing already implemented it. Hardened comparable offset-aware timestamps, contradictory chronology, missing values and zero intervals; packet decoder preserves multiple read receipts but no longer substitutes the earliest as a uniquely linked read. Existing descriptive interval labels retained for valid inputs; no new behavioral classification, personal baseline, profiling, monitoring, state writes or source-tier promotion. Six synthetic regression methods authored, not executed. Caller-supplied single-receipt linkage and timestamp authenticity are not independently verified; native Historian readback, existing consumer compatibility and locked source parity remain pending. Invalid preferred metric now returns null rather than naming an unavailable interval. Receipt `docs/migrations/source-audit/PR33-TXN-346-CAP-286-RECEIPT.md`. CAP-287 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. This is descriptive interval validation only, not a person-specific prior. CAP-287 remains unstarted.

@@ -1,0 +1,7 @@
+# PR37-114 — decision outcome taxonomy
+
+Seven distinct states: proposed, denied, authorized, deferred, executed, uncertain and verified. Native cognitive candidates can produce only proposed or deferred receipts. A blocked review is a deferral, not evidence of a native authorization denial. Transport acknowledgment or ambiguous failure is uncertain, never postcondition success, never a safe retry signal.
+
+The pure transition-requirement table describes the evidence required for future native operation transitions. It does not apply transitions or authenticate execution evidence. Proposed cannot jump to execution or verification; authorization, execution and independent postcondition evidence are separate. Denied and verified are terminal for that decision identity. No arbitrary feedback text, score, or HTTP success can produce an execution or verification receipt in this lane.
+
+Native core and executive recompute candidate outcome; decision matrix persists and checks candidate receipts in metrics JSON, preserving old rows without fabricated outcomes. Existing reasoning HTTP success diagnostics retain existing fields and expose the typed outcome when present. No database migration. Partial until actual authenticated authorization, dispatch and postcondition adapters, durable transition journaling and cross-lane lifecycle enforcement are integrated. Eight synthetic regression methods added; execution pending.

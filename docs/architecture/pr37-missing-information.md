@@ -1,0 +1,3 @@
+# PR37-067 Missing information strategy
+
+PR37-067: bounded fixed-category checklist for absent/null caller observations, source gaps, held claims, conflicts and omitted context. Replaces speculative native plan with clarification/conditional evidence-review steps; holds bounded plan escalation and skips executive skill selection while prerequisites remain unresolved. Preserves raw evidence and existing preflight holds, no broad search or automatic dispatch. Six regression methods added. Conservative choice: all manifest gaps trigger review; no inferred task-specific required fields or semantic interpretation of free text. Legacy direct decision calls remain compatible. Full checkout DNS failed (exit 128); native tests pending.

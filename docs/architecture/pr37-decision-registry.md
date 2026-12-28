@@ -1,0 +1,5 @@
+# PR37-115 — decision evidence registry
+
+New native matrices persist an append-only-by-API evidence receipt in the same SQLite transaction as their candidates. It links native cycle/matrix/candidate IDs, existing plan revision and outcome digests, fixed scoring factors and sensitivity, priority and candidate outcome receipts. No raw goals, observation payloads, trace, blocker text, credentials or plan steps are copied into the registry. Digests are integrity links, not encryption or anonymity; existing raw stores are unchanged.
+
+Internal exact-cycle pagination is bounded to 50 rows and requires explicit reasoning scope. Replay verifies stored candidate receipts and optionally rebinds the original cycle; history does not claim live source revalidation. Legacy standalone matrices without native revision/outcome receipts have no fabricated journal. No new HTTP access or multi-project authorization. Additive table/index requires historical-volume and rollback verification. Seven synthetic tests added, unexecuted.

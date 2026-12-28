@@ -1,0 +1,7 @@
+# Transaction 348 — LT-FS02-CAP-288
+
+Baseline 409a238370232f5028699396699f63d473bc017f; Temporal Engine / Safety.
+
+`IMPLEMENTED_UNSEEN_ELAPSED_EXCLUSION_AT_DECODER_BOUNDARY / LOCKED_SOURCE_AND_EXECUTABLE_VERIFICATION_PENDING`. Telegram Decoder.md recovered v1 (matching file ID/reported size; locked v12 unavailable), lines 42–45, 485 and 519 state unseen elapsed time cannot establish response latency. Existing CAP-286/287 metric separation retained. Corrected misleading legacy no_response_inference_allowed flags (previously true on unseen/unknown capture) to false because delivery state alone confers no nonresponse inference authority; added explicit capture-unseen versus unresolved fields and metric exclusion labels. Later exact receipt can establish a descriptive interval without rewriting earlier capture. Updated four existing assertions and authored six synthetic regression methods, not executed. No new collection, monitoring, personal latency prior, behavioral classification, score or state mutation. Intentional compatibility change to legacy flag semantics; downstream consumers, existing stored data, linked receipt authenticity, locked-source and executable parity remain unverified. Receipt `docs/migrations/source-audit/PR33-TXN-348-CAP-288-RECEIPT.md`. CAP-289 not started; no GitHub Actions.
+
+Source lock: file_00000000b64481f5b6ee3146da072700, 35119 reported bytes; recovered v1, locked v12. No historical records rewritten; CAP-289 remains unstarted.

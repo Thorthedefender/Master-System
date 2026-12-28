@@ -1,0 +1,14 @@
+# PR #33 transaction 292 — GAP-018
+
+**Disposition:** FORMALLY_DISPOSITIONED / OPEN_HISTORICAL_COMMAND_RECOVERY_LIMITATION  
+**Severity:** MEDIUM
+
+The original audit could not enumerate all raw Project chats. Missing historical shorthand, corrections and abandoned variants remain possible; no specific newly recovered phrase or complete command inventory is asserted. GAP-001/017 preserve raw source access and ordering limitations.
+
+Existing transactions 253–274 supply the bounded CAP-001–022 command adapters. In particular CAP-001 checks the exact Growth Engine command, CAP-002 distinguishes ambiguous greetings/day-window requests from full runs, CAP-003 preserves explicit EOD intent, confirmation and staged close requirements, and CAP-009 bounds status aliases. These native handlers and authorization policies are unchanged. A guard rejection is not a missing alias, and a historical abandoned command is not permission to restore it.
+
+Added the offline `assess_historical_command_misses(manifest=...)` helper in `services/migrations/msc_historical_command_miss_assessment.py`. During authorized parallel run, retain exact observations locally with stable observation ID, offset timestamp, observation reference/digest, destination build and reported outcome (UNRECOGNIZED, AMBIGUOUS, GUARD_REJECTED or RECOGNIZED). Owner computes exact UTF-8 phrase SHA-256 without normalization. Optional historical claim binds same project, source reference/digest, exact phrase digest, contract reference and declared lifecycle (ACTIVE_SOURCE/ABANDONED/SUPERSEDED/UNKNOWN). The strict metadata-only manifest does not accept raw conversation/command text. Reference labels are opaque, not payloads. No raw export, evidence lookup, runtime call, registry mutation or alias execution is performed.
+
+Unrecognized observations are eligible only for manual source and parity review when an exact phrase digest claim matches active historical evidence and a contract reference exists. Repeated misses alone, unknown/missing/conflicting provenance, inactive lifecycle, ambiguity and guard rejection do not qualify. Even a candidate is not an authorized alias: source bytes, membership, contract meaning, intended destination and native guard/parity behavior need independent owner review. No fuzzy matching or inferred lifecycle. Keep private manifests/digests in authorized local storage; no real observation data committed. Report supplied observations only; do not derive historical totals or coverage.
+
+14 synthetic fixtures authored, not executed. Actual recovery, owner-reviewed command behavior and parallel-run acceptance remain pending. No automatic logging or command registration is implied by this offline helper; use it with owner-supplied observations. Transaction 293 remains untouched. No GitHub Actions.

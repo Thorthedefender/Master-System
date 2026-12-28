@@ -1,0 +1,5 @@
+# PR37-120 — compensation feasibility
+
+Bounded per-step compensation declarations reference exact native catalog capability revisions and a synthetic integer compare-and-swap fixture. Pure isolated forward/compensation evaluation checks restoration and stale-state rejection without invoking any capability, changing host state or accessing private records. A passing fixture certifies only that isolated model. It cannot certify native compensation semantics, target snapshots, resource availability, authority or successful rollback. Irreversible effects remain explicitly marked even if a compensation claim is supplied. Missing or contradictory declarations, invalid catalog bindings, scope uncertainty and non-restoring models are held. Reverse dependency order is a review order, not an executable rollback schedule.
+
+Core/executive recompute the receipt; missing-information and revision binding preserve the hold. Actual isolated native adapter execution, authenticated compensation grants and postcondition verification remain outstanding. No rollback dispatch or schema migration. Nine regression methods added; execution pending.

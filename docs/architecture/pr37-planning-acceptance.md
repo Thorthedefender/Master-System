@@ -1,0 +1,5 @@
+# PR37-150 — planning acceptance
+
+Run `python -m services.fabric.msc_planning_acceptance` from the repository root. A ten-case fixed acceptance matrix composes actual planning-policy functions and a disposable SQLite database with foreign keys enabled. Cases cover graph validation and candidate holds, exact grant/revocation/expiry, verified local review postcondition, pause/resume and stale pin, selective replan, deferred wake, persistent uncertainty after connection restart, cancellation/queue cleanup, synthetic partial/full completion and rejection of fabricated native completion, atomic rollback, and redacted current local timeline. CLI exits nonzero if any case fails. Fixed synthetic bearer only; no production credentials, stores or dispatch.
+
+Partial: this is module-level integration, not the entire CognitiveCycleEngine or HTTP/browser runtime; actual external execution and independent effect verification remain unavailable. Even a passing synthetic gate is not live or deployment acceptance. Two regression methods and ten harness scenarios submitted; not executed in this environment. No schema changes.

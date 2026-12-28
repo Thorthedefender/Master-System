@@ -650,3 +650,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-076 locally closed for scoped read-only rule snapshot replay and malformed-input hold (9/9). 31/431 local closures (28 inherited, 3 new); actual historical executable/host/owner acceptance pending.
 
 - Carryover PR37-077 locally closed for explicit hard-constraint deterministic checks and malformed input hold (9/9). 32/431 local closures (29 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- Carryover PR37-078 locally closed for exact arithmetic comparison and malformed input guards (10/10 pure). 33/431 local closures (30 inherited, 3 new); actual native/host/owner acceptance pending.

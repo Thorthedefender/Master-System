@@ -1,0 +1,3 @@
+# PR37-087 — termination progress carryover
+
+Local engineering closed for existing bounded progress and stop receipt, pure fixtures. Exact prior source `9a2ced9b566405f9e984d2b051a8a61c8e4d88c5`, six original tests `d32941d0693972329a906f9fc2409b568297db19` unchanged. Six baseline pass; three new failures invalid/mutable limits, malformed progress/false fixed point and shared receipt history. All 9/9 after restrictive limit/progress/completion checks and detached receipt history under socket/subprocess/SQLite deny hook. Existing empty, nonprogress, cap/explicit conflict, valid local and old-engine fixtures unchanged; no extra rounds or retry, no execution or authority. Full native cycle/host/owner acceptance pending. No publication, CI or deployment.

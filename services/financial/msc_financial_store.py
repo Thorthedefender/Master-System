@@ -913,6 +913,85 @@ class FinancialStore:
         item["metadata"]=self._decode(item.pop("metadata_json"))
         return item
 
+    def revise_reviewed_obligation(self, *, person_id: str, obligation_id: str,
+                                   expected_updated_at: str, review_ref: str,
+                                   amount_minor: int | None, next_due_at: str,
+                                   confirm: bool, actor: str) -> dict[str, Any]:
+        """Append a locally reviewed due-date/amount correction; no payment."""
+        if confirm is not True:
+            raise ValueError("explicit obligation revision confirmation required")
+        for value in (person_id,obligation_id,expected_updated_at,review_ref,actor):
+            if (type(value) is not str or not value.strip() or value!=value.strip()
+                    or len(value)>200 or any(ord(ch)<32 for ch in value)):
+                raise ValueError("explicit obligation revision identity required")
+        due=forecast_window(next_due_at,next_due_at)[0].isoformat()
+        amount=_minor(amount_minor) if amount_minor is not None else None
+        if amount is not None and amount<0:
+            raise ValueError("recorded obligation amount must be nonnegative")
+        # Fixed correction lane, scoped to a prior exact record and review.
+        source_kind="owner_obligation_revision"
+        source_ref=obligation_id+":"+review_ref
+        request={"person_id":person_id,"previous_updated_at":expected_updated_at,
+                 "review_ref":review_ref,"amount_minor":amount,"next_due_at":due}
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            prior=c.execute("SELECT * FROM obligations WHERE obligation_id=? AND person_id=?",
+                            (obligation_id,person_id)).fetchone()
+            if prior is None:
+                raise KeyError("selected obligation unavailable")
+            kind,ref=prior["source_kind"],prior["source_ref"]
+            if (type(kind) is not str or not kind.strip() or kind!=kind.strip() or
+                    type(ref) is not str or not ref.strip() or ref!=ref.strip() or len(ref)>1000 or
+                    len(c.execute("SELECT 1 FROM obligations WHERE source_kind=? AND source_ref=? LIMIT 2",
+                                  (kind,ref)).fetchall())!=1):
+                raise ValueError("selected obligation source requires review")
+            if prior["account_id"] is not None:
+                account=c.execute("SELECT person_id,currency,status FROM accounts WHERE account_id=?",
+                                  (prior["account_id"],)).fetchone()
+                if (account is None or account["person_id"]!=person_id or account["currency"]!=prior["currency"]
+                        or account["status"]!="active"):
+                    raise ValueError("selected obligation account unavailable")
+            rows=c.execute("SELECT * FROM obligations WHERE source_kind=? AND source_ref=? LIMIT 2",
+                           (source_kind,source_ref)).fetchall()
+            unchanged=("person_id","account_id","payee","obligation_type","currency","cadence","metadata_json")
+            if prior["status"]=="ended":
+                receipts=c.execute("SELECT actor,payload_json FROM financial_events WHERE entity_type='obligation' "
+                                   "AND entity_id=? AND event_type='OBLIGATION_REVISED' LIMIT 2",
+                                   (obligation_id,)).fetchall()
+                if len(rows)!=1 or len(receipts)!=1:
+                    raise ValueError("existing obligation revision requires review")
+                result=rows[0]
+                expected={**request,"replacement_obligation_id":result["obligation_id"]}
+                if (receipts[0]["actor"]!=actor or self._decode(receipts[0]["payload_json"])!=expected
+                        or result["status"]!="active" or result["amount_minor"]!=amount or result["next_due_at"]!=due
+                        or result["created_at"]!=prior["updated_at"] or result["updated_at"]!=result["created_at"]
+                        or any(result[key]!=prior[key] for key in unchanged)):
+                    raise ValueError("existing obligation revision requires review")
+            else:
+                if prior["status"]!="active" or prior["updated_at"]!=expected_updated_at or rows:
+                    raise ValueError("obligation revision is stale or unavailable")
+                if prior["amount_minor"]==amount and prior["next_due_at"]==due:
+                    raise ValueError("obligation revision has no changed fact")
+                replacement="fin-obligation-"+uuid.uuid4().hex
+                ts=now()
+                changed=c.execute("UPDATE obligations SET status='ended',updated_at=? "
+                                  "WHERE obligation_id=? AND person_id=? AND status='active' AND updated_at=?",
+                                  (ts,obligation_id,person_id,expected_updated_at))
+                if changed.rowcount!=1:
+                    raise ValueError("obligation revision is stale")
+                c.execute(
+                    "INSERT INTO obligations(obligation_id,person_id,account_id,payee,obligation_type,"
+                    "amount_minor,currency,cadence,next_due_at,status,source_kind,source_ref,metadata_json,created_at,updated_at)"
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (replacement,person_id,prior["account_id"],prior["payee"],prior["obligation_type"],
+                     amount,prior["currency"],prior["cadence"],due,"active",source_kind,source_ref,prior["metadata_json"],ts,ts))
+                self._event(c,"OBLIGATION_REVISED","obligation",obligation_id,actor=actor,
+                            payload={**request,"replacement_obligation_id":replacement})
+                result=c.execute("SELECT * FROM obligations WHERE obligation_id=?",(replacement,)).fetchone()
+        item=dict(result)
+        item["metadata"]=self._decode(item.pop("metadata_json"))
+        return item
+
     def record_budget_proposal(self, *, person_id: str, proposal_id: str,
                                currency: str, period: str, amount_minor: int,
                                source_ref: str, category_id: str | None = None,

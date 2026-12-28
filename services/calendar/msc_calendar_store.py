@@ -25,6 +25,7 @@ from services.storage.msc_sqlite import durable_connect
 from services.calendar.msc_calendar_queue_baseline import queue_baseline
 from services.calendar.msc_calendar_temporal import calendar_zone, validate_interval
 from services.calendar.msc_calendar_recurrence import preview_recurrence
+from services.calendar.msc_calendar_availability import MAX_EVENTS, preview_window
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -1327,6 +1328,26 @@ class CalendarStore:
         return preview_recurrence(start=values["start_at"], zone_name=values["timezone"],
             all_day=bool(values["all_day"]), rule=values["recurrence_rule"],
             exclude_dates=exclude_dates, limit=limit)
+
+    def preview_availability(self, *, person_id: str, start_at: str, end_at: str,
+                             timezone: str, travel_buffer_minutes: int = 0) -> dict[str, Any]:
+        """Read-only local availability evidence; no external schedule action."""
+        if not isinstance(person_id, str) or not person_id.strip():
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            if c.execute(
+                "SELECT 1 FROM calendars WHERE person_id=? AND status='active' LIMIT 1",
+                (person_id,),
+            ).fetchone() is None:
+                raise KeyError("calendar unavailable")
+            rows = c.execute(
+                "SELECT start_at,end_at,timezone,all_day,recurrence_rule "
+                "FROM events WHERE person_id=? AND status IN ('tentative','confirmed') "
+                "ORDER BY event_id LIMIT ?", (person_id, MAX_EVENTS+1),
+            ).fetchall()
+        return preview_window(start=start_at,end=end_at,zone_name=timezone,
+            event_rows=[dict(row) for row in rows],travel_buffer_minutes=travel_buffer_minutes)
 
     def timeline(
         self,

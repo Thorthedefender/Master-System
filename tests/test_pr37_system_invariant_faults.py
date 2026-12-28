@@ -10,7 +10,7 @@ def healthy():
     return {"id":"msc-ingest-node","configured":True,"reachability":"reachable",
             "health":"healthy","evidence":"native_health_http","freshness":"current",
             "evidence_age_seconds":1,"freshness_ttl_seconds":30,
-            "source_revision":"fixture:1","last_observation_at":"fixture"}
+            "source_revision":"fixture:1","last_observation_at":"2027-01-01T00:00:00+00:00"}
 
 
 class SystemInvariantFaults(unittest.TestCase):

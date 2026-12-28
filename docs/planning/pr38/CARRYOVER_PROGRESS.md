@@ -29,3 +29,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-044 | Partial | LOCAL ENGINEERING CLOSED (non-applying result review only) | [Lab result preview trust boundary](CARRYOVER_044_LAB_RESULT_REVIEW.md); 16/16 combined request/result fixtures. No live Lab or execution. |
 
 | PR37-047 | Validation pending | LOCAL ENGINEERING CLOSED (isolated bootstrap projection) | [Runtime convergence](CARRYOVER_047_BOOT_CONVERGENCE.md); 5/5 exact shared bootstrap fixtures, independent copies/restart, drift/held evidence. Actual host still pending. |
+
+| PR37-048 | Validation pending | LOCAL ENGINEERING CLOSED | [System invariant fault metadata](CARRYOVER_048_FAULT_METADATA.md); 8/8 local composite/peer gate cases; actual host gate acceptance pending. |

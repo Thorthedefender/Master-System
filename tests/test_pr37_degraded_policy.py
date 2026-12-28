@@ -27,7 +27,7 @@ class DegradedPolicyTests(unittest.TestCase):
             {"id": "msc-ingest-node", "reachability": "unreachable", "health": "unknown"},
             {"id": "msc-receipt-sandbox", "configured":True,"reachability": "reachable", "health": "healthy",
              "evidence":"native_health_http","freshness":"current","evidence_age_seconds":1,
-             "freshness_ttl_seconds":30,"source_revision":"fixture:1","last_observation_at":"fixture"}]}
+             "freshness_ttl_seconds":30,"source_revision":"fixture:1","last_observation_at":"2027-01-01T00:00:00+00:00"}]}
         self.assertTrue(proxy_write_held("POST", "ingest", evidence))
         self.assertTrue(proxy_write_held("DELETE", "ingest", evidence))
         self.assertFalse(proxy_write_held("GET", "ingest", evidence))

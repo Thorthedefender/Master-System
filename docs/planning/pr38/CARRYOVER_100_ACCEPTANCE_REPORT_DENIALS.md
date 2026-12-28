@@ -1,0 +1,3 @@
+# PR37-100 — current synthetic check failure cannot be obscured
+
+Status: PARTIAL. Reproduced fabricated/stale passing report pair yielding a passing gate despite current fixture failure. Require explicit passing current fixture checks and report the Boolean separately; retain original mandatory negative, baseline and latency requirements. Eight original synthetic policy checks and one new denial test pass (9/9). Test reports equalize durations; no measured baseline comparison, native cycle, actual accuracy improvement, or host/owner acceptance claimed. No worker launched, network/subprocess/SQLite denied. Full native measurements remain held. No publication, CI or deployment.

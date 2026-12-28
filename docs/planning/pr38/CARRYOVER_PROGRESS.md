@@ -131,3 +131,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-098 | Validation pending | PARTIAL — malformed outcome receipt denial | [Outcome receipt denials](CARRYOVER_098_OUTCOME_RECEIPT_DENIALS.md); 9/9 pure checks, HTTP/client integration held. |
 
 | PR37-099 | Validation pending | LOCAL ENGINEERING CLOSED (invalid telemetry clock discard) | [Telemetry clock denials](CARRYOVER_099_TELEMETRY_CLOCK_DENIALS.md); 9/9 pure checks, real runtime acceptance pending. |
+
+| PR37-100 | Partial validation pending | PARTIAL — current fixture failure denies gate | [Acceptance report denials](CARRYOVER_100_ACCEPTANCE_REPORT_DENIALS.md); 9/9 pure checks; actual baseline/native measurements held. |

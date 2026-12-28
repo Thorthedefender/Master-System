@@ -632,3 +632,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-067 locally closed for fixed non-executing missing-information checklist (9/9). 22/431 local closures (19 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-068 locally closed for existing synthetic labeled abstention policy (8/8), native malformed evidence holds. 23/431 local closures (20 inherited, 3 new); no real calibration/host/owner acceptance claimed.
+
+- Carryover PR37-069 locally closed for historical assumption dependency invalidation (9/9). 24/431 local closures (21 inherited, 3 new); actual native/host/owner acceptance pending.

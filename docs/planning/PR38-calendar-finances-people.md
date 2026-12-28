@@ -538,3 +538,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-01: baseline inventory and fixture witness complete locally; 34 exact input pins, 22 store fixtures locally, six inventory tests, three JS syntax checks and 31 existing hosted baseline store/runtime tests. See [receipt](pr38/BASELINE_RECEIPT_01.md). Formal owner acceptance pending. 1/431 local engineering closures; other 430 parent transactions unchanged.
 
 - PR38-02 PARTIAL: one reproduced interrupted-review defect repaired, 5 new synthetic tests and 22 store regressions passed. Remaining native/API/replay and owner acceptance criteria held. 1/431 local closures unchanged.
+
+- PR38-02 continued PARTIAL: persisted candidate revision conflicts held rather than returning an incorrect replay. [Receipt](pr38/CALENDAR_CANDIDATE_REPLAY_02.md): 32/32 local store checks. Remaining route/authority and owner acceptance gates pending; local closure count 1/431.

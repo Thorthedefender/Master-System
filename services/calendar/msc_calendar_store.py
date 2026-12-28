@@ -1077,8 +1077,21 @@ class CalendarStore:
         if not source_kind or not source_ref:
             raise ValueError("source_kind and source_ref are required")
         candidate_person = str(person_id).strip() if person_id else None
+        if len(source_ref) > 1200:
+            raise ValueError("candidate source reference exceeds stored length")
+        # Compare the normalized, persisted fact and provenance, not just a
+        # matching source identifier. An amended source requires a new review.
+        projection = {
+            "event_kind": kind, "title": title[:500],
+            "start_at": start_at, "end_at": end_at, "all_day": all_day_int,
+            "timezone": timezone[:120], "location": str(location)[:1000] if location else None,
+            "recurrence_rule": str(recurrence_rule)[:1000] if recurrence_rule else None,
+            "confidence": confidence, "source_sha256": str(source_sha256).lower()[:128] if source_sha256 else None,
+            "payload_json": json.dumps(payload or {}, sort_keys=True, default=str),
+        }
         ts = now()
         with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             existing = c.execute(
                 "SELECT * FROM calendar_candidates WHERE source_kind=? AND source_ref=?",
                 (source_kind, source_ref),
@@ -1086,6 +1099,8 @@ class CalendarStore:
             if existing is not None:
                 if existing["person_id"] != candidate_person:
                     raise ValueError("calendar_candidate_source_scope_conflict")
+                if any(existing[key] != value for key, value in projection.items()):
+                    raise ValueError("calendar_candidate_source_revision_conflict")
                 return self._candidate_row(existing)
             candidate_id = "cal-candidate-" + uuid.uuid4().hex
             c.execute(
@@ -1100,13 +1115,10 @@ class CalendarStore:
                 (
                     candidate_id,
                     candidate_person,
-                    kind, title[:500], start_at, end_at, all_day_int,
-                    timezone[:120],
-                    str(location)[:1000] if location else None,
-                    str(recurrence_rule)[:1000] if recurrence_rule else None,
-                    confidence, source_kind, source_ref[:1200],
-                    str(source_sha256).lower()[:128] if source_sha256 else None,
-                    json.dumps(payload or {}, sort_keys=True, default=str),
+                    projection["event_kind"], projection["title"], projection["start_at"],
+                    projection["end_at"], projection["all_day"], projection["timezone"],
+                    projection["location"], projection["recurrence_rule"], projection["confidence"],
+                    source_kind, source_ref, projection["source_sha256"], projection["payload_json"],
                     "pending", None, None, None, ts, ts,
                 ),
             )

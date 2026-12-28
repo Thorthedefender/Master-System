@@ -1,0 +1,7 @@
+# PR38-02 — persisted candidate revision replay
+
+**PARTIAL continuation** of atomic Calendar review candidate 15346398f7e0e92a71a314047c64f5ca34e34a59. Existing normalized source identity replay returned the first candidate despite a revised title, source digest or payload. Three ordinary synthetic conflict observations failed before the change. A replay now compares the persisted normalized projection and provenance, holds differing content for explicit review and retains the first candidate unchanged. Exact effective stored-value replays continue to return one candidate. Overlength source references are refused rather than truncated; registration reserves the writer before lookup and insert to serialize ordinary duplicate requests. No schema migration or history changes.
+
+- Five new replay/registration checks: 5/5 passed (exact replay, changed title, changed digest/payload, concurrent duplicate, overlength source reference).
+- Previous atomic review checks 5/5; original three store suites 22/22. Total 32/32 selected checks, synthetic temporary stores with external network/subprocess and database/write outside fixture root denied.
+- Validation applies to store behavior only. Existing route-level checks for exact review authority, stale revision/withdrawal and owner acceptance still require evidence; effective-value equality is not proof all raw input text matched before normalization. No automatic correction or user data changes; no CI dispatch or deployment. PR38-02 remains PARTIAL.

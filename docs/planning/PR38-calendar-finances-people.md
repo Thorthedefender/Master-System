@@ -1,6 +1,6 @@
 # PR #38 — Calendar, Finances, and People fixes and updates
 
-Status: **Expanded objectives and staged planning (2026-12-25); runtime implementation and acceptance not yet established.**
+Status: **Owner-expanded scope (2026-12-28): 16 PR38 objectives plus 415 inherited pending PR37/PR51 items = 431 parent transactions. Runtime implementation and acceptance not yet established.**
 
 ## Original approved scope
 
@@ -11,7 +11,7 @@ Status: **Expanded objectives and staged planning (2026-12-25); runtime implemen
 
 ## Dependency and baseline gate
 
-Historical planning baseline: PR36 was deployed by owner report; PR38 began at `1d5db6ae2878581fd979dabe2152e6d8f5df353c`. PR37 and PR51 have since merged into main. The owner confirmed deployment of `b6831fc7b47502171a35ae302330f91b7bc10aec` on Tower on 2026-12-28, with four healthy containers and 22/22 observed dashboard responses. This merge brings that main baseline into PR38 while preserving the planning file. PR38-01 still requires route/store inventory and baseline verification before runtime implementation; the 415 outstanding PR51 items remain open. The following observed route/store surfaces were inspected at the isolated PR37 repair candidate; recheck on the approved successor baseline before changing behavior. Keep all work in this existing PR branch. No new PRs, no advancing `main`, no merge/release/deployment authorization, no intentional GitHub Actions trigger or dispatch. Preserve prior source and state. No force-push. All tests must use synthetic/disposable data and isolate external effects.
+Historical planning baseline: PR36 was deployed by owner report; PR38 began at `1d5db6ae2878581fd979dabe2152e6d8f5df353c`. PR37 and PR51 have since merged into main. The owner confirmed deployment of `b6831fc7b47502171a35ae302330f91b7bc10aec` on Tower on 2026-12-28, with four healthy containers and 22/22 observed dashboard responses. This merge brings that main baseline into PR38 while preserving the planning file. PR38-01 still requires route/store inventory and baseline verification before runtime implementation; all 415 outstanding PR51 items are carried into PR38 with original dispositions preserved. The following observed route/store surfaces were inspected at the isolated PR37 repair candidate; recheck on the approved successor baseline before changing behavior. Keep all work in this existing PR branch. No new PRs, no advancing `main`, no merge/release/deployment authorization, no intentional GitHub Actions trigger or dispatch. Preserve prior source and state. No force-push. All tests must use synthetic/disposable data and isolate external effects.
 
 ## Observed source inventory
 
@@ -57,3 +57,477 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 - **Symptoms:** dashboard displayed SYSTEM STALE and predominantly degraded/responding nodes while connector displayed TRUSTED. Owner reports that pressing **Run health** produced no visible result. The exact deployed dashboard code expires a response sample at 30 seconds, defaults auto-refresh off, deliberately avoids treating a responding API as healthy, and labels even all-source responses with a warning/degraded presentation. The button handler requests a health check then refreshes; cause of the missing visible feedback has not been isolated.
 - **Required repair:** distinguish source-response freshness/reachability, actual verified health, pending review, and unavailable/unknown; avoid presenting expected caution as a system failure. Keep stale/unknown honest, never make 22 responses alone turn the system green. Make Run health show bounded in-progress, completed outcome or explicit error/timeout, with timestamp and clear recovery/refresh behavior. Ensure refresh does not silently overwrite the result.
 - **Acceptance:** synthetic fixture tests for 22/22 fresh responses with independent healthy evidence, partial and stale samples, genuinely degraded/failed/unknown health, button success/error/timeout/duplicate click and refresh race. Owner visual and host acceptance separately after approved baseline reconciliation. No rollback, CI, merge, deployment or change to production authorization required just to record the finding.
+
+## Final scope — 2026-12-28 (expanded at owner direction)
+
+**Baseline:** parent main `b6831fc7b47502171a35ae302330f91b7bc10aec`, PR38 merge `1ef3efa1e72ef1fbfd00a5d790750b64f43e7355`, [PR38 CI #1796](https://github.com/Thorthedefender/Master-System/actions/runs/52254748651) passed. Tower owner acceptance covered deployed SHA, four container health checks and 22 observed API responses, not PR38 functionality. Existing route contracts are the starting point, not proof the functions operate. Scope is 16 PR38 objectives with four concrete work packages per objective (64 subordinate packages), **plus all 415 outstanding inherited PR37/PR51 deliverables**: 431 individually tracked parent items. The 16 PR38 objectives are OPEN; inherited dispositions remain 239 Open, 101 Partial and 75 Validation pending as of the pinned snapshot. No placeholder or duplicate closure. The owner explicitly directed full carryover on 2026-12-28 at 02:24 CST.
+
+| Transaction | Four implementation/acceptance packages (A–D, work sequentially within each transaction) |
+|---|---|
+| PR38-01 Baseline | A. Pin head, inherited changes and exact routes/store contracts. B. Inventory existing functions, migrations, tests and known gaps for each of the three nodes. C. Read-only synthetic startup and entrypoint smoke baseline. D. Record test receipts, unresolved gates and rollback baseline. |
+| PR38-02 Calendar lifecycle | A. Native calendar/event create and read behavior. B. Ingest date candidate provenance and explicit review. C. Idempotent acceptance and correction lineage. D. Invalid, duplicate, stale and incorrectly scoped inputs reject without changes. |
+| PR38-03 Temporal normalization | A. Local timezone/UTC and all-day interval semantics. B. DST ambiguity, leap dates and overnight boundary handling. C. Bounded recurrence and occurrence exceptions. D. Availability and travel/deadline previews with uncertainty, no automatic scheduling. |
+| PR38-04 Calendar correction | A. Update/cancel/supersede with readable original history. B. Explicit participants and reminder records. C. Dependency/conflict detection and preview. D. Interrupted/stale operation preserves original data; no external invitation/reminder sent. |
+| PR38-05 Calendar interface | A. Usable calendar/timeline and filters, paging and event detail. B. Accessible forms for event/candidate review and correction. C. Clear empty/loading/error, expired session and reconnect states. D. Native read/submit contract and browser UI smoke with synthetic data. |
+| PR38-06 Financial integrity | A. Institution/account setup and ownership boundaries. B. Integer-minor-unit transaction and currency correctness. C. Source-linked balance snapshots, idempotent imports and append-only correction. D. Boundary/invalid/foreign-scope tests, including overflow, decimal rejection and duplicate imports. |
+| PR38-07 Financial reconciliation | A. Statement import preview with explicit provenance/review. B. Transaction matching and outstanding differences. C. Transfer pairing across appropriately scoped accounts; no fabricated match. D. Duplicate, partial, rejected and corrected items preserve reconciliation totals. |
+| PR38-08 Financial workflow | A. Categories/merchants and rule-based reviewed classification. B. Bill/subscription/obligation lifecycle. C. Budget/goal and recurring transaction proposals. D. Forecasts distinguish observed facts from assumptions; useful UI summaries and uncertainty. |
+| PR38-09 Finance–Calendar | A. Confirmed obligation to draft calendar candidate, pinned origin/revision. B. Reviewed preview and idempotent link. C. Edits/cancellation supersede the related candidate/event through review rather than silent overwrite. D. Missing identity, revoked permission, stale or conflicting evidence hold safely; no payment or automatic calendar action. |
+| PR38-10 People workflow | A. Authorized enrollment creation/review through existing owner-controlled interface. B. Profile visibility, alias and mention review under explicit subject/project/source scope. C. Consent withdrawal/expiry and data minimization. D. Reopen, wrong-scope, stale-revision and duplicate cases; no automated enrollment or collection of third-party data. |
+| PR38-11 Legacy People | A. Inventory legacy profile/alias/mention data and route contracts using synthetic inputs. B. Establish authorized migration mapping without guessing identities. C. Preserve legacy denial until explicit migration review; prove authorized replacement reads. D. Historical fixture and interrupted migration rollback; no real-person backfill. |
+| PR38-12 Cross-node reference integrity | A. Shared opaque identity reference and provenance contract. B. Scoped temporal/financial references with identity as authority. C. Manual review of identity correction/withdrawal effects, preserve unrelated scopes and historical lineage. D. Cross-node fixture consistency, rename/collision and retry tests. |
+| PR38-13 Read surfaces & interoperability | A. Exact filtered counts and stable paged reads across Calendar, Financial and People. B. Shared UI error, date/amount formatting and empty states. C. Versioned API contract checks; desktop/mobile navigation and nonmutating compatibility where existing clients use these views. D. Verify scope, redacted evidence and retries; no native-client redesign unless separately scoped. |
+| PR38-14 Upgrade & recovery | A. Exact historical synthetic fixture upgrade inventory. B. Additive store migration, backup, rollback on interruption. C. Reopen and integrity checks for all three stores and cross-node references. D. Regression/compatibility and bounded performance checks, no live DB touches. |
+| PR38-15 Three-node acceptance | A. Synthetic end-to-end calendar flow. B. Synthetic end-to-end financial flow. C. Synthetic consent-scoped People flow and reviewed cross-domain linkage. D. Whole feature acceptance matrix, UI/accessibility/operator walkthrough, recovery and outstanding evidence; actual owner host/device acceptance separate. |
+| PR38-16 Dashboard health repair | A. Separate stale/unknown, observed response, review-needed and independently verified health states. B. Run health in-progress, terminal outcome/error, explicit timeout and refresh behavior. C. Fresh/partial/stale/failure and duplicate/reconnect synthetic UI plus API evidence tests. D. Owner visual check on Tower; 22 responses alone never establish health. |
+
+### Execution order and exit definition
+
+1. Complete baseline PR38-01 first. Then execute PR38-02…09 (Calendar/Financial); PR38-10…12 (People and reviewed cross-node links); PR38-13…14 (read/API and continuity); PR38-16 (dashboard defect); PR38-15 last as the acceptance sweep. If a dependency or approval prevents completion, record the exact blocker/evidence and move only to the next independent eligible item. No transaction marked closed just because its plan or an isolated test exists.
+2. Per transaction: actual code or configuration change where needed, reproducible positive/negative synthetic tests through actual entrypoints, retained results with commit IDs and rollback/continuity evidence, explicit local vs owner/host status. Preserve original route contracts unless an additive/versioned replacement is reviewed; existing legacy denials remain in place without approval. Do not copy real user content into tests.
+3. PR38 exits only after all 431 parent items have a supported disposition, local failures fixed or explicitly deferred by owner, exact full-scope validation accepted, and owner separately decides whether to merge/deploy. No CI runs or pushes knowingly triggering CI without specific approval. No production migration, financial movement, external messages/invitations, credential collection or other live business action is in scope.
+
+### Carryover crosswalk (no duplicate closure)
+
+Use the [415-item outstanding register](docs/planning/pr37-follow-up/OUTSTANDING_DELIVERABLES_2026-12-28.md) as the inherited ledger. All 415 outstanding IDs transfer to PR38 for continued execution, with existing statuses, original acceptance requirements and source evidence preserved. The examples below identify domain-specific dependency overlaps; the remaining items are also in scope. Cross-reference exact evidence if a PR38 transaction satisfies an original acceptance criterion, but do not create a second closure or close a broader original criterion based only on a narrow domain slice. No PR37 status changes solely from planning or baseline CI.
+
+- Calendar: PR37-015 cross-service clock integrity (native sequencing remains outstanding); PR37-055 temporal context integrity and PR37-079 temporal reasoning validation for calendar fixtures only; PR37-285 project namespace propagation for exact calendar replay context, PR37-290 sync reconciliation for reviewed domain conflicts. PR37-285/290 remain partial globally.
+- Financial: PR37-005 write ownership, PR37-285 project namespace, PR37-297 cross-system lineage, PR37-290 sync reconciliation only as needed for financial records and covered linkage; system-wide acceptance remains in inherited ledger.
+- People: PR37-260 enrollment coordination, PR37-261 ambiguity management, PR37-262 correction propagation, PR37-403 scoped grant schema, PR37-404 grant issuance audit, PR37-411 consent lifecycle, PR37-436 identity data minimization only for approved enrollment/identity workflows. No new people collection or automatic identity inference.
+- Dashboard and acceptance: PR37-282 deployment awareness, PR37-398 Tower health verification, PR37-300 subsystem acceptance matrix. Scope limited to actual observations and the three-node workflow; unrelated infrastructure/whole-system contracts remain pending.
+
+### Out of scope
+
+New work beyond the 415 inherited deliverables and 16 PR38 objectives (including unrelated feature expansion); new PRs; live financial transactions, bank credential storage or bank connector enrollment; external calendar invites, messaging, automatic scheduling, or background harvesting; global identity migration without owner consent; production data mutations, deployment and broad native client changes. Changes to this scope must be recorded and owner-reviewed.
+
+
+### Full inherited execution register — 415 items (owner-directed)
+
+Pinned [authoritative 415-item register at accepted main](https://github.com/Thorthedefender/Master-System/blob/b6831fc7b47502171a35ae302330f91b7bc10aec/docs/planning/pr37-follow-up/OUTSTANDING_DELIVERABLES_2026-12-28.md), Git blob `d1d596c7e58c48e4c054cc7dccf96f7dbcaf8f91`. The branch already contains the original ledger and evidence links. The index below preserves every original identifier, name and disposition. 85 locally closed items are not reopened by this carryover; their formal acceptance still remains pending. No original IDs are renumbered or removed. Execute one original transaction at a time, select direct prerequisites when necessary, document blockers then move to the next independent eligible item; after the PR38 domain objectives and their prerequisites, continue inherited items in original numerical order, without expanding unrelated scope or bypassing authorization. Domain and inherited work may share implementation evidence but each original closure requires its own criteria.
+
+| Disposition | Count |
+|---|---:|
+| Inherited OPEN | 239 |
+| Inherited PARTIAL | 101 |
+| Inherited IMPLEMENTED / VALIDATION PENDING | 75 |
+| Inherited total | 415 |
+| New PR38 OPEN | 16 |
+| **PR38 total parent transactions** | **431** |
+
+| Original ID | Title | Disposition |
+|---|---|---|
+| PR37-002 | Canonical runtime context | Partial |
+| PR37-003 | Entrypoint consistency | Partial |
+| PR37-005 | Write ownership arbitration | Validation pending |
+| PR37-013 | Fact versus inference | Validation pending |
+| PR37-014 | Source authority hierarchy | Validation pending |
+| PR37-015 | Cross-service clock integrity | Partial |
+| PR37-028 | Master namespace isolation | Partial |
+| PR37-029 | Principal context propagation | Partial |
+| PR37-030 | Operation lineage | Partial |
+| PR37-040 | Cross-version compatibility | Partial |
+| PR37-043 | Master-to-Lab request schema | Partial |
+| PR37-044 | Lab result trust boundary | Partial |
+| PR37-047 | Runtime convergence | Validation pending |
+| PR37-048 | System invariants fault suite | Validation pending |
+| PR37-049 | Historical architecture migration | Validation pending |
+| PR37-051 | Reasoning request contract | Validation pending |
+| PR37-052 | Cognitive lifecycle | Validation pending |
+| PR37-053 | Context manifest | Validation pending |
+| PR37-054 | Context retrieval relevance | Validation pending |
+| PR37-055 | Temporal context integrity | Validation pending |
+| PR37-056 | Identity grounding | Validation pending |
+| PR37-057 | Relationship grounding | Validation pending |
+| PR37-058 | Semantic context selection | Validation pending |
+| PR37-059 | Working-memory isolation | Validation pending |
+| PR37-060 | Context budget allocation | Validation pending |
+| PR37-061 | Compression fidelity | Validation pending |
+| PR37-062 | Contradiction detection | Validation pending |
+| PR37-063 | Contradiction adjudication | Validation pending |
+| PR37-064 | Uncertainty propagation | Validation pending |
+| PR37-065 | Evidence independence | Validation pending |
+| PR37-066 | Claim verification | Validation pending |
+| PR37-067 | Missing-information strategy | Validation pending |
+| PR37-068 | Abstention calibration | Validation pending |
+| PR37-069 | Assumption ledger | Validation pending |
+| PR37-070 | Counterexample search | Validation pending |
+| PR37-071 | Alternative hypotheses | Validation pending |
+| PR37-072 | Causal reasoning safeguards | Validation pending |
+| PR37-073 | Multi-step consistency | Validation pending |
+| PR37-074 | Rule applicability | Validation pending |
+| PR37-075 | Rule precedence | Validation pending |
+| PR37-076 | Rule revision replay | Validation pending |
+| PR37-077 | Constraint verification | Validation pending |
+| PR37-078 | Numerical reasoning checks | Validation pending |
+| PR37-079 | Temporal reasoning checks | Validation pending |
+| PR37-080 | Structured inference output | Validation pending |
+| PR37-081 | Confidence calibration | Validation pending |
+| PR37-082 | Context injection resistance | Validation pending |
+| PR37-083 | Model response validation | Validation pending |
+| PR37-084 | Model capability negotiation | Validation pending |
+| PR37-085 | Inference fallback hierarchy | Validation pending |
+| PR37-086 | Reasoning timeout | Validation pending |
+| PR37-087 | Reasoning loop termination | Validation pending |
+| PR37-088 | Reasoning deduplication | Validation pending |
+| PR37-089 | Conclusion revision comparison | Validation pending |
+| PR37-090 | Evidence rationale summary | Validation pending |
+| PR37-091 | Domain reasoning adapters | Validation pending |
+| PR37-092 | Long-context evaluation | Validation pending |
+| PR37-093 | Ambiguous intent handling | Validation pending |
+| PR37-094 | Multi-goal separation | Validation pending |
+| PR37-095 | Independent self-check | Validation pending |
+| PR37-096 | Source withdrawal invalidation | Partial |
+| PR37-097 | Reasoning regression corpus | Validation pending |
+| PR37-098 | Reasoning error taxonomy | Validation pending |
+| PR37-100 | Reasoning acceptance gate | Partial |
+| PR37-101 | Goal normalization | Validation pending |
+| PR37-102 | Goal decomposition | Validation pending |
+| PR37-103 | Plan graph validation | Validation pending |
+| PR37-104 | Alternative plan generation | Validation pending |
+| PR37-105 | Feasibility assessment | Partial |
+| PR37-106 | Immutable plan revisions | Validation pending |
+| PR37-107 | Plan impact preview | Partial |
+| PR37-108 | Plan approval binding | Validation pending |
+| PR37-109 | Priority policy | Partial |
+| PR37-110 | Urgency versus importance | Validation pending |
+| PR37-111 | Resource-aware scoring | Partial |
+| PR37-112 | Decision matrix modernization | Validation pending |
+| PR37-113 | Evidence sufficiency gate | Partial |
+| PR37-114 | Outcome taxonomy | Partial |
+| PR37-115 | Decision evidence registry | Validation pending |
+| PR37-116 | Goal conflict arbitration | Partial |
+| PR37-117 | Owner preference precedence | Partial |
+| PR37-118 | Hard constraint optimization | Validation pending |
+| PR37-119 | Risk tier model | Validation pending |
+| PR37-120 | Rollback feasibility | Partial |
+| PR37-121 | Decision scope preview | Partial |
+| PR37-122 | Execution preconditions | Partial |
+| PR37-123 | Decision validity window | Validation pending |
+| PR37-124 | Deferred decision queue | Partial |
+| PR37-125 | Decision rejection receipts | Validation pending |
+| PR37-126 | Decision correction chain | Validation pending |
+| PR37-127 | Plan checkpoints | Partial |
+| PR37-128 | Conditional branch rules | Validation pending |
+| PR37-129 | Compensation registry | Partial |
+| PR37-130 | Optional branch failure isolation | Partial |
+| PR37-131 | Parallel plan safety | Partial |
+| PR37-132 | Resource reservations | Partial |
+| PR37-133 | Deadline feasibility | Partial |
+| PR37-134 | Planning horizon budget | Partial |
+| PR37-135 | Replanning on state change | Partial |
+| PR37-136 | Divergence detection | Partial |
+| PR37-137 | Decision deduplication | Validation pending |
+| PR37-138 | Restart idempotency | Partial |
+| PR37-139 | Outcome postconditions | Partial |
+| PR37-140 | Completion aggregation | Partial |
+| PR37-141 | Plan cancellation | Partial |
+| PR37-142 | Pause/resume verification | Partial |
+| PR37-143 | Manual handoff | Validation pending |
+| PR37-144 | Planning fairness | Partial |
+| PR37-145 | Decision feedback | Partial |
+| PR37-146 | Deterministic planning replay | Validation pending |
+| PR37-147 | Adversarial plan tests | Validation pending |
+| PR37-148 | Decision performance profile | Validation pending |
+| PR37-149 | Decision timeline UI | Partial |
+| PR37-150 | Planning acceptance | Partial |
+| PR37-151 | Autonomy modes | Partial |
+| PR37-152 | Autonomy action allowlist | Partial |
+| PR37-153 | Run budget envelope | Partial |
+| PR37-154 | Durable run record | Partial |
+| PR37-155 | Scheduler registry | Partial |
+| PR37-156 | Cadence validation | Validation pending |
+| PR37-157 | Due-task inventory | Validation pending |
+| PR37-158 | Task lifecycle | Partial |
+| PR37-159 | Task fairness | Partial |
+| PR37-160 | Worker lease fencing | Partial |
+| PR37-161 | Dispatch uncertainty | Partial |
+| PR37-162 | Attempt receipt identity | Partial |
+| PR37-163 | Retry classification | Partial |
+| PR37-164 | Backoff and jitter | Partial |
+| PR37-165 | Retry budget preservation | Partial |
+| PR37-166 | Dead-letter inventory | Partial |
+| PR37-167 | Scoped replay | Partial |
+| PR37-168 | Cancellation fence | Partial |
+| PR37-169 | Pause and drain | Partial |
+| PR37-170 | Emergency stop | Partial |
+| PR37-171 | Emergency resume | Partial |
+| PR37-172 | Task dependencies | Partial |
+| PR37-173 | Cross-run conflict locks | Partial |
+| PR37-174 | Resource admission | Partial |
+| PR37-175 | Active run deduplication | Partial |
+| PR37-176 | Task expiry | Partial |
+| PR37-177 | Recurring schedule revision | Partial |
+| PR37-178 | Missed-run policy | Partial |
+| PR37-179 | Maintenance windows | Partial |
+| PR37-180 | Idle workload policy | Partial |
+| PR37-181 | Curiosity proposals | Partial |
+| PR37-182 | Health-triggered diagnosis | Partial |
+| PR37-183 | Preauthorized recovery automation | Partial |
+| PR37-184 | Task success validation | Partial |
+| PR37-185 | Checkpoint integrity | Open |
+| PR37-186 | Run lineage | Open |
+| PR37-187 | Ownership transfer | Open |
+| PR37-188 | Autonomy rollout preview | Open |
+| PR37-189 | Run summary | Partial |
+| PR37-190 | Operator queue controls | Open |
+| PR37-191 | Scheduler observability | Open |
+| PR37-192 | Mixed task simulation | Open |
+| PR37-193 | Worker crash injection | Open |
+| PR37-194 | Dependency outage test | Open |
+| PR37-195 | Duplicate event storm | Open |
+| PR37-196 | Budget property testing | Open |
+| PR37-197 | Restart continuity | Open |
+| PR37-198 | Native scheduler wiring | Open |
+| PR37-199 | Autonomy safety regression | Open |
+| PR37-200 | Autonomy acceptance | Open |
+| PR37-201 | Canonical tool catalog | Open |
+| PR37-202 | Tool argument schema | Open |
+| PR37-203 | Result schema verification | Open |
+| PR37-204 | Invocation grant resolver | Open |
+| PR37-205 | Tool readiness | Open |
+| PR37-206 | Effect classification | Open |
+| PR37-207 | Invocation preview | Open |
+| PR37-208 | Invocation idempotency | Open |
+| PR37-209 | Dispatch correlation | Open |
+| PR37-210 | Execution timeouts | Open |
+| PR37-211 | Cancellation contract | Open |
+| PR37-212 | Concurrency limits | Open |
+| PR37-213 | Circuit breaker | Open |
+| PR37-214 | Tool retry policy | Open |
+| PR37-215 | Credential isolation | Open |
+| PR37-216 | Egress allowlist | Open |
+| PR37-217 | External response trust boundary | Open |
+| PR37-218 | Tool chaining schemas | Open |
+| PR37-219 | Chain budget | Open |
+| PR37-220 | Dry-run parity | Open |
+| PR37-221 | Tool version migration | Open |
+| PR37-222 | Adapter contract suite | Open |
+| PR37-223 | Tool dashboard | Open |
+| PR37-224 | Fabric envelope | Open |
+| PR37-225 | Event type registry | Open |
+| PR37-226 | Fabric routing ownership | Open |
+| PR37-227 | Causality graph | Open |
+| PR37-228 | Event deduplication | Open |
+| PR37-229 | Atomic state/outbox | Open |
+| PR37-230 | Consumer checkpoints | Open |
+| PR37-231 | Fabric backpressure | Open |
+| PR37-232 | Priority lanes | Open |
+| PR37-233 | Dead-letter isolation | Open |
+| PR37-234 | Scoped event replay | Open |
+| PR37-235 | Event schema evolution | Open |
+| PR37-236 | Retention policy | Open |
+| PR37-237 | Repetitive event aggregation | Open |
+| PR37-238 | Fabric cycle detection | Open |
+| PR37-239 | Attention scheduling | Open |
+| PR37-240 | Conflict arbitration | Open |
+| PR37-241 | Homeostasis coordination | Open |
+| PR37-242 | Skill capability binding | Open |
+| PR37-243 | Curiosity-attention separation | Open |
+| PR37-244 | Cross-fabric context | Open |
+| PR37-245 | Native adapter inventory | Open |
+| PR37-246 | Event-task reconciliation | Open |
+| PR37-247 | End-to-end tool trace | Open |
+| PR37-248 | Event ordering resilience | Open |
+| PR37-249 | Fabric throughput benchmark | Open |
+| PR37-250 | Tool/fabric acceptance | Open |
+| PR37-251 | Subsystem interface architecture | Open |
+| PR37-252 | Dependency readiness map | Open |
+| PR37-253 | Ingest orchestration | Open |
+| PR37-254 | Ingest review prioritization | Open |
+| PR37-255 | Blocked-source coordination | Open |
+| PR37-256 | Handoff reconciliation | Open |
+| PR37-257 | Ingest integrity checks | Partial |
+| PR37-258 | Routing oversight | Open |
+| PR37-259 | Folder upload continuity | Partial |
+| PR37-260 | Identity enrollment coordination | Open |
+| PR37-261 | Identity ambiguity management | Open |
+| PR37-262 | Identity correction propagation | Open |
+| PR37-263 | Relationship extraction orchestration | Open |
+| PR37-264 | Graph consistency | Partial |
+| PR37-265 | Relational memory intake | Open |
+| PR37-266 | Relational memory withdrawal | Open |
+| PR37-267 | Semantic intake | Open |
+| PR37-268 | Semantic acceptance separation | Open |
+| PR37-269 | Semantic index freshness | Open |
+| PR37-270 | Learning review coordination | Open |
+| PR37-271 | Learning effect application | Open |
+| PR37-272 | Learning rollback | Open |
+| PR37-273 | Cognitive runtime integration | Open |
+| PR37-274 | Technical coordinator wiring | Open |
+| PR37-275 | Technical event journal wiring | Open |
+| PR37-277 | Native command routing | Open |
+| PR37-278 | Storage capacity coordination | Partial |
+| PR37-279 | Backup coordination | Open |
+| PR37-282 | Deployment awareness | Partial |
+| PR37-283 | Connector integration | Open |
+| PR37-284 | Connector outage isolation | Open |
+| PR37-285 | Project namespace propagation | Partial |
+| PR37-287 | Notification routing | Open |
+| PR37-289 | Generation artifact coordination | Open |
+| PR37-290 | Sync reconciliation | Partial |
+| PR37-293 | Lab request handoff | Open |
+| PR37-294 | Lab result review | Open |
+| PR37-295 | Lab promotion governance | Open |
+| PR37-296 | Cross-system compensation | Open |
+| PR37-297 | Cross-system lineage | Open |
+| PR37-298 | Native integration gap repair | Open |
+| PR37-299 | Whole-system failure scenarios | Open |
+| PR37-300 | Subsystem acceptance matrix | Partial |
+| PR37-301 | Memory ownership inventory | Open |
+| PR37-302 | Memory retrieval context | Open |
+| PR37-303 | Memory write authority | Open |
+| PR37-304 | Memory provenance schema | Open |
+| PR37-305 | Memory deduplication | Open |
+| PR37-306 | Memory conflicts | Open |
+| PR37-307 | Temporal validity | Open |
+| PR37-308 | Memory quality scoring | Open |
+| PR37-309 | Retrieval authorization | Open |
+| PR37-310 | Ranking calibration | Open |
+| PR37-311 | Recency weighting | Open |
+| PR37-312 | Context diversity | Open |
+| PR37-313 | Memory compression fidelity | Open |
+| PR37-314 | Index reconciliation | Open |
+| PR37-315 | Index rebuild | Open |
+| PR37-316 | Cache invalidation | Open |
+| PR37-317 | Consent expiration | Open |
+| PR37-318 | Memory correction | Open |
+| PR37-319 | Withdrawal propagation | Open |
+| PR37-320 | Retention controls | Open |
+| PR37-321 | Memory restore validation | Open |
+| PR37-322 | Capacity pressure | Open |
+| PR37-323 | Working-memory checkpoint | Open |
+| PR37-324 | Working-memory eviction | Open |
+| PR37-325 | Episodic navigation | Open |
+| PR37-326 | Graph traversal budget | Open |
+| PR37-327 | Semantic query contract | Open |
+| PR37-328 | Identity-sensitive retrieval | Open |
+| PR37-329 | Learning observation integrity | Open |
+| PR37-330 | Learning candidate dedupe | Open |
+| PR37-331 | Learning calibration | Open |
+| PR37-332 | Feedback validation | Open |
+| PR37-333 | Proposal lifecycle | Open |
+| PR37-334 | Learning review ranking | Open |
+| PR37-335 | Learning effect class | Open |
+| PR37-336 | Effect preview | Open |
+| PR37-337 | Learned preference boundary | Open |
+| PR37-338 | Learning versioning | Open |
+| PR37-339 | Drift detection | Open |
+| PR37-340 | Learning regression gate | Open |
+| PR37-341 | Learning rollback verification | Open |
+| PR37-342 | Negative feedback lifecycle | Open |
+| PR37-343 | Learning namespace isolation | Open |
+| PR37-344 | Skill improvement proposal | Open |
+| PR37-345 | Adaptive scheduling recommendation | Open |
+| PR37-346 | Evidence quality dashboard | Partial |
+| PR37-347 | Memory-to-learning lineage | Open |
+| PR37-348 | Memory scale benchmark | Open |
+| PR37-349 | Learning poisoning evaluation | Open |
+| PR37-350 | Memory adaptation acceptance | Open |
+| PR37-354 | Fault correlation | Partial |
+| PR37-355 | Incident deduplication | Partial |
+| PR37-356 | Incident state machine | Partial |
+| PR37-358 | Recovery objective definition | Partial |
+| PR37-359 | Recovery decision tree | Open |
+| PR37-360 | Recovery action catalog | Open |
+| PR37-361 | Recovery preflight | Open |
+| PR37-362 | Recovery idempotency | Open |
+| PR37-363 | Recovery budget | Open |
+| PR37-364 | Repair backoff | Open |
+| PR37-365 | Recovery fencing | Open |
+| PR37-366 | Interrupted recovery | Open |
+| PR37-367 | Recovery postconditions | Partial |
+| PR37-368 | Escalation view | Partial |
+| PR37-369 | Restart authorization | Open |
+| PR37-370 | Restart reconciliation | Open |
+| PR37-375 | Memory pressure controls | Open |
+| PR37-376 | Dependency outage fallback | Open |
+| PR37-377 | Network partition reconciliation | Open |
+| PR37-378 | Partial write recovery | Partial |
+| PR37-379 | Journal crash continuity | Open |
+| PR37-380 | Clock jump resilience | Open |
+| PR37-383 | Migration restart test | Partial |
+| PR37-384 | Rollback compatibility | Open |
+| PR37-388 | Recovery dashboard | Partial |
+| PR37-389 | Focused regression wiring | Open |
+| PR37-390 | Cross-regression wiring | Open |
+| PR37-394 | Fault injection harness | Open |
+| PR37-395 | Recovery races | Open |
+| PR37-396 | Bounded recovery soak | Open |
+| PR37-397 | Shutdown continuity | Open |
+| PR37-398 | Tower health verification | Open |
+| PR37-400 | Reliability acceptance | Open |
+| PR37-401 | Authority model | Open |
+| PR37-402 | Default-deny resolver | Open |
+| PR37-403 | Scoped grant schema | Open |
+| PR37-404 | Grant issuance audit | Open |
+| PR37-405 | Revocation propagation | Open |
+| PR37-406 | Expiry dispatch/commit fence | Open |
+| PR37-407 | Least-privilege service identities | Open |
+| PR37-408 | Principal spoof resistance | Open |
+| PR37-409 | Project boundary verification | Open |
+| PR37-410 | Purpose-limited retrieval | Open |
+| PR37-411 | Consent lifecycle | Open |
+| PR37-412 | Approval requirement matrix | Open |
+| PR37-413 | Approval digest | Open |
+| PR37-414 | Approval replay protection | Open |
+| PR37-415 | Approval validity windows | Open |
+| PR37-416 | Approval revocation | Open |
+| PR37-417 | Approver authentication | Open |
+| PR37-418 | Proposal/execution separation | Open |
+| PR37-419 | High-impact confirmation | Open |
+| PR37-420 | Bulk action caps | Open |
+| PR37-421 | Authorization audit | Open |
+| PR37-422 | Policy version fences | Open |
+| PR37-423 | Policy conflict handling | Open |
+| PR37-424 | Policy rollout governance | Open |
+| PR37-425 | Persistent emergency stop | Open |
+| PR37-426 | Break-glass boundary | Open |
+| PR37-427 | Credential lifecycle | Open |
+| PR37-428 | Secret redaction suite | Partial |
+| PR37-429 | Egress destination restrictions | Open |
+| PR37-433 | Prompt injection suite | Open |
+| PR37-434 | Model output privilege boundary | Open |
+| PR37-435 | Chain authorization | Open |
+| PR37-436 | Identity data minimization | Partial |
+| PR37-437 | Memory data minimization | Open |
+| PR37-438 | Notification privacy | Partial |
+| PR37-440 | Audit access separation | Partial |
+| PR37-441 | Data export preview | Partial |
+| PR37-442 | Retention/deletion permission | Partial |
+| PR37-443 | Lab isolation | Open |
+| PR37-444 | Lab exchange consent | Open |
+| PR37-445 | Production change boundary | Open |
+| PR37-446 | Supply-chain checks | Partial |
+| PR37-447 | Security regression corpus | Open |
+| PR37-448 | Security incident response | Open |
+| PR37-449 | Operator accountability view | Partial |
+| PR37-450 | Governance acceptance | Open |
+| PR37-452 | End-to-end cycle benchmark | Open |
+| PR37-453 | Cognitive stage profiling | Open |
+| PR37-461 | Read cache correctness | Open |
+| PR37-465 | CPU scheduling controls | Open |
+| PR37-468 | Event fan-out optimization | Open |
+| PR37-469 | Retry amplification benchmark | Open |
+| PR37-470 | Scheduler scale test | Open |
+| PR37-471 | Context assembly benchmark | Open |
+| PR37-472 | Semantic retrieval benchmark | Open |
+| PR37-473 | Relational query benchmark | Open |
+| PR37-474 | Learning review benchmark | Open |
+| PR37-475 | Ingest-to-Master benchmark | Open |
+| PR37-476 | Tool invocation load | Open |
+| PR37-477 | Connector capacity fixture | Open |
+| PR37-480 | Maintenance cost measurement | Open |
+| PR37-481 | Pressure degradation benchmark | Open |
+| PR37-482 | Mixed workload fairness | Open |
+| PR37-484 | Restart reconciliation time | Open |
+| PR37-485 | Unattended run protocol | Open |
+| PR37-486 | Synthetic soak execution | Open |
+| PR37-488 | Regression thresholds | Partial |
+| PR37-490 | Master unit verification | Open |
+| PR37-491 | Full existing regression | Open |
+| PR37-494 | Container/deployment tests | Open |
+| PR37-495 | Security and fault suite | Open |
+| PR37-497 | Host preflight and restore drill | Open |
+| PR37-498 | Live Master acceptance | Open |
+| PR37-499 | Residual gap review | Open |
+| PR37-500 | Final owner acceptance | Open |

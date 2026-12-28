@@ -40,7 +40,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 | PR38-14 | Migration and fault rehearsal | Test additive schema upgrade using previously pinned synthetic copies, backup, rollback/restart, duplicate requests and interrupted writes. | Same original rows and immutable lineage on denied update; integrity/rollback proof with exact commits and store hashes. | LOCAL ENGINEERING CLOSED |
 | PR38-15 | Three-node acceptance | Run actual local runtime with representative Calendar, Finance, and People user workflows; accessibility, offline/error state and recovery checks. | Retain per-case command/result and failed/blocked cases; no external connectors, financial movement, invitation, or live data changes. | OPEN |
 
-| PR38-16 | Dashboard health presentation and Run health feedback | Distinguish fresh source responses, verified health, review holds, errors and stale/unknown; show bounded health-check feedback. | Synthetic tests for fresh/partial/stale and actual failure states, health check success/error/timeout, duplicate click and refresh race; separate owner visual/host test. | OPEN |
+| PR38-16 | Dashboard health presentation and Run health feedback | Distinguish fresh source responses, verified health, review holds, errors and stale/unknown; show bounded health-check feedback. | Synthetic tests for fresh/partial/stale and actual failure states, health check success/error/timeout, duplicate click and refresh race; separate owner visual/host test. | LOCAL ENGINEERING CLOSED |
 
 ## Execution and evidence rules
 
@@ -51,7 +51,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 
 ## Tower post-deployment finding — 2026-12-28 (PR38 follow-up)
 
-**PR38-16 — Dashboard health presentation and Run health feedback — OPEN (owner-reported, not repaired).**
+**PR38-16 — Dashboard health presentation and Run health feedback — LOCAL ENGINEERING CLOSED (repair prepared; owner visual/host confirmation pending).**
 
 - **Observed baseline:** main/deploy-approved `b6831fc7b47502171a35ae302330f91b7bc10aec`, owner-triggered Ingest Node Tests #1795 passed, MSC Main Auto Update #38 approved. At 01:57 CST owner reported matching deployed/approved SHA; at 02:06 CST screenshot showed fresh 10-second coverage for all 22 sources; at 02:08 CST Tower reported all four MSC containers Up (healthy): Master, Secure Connector, Ingest and Receipt Sandbox. This is container-health and response-availability evidence, not proof of all business functions or every subsystem's current health.
 - **Symptoms:** dashboard displayed SYSTEM STALE and predominantly degraded/responding nodes while connector displayed TRUSTED. Owner reports that pressing **Run health** produced no visible result. The exact deployed dashboard code expires a response sample at 30 seconds, defaults auto-refresh off, deliberately avoids treating a responding API as healthy, and labels even all-source responses with a warning/degraded presentation. The button handler requests a health check then refreshes; cause of the missing visible feedback has not been isolated.
@@ -586,3 +586,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-13 PARTIAL: bounded minimal review pages with exact scope-limited counts, repeatable observation fingerprint, and explicit stale-page hold across Calendar, Financial and People stores; [receipt](pr38/SCOPED_REVIEW_PAGES_13.md). 186/186 local selected checks. Existing routes unchanged; versioned native/UI wiring, actual grant checks for consumers and unbounded continuation policy pending.
 
 - PR38-14 LOCAL ENGINEERING CLOSED: exact 34-pin prior baseline produced three synthetic stores, verified current candidate copies/reopen, replay/lineage, interrupted transaction rollback, source-byte preservation and independent restore copy. Existing additive legacy People shape fixture passed. [receipt](pr38/STORE_COPY_REOPEN_ROLLBACK_14.md); 187/187 selected checks plus three-store witness. 2/431 local closures; actual deployed migration and owner acceptance not claimed.
+
+- PR38-16 LOCAL ENGINEERING CLOSED: separate observed response, review, stale/unknown, recorded update and native verified-health evidence; Run health visible beside button, bounded 20s wait, duplicate hold, strict reported-result consistency, no retry and refresh-safe status. [receipt](pr38/DASHBOARD_HEALTH_FEEDBACK_16.md), 29/29 dashboard JS tests (22 unchanged inherited + 7 new). 3/431 locally closed; actual owner Tower/visual acceptance still pending.

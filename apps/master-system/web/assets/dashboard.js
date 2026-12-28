@@ -6,7 +6,8 @@
   const number = value => count(value)??'unknown';
   const percentage = value => typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1?
     Math.round(value*100)+'%':'unknown';
-  const pendingState = value => count(value)===null||count(value)>0?'degraded':'online';
+  const pendingState = value => count(value)===null?'review-unknown':count(value)>0?'review':'online';
+  const nodeStateLabel = (state,key='')=>({online:'RESPONDING',responding:'RESPONDING',offline:'UNAVAILABLE',review:'REVIEW NEEDED','review-unknown':'REVIEW UNKNOWN',unknown:'UNKNOWN',degraded:key==='updates'?'RECORD ONLY':'UNKNOWN',error:'REPORTED ERROR',blocked:'BLOCKED',stale:'STALE RESPONSE'})[state]||String(state||'unknown').toUpperCase();
   const list = value => Array.isArray(value)&&value.every(x=>x&&typeof x==='object'&&!Array.isArray(x))?value:null;
   const listCount = value => Array.isArray(value)?value.length:'unknown';
   const adapterSummary = adapters => Array.isArray(adapters)&&adapters.every(x=>typeof x.configured==='boolean')?
@@ -22,7 +23,7 @@
 
   const observedRevision=value=>typeof value==='string'&&/^[0-9a-f]{40}$/.test(value)?value:'unknown';
   const observedCheckerState=value=>['CURRENT','UPDATE_AVAILABLE','ERROR','DIVERGED','BLOCKED_DIRTY'].includes(value)?value:'unknown';
-  function setNode(id,state,detail){const root=$(id);if(!root)return;if(state==='online')state='responding';root.dataset.state=state;const badge=root.querySelector('[data-role="state"]'),text=root.querySelector('[data-role="detail"]');if(badge)badge.textContent=state.toUpperCase();if(text)text.textContent=detail;}
+  function setNode(id,state,detail){const root=$(id);if(!root)return;if(state==='online')state='responding';root.dataset.state=state;const badge=root.querySelector('[data-role="state"]'),text=root.querySelector('[data-role="detail"]');if(badge)badge.textContent=nodeStateLabel(state,id.replace('node-',''));if(text)text.textContent=detail;}
   function metric(id,value,tone=''){const root=$(id);if(!root)return;root.textContent=value;root.className=`value ${tone}`.trim();}
   function activityItem(kind,title,detail,at,tone=''){return `<div class="activity-item"><span class="activity-dot ${tone}"></span><div><strong>${esc(title)}</strong><span>${esc(detail)}</span><small>${esc(stamp(at))}</small></div><em>${esc(kind)}</em></div>`;}
 
@@ -30,7 +31,7 @@
   function ensureUpdateNode(){const topology=document.querySelector('.topology');if(!topology||$('node-updates'))return;const article=document.createElement('article');article.className='node';article.id='node-updates';article.dataset.state='offline';article.dataset.nodeKey='updates';article.innerHTML='<div class="node-head"><div><span class="label">Lifecycle</span><h3>Update Center</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for updater telemetry…</p><div class="node-links"><a class="inspect" href="/master/updates">Open center →</a></div>';topology.appendChild(article);}
   function ensureDrawer(){if(document.querySelector('.msc-drawer'))return;document.body.insertAdjacentHTML('beforeend',`<div class="msc-drawer-backdrop" id="msc-drawer-backdrop"></div><aside class="msc-drawer" id="msc-drawer" aria-hidden="true"><div class="msc-drawer-head"><div><div class="msc-drawer-kicker" id="drawer-kicker">Operational node</div><h2 id="drawer-title">Node</h2></div><button class="msc-drawer-close" id="drawer-close" aria-label="Close inspector">×</button></div><div class="pill" id="drawer-state">UNKNOWN</div><p class="msc-drawer-summary" id="drawer-summary">Select a node to inspect it.</p><div class="msc-drawer-grid" id="drawer-grid"></div><div class="list" id="drawer-details"></div><div class="msc-drawer-actions" id="drawer-actions"></div></aside>`);$('drawer-close').onclick=closeDrawer;$('msc-drawer-backdrop').onclick=closeDrawer;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});}
   function closeDrawer(){activeDrawerNode=null;$('msc-drawer')?.classList.remove('open');$('msc-drawer-backdrop')?.classList.remove('open');$('msc-drawer')?.setAttribute('aria-hidden','true');}
-  function openDrawer(key){const model=nodeModels[key];if(!model)return;activeDrawerNode=key;$('drawer-kicker').textContent=model.kicker||'Operational node';$('drawer-title').textContent=model.title||key;$('drawer-state').textContent=String(model.state==='online'?'responding':model.state||'unknown').toUpperCase();$('drawer-state').className=`pill ${['current'].includes(model.state)?'good':(['offline','error'].includes(model.state)?'bad':'warn')}`;$('drawer-summary').textContent=model.summary||'No summary available.';$('drawer-grid').innerHTML=(model.metrics||[]).map(x=>`<div class="msc-mini"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');$('drawer-details').innerHTML=(model.details||[]).map(x=>`<div class="item"><strong>${esc(x[0])}</strong><span>${esc(x[1])}</span></div>`).join('');$('drawer-actions').innerHTML=(model.actions||[]).map(x=>`<a class="btn ${x.primary?'primary':''}" href="${esc(x.href)}">${esc(x.label)}</a>`).join('');$('msc-drawer').classList.add('open');$('msc-drawer-backdrop').classList.add('open');$('msc-drawer').setAttribute('aria-hidden','false');}
+  function openDrawer(key){const model=nodeModels[key];if(!model)return;activeDrawerNode=key;$('drawer-kicker').textContent=model.kicker||'Operational node';$('drawer-title').textContent=model.title||key;$('drawer-state').textContent=nodeStateLabel(model.state,key);$('drawer-state').className=`pill ${['current'].includes(model.state)?'good':(model.state==='error'?'bad':(['review','blocked','review-unknown'].includes(model.state)?'warn':''))}`;$('drawer-summary').textContent=model.summary||'No summary available.';$('drawer-grid').innerHTML=(model.metrics||[]).map(x=>`<div class="msc-mini"><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('');$('drawer-details').innerHTML=(model.details||[]).map(x=>`<div class="item"><strong>${esc(x[0])}</strong><span>${esc(x[1])}</span></div>`).join('');$('drawer-actions').innerHTML=(model.actions||[]).map(x=>`<a class="btn ${x.primary?'primary':''}" href="${esc(x.href)}">${esc(x.label)}</a>`).join('');$('msc-drawer').classList.add('open');$('msc-drawer-backdrop').classList.add('open');$('msc-drawer').setAttribute('aria-hidden','false');}
   function bindNodeCards(){document.querySelectorAll('.node').forEach(node=>{if(!node.dataset.nodeKey)node.dataset.nodeKey=node.id.replace('node-','');node.style.cursor='pointer';node.tabIndex=0;node.onclick=e=>{if(e.target.closest('a,button'))return;openDrawer(node.dataset.nodeKey);};node.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!e.target.closest('a,button')){e.preventDefault();openDrawer(node.dataset.nodeKey);}};});}
 
   function renderActivity(masterDecisions,proposals,ingestEvents,deliveries,receipts,updates,memory,world,brain){
@@ -90,7 +91,7 @@
       people:{kicker:'Identity',title:'Human Identity',state:identity?(pendingState(identity.summary?.pending_review)):'offline',summary:identity?`${number(identity.summary?.people)} authoritative people with ${number(identity.summary?.assertions)} provenance-preserving assertions.`:'Human Identity store is unavailable.',metrics:[['People',number(identity?.summary?.people)],['Assertions',number(identity?.summary?.assertions)],['Pending',number(identity?.summary?.pending_review)]],details:[['Relationships',number(identity?.summary?.relationships)],['Routing overlay',people?`${number(people.summary?.people_known)} ingest identities · ${number(people.summary?.unassigned_artifacts)} unassigned`:'unavailable'],['Boundary','Self-validation preserves original evidence; corrections append rather than overwrite.']],actions:[{label:'Open Human Identity',href:'/master/people',primary:true},{label:'Ingest routing',href:'/master/ingest'}]},
       adapters:{kicker:'Handoff',title:'Destination Adapters',state:configured===null?'offline':configured?'online':'blocked',summary:adapterCounts?`${configured}/${adapterCounts.total} observed downstream adapters are configured.`:'Adapter inventory unavailable.',metrics:[['Configured',adapterCounts?`${configured}/${adapterCounts.total}`:'unknown'],['Ready sample',listCount(ready)],['Delivered sample',deliveryCount(deliveries)]],details:[['Boundary','Destination-specific API delivery with receipt/idempotency semantics.']],actions:[{label:'Open node',href:'/master/node?node=adapters',primary:true},{label:'Adapter queue',href:'/master/ingest'}]},
       sandbox:{kicker:'Receipt',title:'Handoff Lab',state:sandbox?'online':'offline',summary:sandbox?`${number(sandbox.receipts_total)} delivery receipts are recorded in the non-authoritative sandbox.`:'Receipt sandbox is unavailable.',metrics:[['Receipts',number(sandbox?.receipts_total)],['People seen',number(sandbox?.people_seen)],['Recent sample',listCount(receipts)]],details:[['Storage','Receipt metadata only; delivered file bytes are not exposed by this surface.']],actions:[{label:'Open node',href:'/master/node?node=sandbox',primary:true},{label:'Handoff Lab',href:'/master/handoff-lab'}]},
-      connector:{kicker:'Edge',title:'Secure Connector',state:'degraded',summary:'Trusted edge status is resolved from the current device session.',metrics:[['State','CHECKING'],['Authentication','Not verified here'],['Master exposure','Not verified here']],details:[['Boundary','Connector is the trust boundary; Master is not published directly.']],actions:[{label:'Open Connector',href:'/master/connector',primary:true},{label:'Remote access',href:'/master/remote'}]},
+      connector:{kicker:'Edge',title:'Secure Connector',state:'unknown',summary:'Trusted edge status is resolved from the current device session.',metrics:[['State','CHECKING'],['Authentication','Not verified here'],['Master exposure','Not verified here']],details:[['Boundary','Connector is the trust boundary; Master is not published directly.']],actions:[{label:'Open Connector',href:'/master/connector',primary:true},{label:'Remote access',href:'/master/remote'}]},
       updates:{kicker:'Lifecycle',title:'Update Center',state:updates?.deployment_observation?.checker_state==='ERROR'?'error':'degraded',summary:'Updater records only; actual running revision, image and live readiness unknown.',metrics:[['Checker record',observedCheckerState(updates?.deployment_observation?.checker_state)],['Checkout record',observedRevision(updates?.deployment_observation?.checkout_revision)],['Approved target',observedRevision(updates?.deployment_observation?.approved_target_revision)]],details:[['Channel',updates?.channel||'deploy-approved'],['Last check',stamp(updates?.runtime?.last_check)],['Safety','CI-approved target · health gate · rollback.']],actions:[{label:'Open Update Center',href:'/master/updates',primary:true}]}
     };
   }
@@ -98,7 +99,7 @@
   function renderTopology(){
     const panel=$('topology-evidence');if(!panel)return;
     const report=topologySample;
-    const unavailable=()=>{panel.mscTopologyProjection=null;panel.innerHTML='<div class="notice">Topology evidence unavailable or refreshing; current health unknown.</div>';};
+    const unavailable=()=>{panel.mscTopologyProjection=null;panel.innerHTML='<div class="notice">Topology evidence unavailable or refreshing; current health unknown.</div>';if($('native-health-summary'))$('native-health-summary').textContent='Independent native health: unknown or refreshing.';};
     const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
     const text=v=>typeof v==='string'&&v.trim().length>0;
     if(!record(report)||!Array.isArray(report.nodes)||report.nodes.length>128||
@@ -122,7 +123,7 @@
     }
     const expanded=new Set(Array.from(panel.querySelectorAll?.('details[data-topology-node][open]')||[],
          item=>item.dataset.topologyNode));
-    const stableRows=[];const ages=[];
+    const stableRows=[];const ages=[];let verifiedHealthy=0,verifiedUnhealthy=0,unknownHealth=0;
     const html=report.nodes.map((node,index)=>{
       const rawAge=node.evidence_age_seconds;
       const age=clockValid&&Number.isFinite(rawAge)&&rawAge>=0&&Number.isFinite(rawAge+elapsed)?rawAge+elapsed:null;
@@ -137,7 +138,7 @@
       const current=node.health_current===true&&node.evidence==='native_health_http'&&claimsCurrent&&
           metadataValid&&!expired&&['healthy','unhealthy'].includes(node.health);
       const unverified=claimsCurrent&&!current&&!expired;
-      const health=current?node.health:'unknown';
+      const health=current?node.health:'unknown';if(health==='healthy')verifiedHealthy++;else if(health==='unhealthy')verifiedUnhealthy++;else unknownHealth++;
       const freshness=expired?'stale':unverified?'unverified':node.freshness||'unknown';
       const reason=expired?'observation expired':unverified?'current observation unverified':node.blocked_reason||concerns.get(node.id)?.reason||(current?'none observed':'health unverified');
       const impact=(concerns.get(node.id)?.potential_dependents||[]).join(', ')||'—';
@@ -149,6 +150,7 @@
                        reach,node.storage||'—',links,impact]);
       return `<details class="item" data-topology-node="${esc(node.id)}"${expanded.has(node.id)?' open':''}><summary><strong>${esc(node.id)}</strong> · health: ${esc(health)} · ${esc(freshness)} · ${esc(reason)}</summary><div>Source: ${esc(source)} · revision: ${esc(node.source_revision||'—')}</div><div>Last observation: ${esc(stamp(node.last_observation_at))} · age: <span data-topology-age="${index}">${esc(ageText)}</span></div><div>Reachability: ${esc(reach)} · storage: ${esc(node.storage||'—')}</div><div>Dependencies: ${esc(links)}</div><div>Potential dependents: ${esc(impact)}</div></details>`;
     }).join('')||'<div class="notice">No topology nodes observed.</div>';
+    if($('native-health-summary'))$('native-health-summary').textContent='Independent native observations: '+verifiedHealthy+' verified healthy · '+verifiedUnhealthy+' verified unhealthy · '+unknownHealth+' unknown. Not a whole-system health certificate.';
     const key=JSON.stringify(stableRows);
     if(panel.mscTopologyProjection===key&&typeof panel.querySelectorAll==='function'){
       for(const label of panel.querySelectorAll('[data-topology-age]')){
@@ -181,6 +183,25 @@
     ['Memory','/api/memory/state?limit=20'],['World','/api/world/state?limit=20'],['Identity','/api/identity/state'],
     ['Learning','/api/learning/state?limit=20'],['Medical','/api/medical/state'],['Generation','/api/generation/state?limit=20']
   ]);
+  function markSourceCardsStale(){
+    // Only sampled source cards; never overwrite the independent connector trust.
+    const keys=['master','brain','memory','world','fabrics','learning','medical','generators','ingest','people','adapters','sandbox','updates'];
+    let drawerChanged=false;
+    for(const key of keys){
+      const card=$('node-'+key);
+      if(card&&['responding','review','review-unknown','blocked','degraded','error'].includes(card.dataset.state)){
+        card.dataset.state='stale';
+        const badge=card.querySelector('[data-role="state"]');
+        if(badge)badge.textContent=nodeStateLabel('stale',key);
+      }
+      const model=nodeModels[key];
+      if(model&&['online','review','review-unknown','blocked','degraded','error'].includes(model.state)){
+        nodeModels[key]={...model,state:'stale',summary:'Historical response; refresh required. '+model.summary};
+        if(activeDrawerNode===key)drawerChanged=true;
+      }
+    }
+    if(drawerChanged)openDrawer(activeDrawerNode);
+  }
   function renderSourceEvidence(){
     const panel=$('dashboard-source-evidence');if(!panel)return;
     if(!sourceEvidenceSnapshot){panel.textContent='Refreshing or no source evidence; previously displayed counts are not current observations.';return;}
@@ -194,8 +215,9 @@
     const next=prefix+lines.join(' · ');
     if(panel.textContent!==next)panel.textContent=next;
     if(stale){
-      if($('overall')){$('overall').textContent='STALE RESPONSE';$('overall').dataset.state='degraded';}
+      if($('overall')){$('overall').textContent='STALE RESPONSE';$('overall').dataset.state='stale';}
       metric('system-state','STALE','warn');
+      markSourceCardsStale();
     }
   }
   function projectReviewSample(rows, field, allowed){
@@ -256,7 +278,7 @@
     if(!quiet)$('message').textContent='Refreshing dashboard…';
     const started=performance.now();
     sourceEvidenceSnapshot=null;renderSourceEvidence();reviewOverviewSnapshot=null;renderReviewOverview();deploymentOverviewSnapshot=null;renderDeploymentOverview();
-    if($('overall'))$('overall').textContent='REFRESHING';
+    if($('overall')){$('overall').textContent='REFRESHING';$('overall').dataset.state='refreshing';}
     metric('system-state','REFRESHING','warn');
     const results=await Promise.allSettled(DASHBOARD_SOURCES.map(([,url])=>req(url)));
     if(epoch!==refreshEpoch)return;
@@ -280,14 +302,64 @@
     setNode('node-learning',learning?(pendingState(learning.summary?.pending)):'offline',learning?`${number(learning.summary?.sources)} sources · ${number(learning.summary?.observations)} candidates · ${number(learning.summary?.pending)} pending`:'Learning Fabric unavailable');
     setNode('node-medical',medical?'online':'offline',medical?`${number(medical.summary?.events)} events · ${number(medical.summary?.people)} people · ${number(medical.summary?.attachments)} attachments`:'Medical Node unavailable');
     setNode('node-generators',generation?(pendingState(generation.summary?.review_required)):'offline',generation?`${number(generation.summary?.writing)} writing · ${number(generation.summary?.video)} video · ${number(generation.summary?.review_required)} review/provider`:'Generator registry unavailable');
-    setNode('node-ingest',ingestOnline?'online':'offline',ingestOnline?`${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_review_required??queue.artifacts_review_required)} review`:'Ingest API unavailable');setNode('node-people',identityOnline?(pendingState(identity.summary?.pending_review)):'offline',identityOnline?`${number(identity.summary?.people)} people · ${number(identity.summary?.assertions)} assertions · ${number(identity.summary?.pending_review)} pending`:'Human Identity store unavailable');setNode('node-adapters',configured===null?'offline':configured?'online':'blocked',adapterCounts?`${configured}/${adapterCounts.total} observed configured · ${listCount(ready)} ready in sample`:'Adapter inventory unavailable');setNode('node-sandbox',sandboxOnline?'online':'offline',sandboxOnline?`${number(sandbox.receipts_total)} receipts · ${number(sandbox.people_seen)} people seen`:'Receipt sandbox unavailable');setNode('node-connector','degraded','Secure Connector status is loading from the trusted edge');setNode('node-updates','degraded',updates?.deployment_observation?`Updater record: ${observedCheckerState(updates.deployment_observation.checker_state)} · actual runtime unknown`:'Updater record unavailable; actual runtime unknown');
+    setNode('node-ingest',ingestOnline?'online':'offline',ingestOnline?`${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_review_required??queue.artifacts_review_required)} review`:'Ingest API unavailable');setNode('node-people',identityOnline?(pendingState(identity.summary?.pending_review)):'offline',identityOnline?`${number(identity.summary?.people)} people · ${number(identity.summary?.assertions)} assertions · ${number(identity.summary?.pending_review)} pending`:'Human Identity store unavailable');setNode('node-adapters',configured===null?'offline':configured?'online':'blocked',adapterCounts?`${configured}/${adapterCounts.total} observed configured · ${listCount(ready)} ready in sample`:'Adapter inventory unavailable');setNode('node-sandbox',sandboxOnline?'online':'offline',sandboxOnline?`${number(sandbox.receipts_total)} receipts · ${number(sandbox.people_seen)} people seen`:'Receipt sandbox unavailable');setNode('node-connector','unknown','Secure Connector trust is separate from runtime health; status is not verified here');setNode('node-updates','degraded',updates?.deployment_observation?`Updater record: ${observedCheckerState(updates.deployment_observation.checker_state)} · actual runtime unknown`:'Updater record unavailable; actual runtime unknown');
     $('runtime-note').textContent=masterOnline?`Master ${master.current_version||'runtime'} · ${master.route_count??'—'} routes · safe mode ${String(master.safe_mode)}`:'Master runtime status is unavailable.';$('ingest-note').textContent=ingestOnline?`Ingest ${ingest.mode||'STAGE_ONLY'} · ${number(queue.jobs_total)} jobs · ${number(queue.artifacts_active_quarantine??queue.artifacts_quarantine)} quarantine`:'Ingest is unavailable; its dedicated UI can still fall back to fixture mode.';
     renderAdapters(adapters);renderAttention(queue,ready,adapters,deliveries,people,updates,world,learning);renderActivity(decisions,proposals,events,deliveries,receipts,updates,memory,world,brain);buildNodeModels({master,health,ingest,adapters,ready,people,identity,learning,medical,generation,sandbox,receipts,updates,deliveries,fabric,brain,logic,memory,world});if(activeDrawerNode)openDrawer(activeDrawerNode);
-    $('last-refresh').textContent=new Date().toLocaleTimeString();$('overall').textContent=aggregate;$('overall').dataset.state='degraded';$('overall').className=`pill status-pill ${'warn'}`;if(!quiet)$('message').textContent=`${availableCount} of ${DASHBOARD_SOURCES.length} sampled source responses available. See source evidence and topology for gaps.`;
+    $('last-refresh').textContent=new Date().toLocaleTimeString();$('overall').textContent=aggregate;$('overall').dataset.state=availableCount===DASHBOARD_SOURCES.length?'observed':availableCount?'partial':'unknown';$('overall').className='pill status-pill';if(!quiet)$('message').textContent=`${availableCount} of ${DASHBOARD_SOURCES.length} sampled source responses available. See source evidence and topology for gaps.`;
     renderSourceEvidence();
     }finally{refreshOutstanding--;}
   }
-  async function runHealth(){$('message').textContent='Running Master health check…';try{const x=await post('/api/master/health',{});$('message').textContent=`Master health: ${x.overall||x.run?.status||'complete'}.`;await refresh({quiet:true});}catch(e){$('message').textContent=`Health check failed: ${e.message}`;}}
+  let healthBusy=false;
+  const HEALTH_WAIT_MS=20000;
+  function healthFeedback(state,message){
+    const result=$('health-result'),button=$('health');
+    if(result){result.textContent=message;result.dataset.state=state;}
+    if(button){button.disabled=healthBusy;button.textContent=healthBusy?'Running health…':'Run health';button.setAttribute?.('aria-busy',String(healthBusy));}
+  }
+  function reportedHealthOutcome(x){
+    if(!x||x.ok===false||!['healthy','degraded','failed'].includes(x.overall)||
+       !x.run||typeof x.run.id!=='string'||!x.run.id||x.run.status!==x.overall||
+       !Array.isArray(x.checks)||!x.checks.length||x.checks.length>2000||
+       x.checks.some(c=>!c||c.run_id!==x.run.id||!['pass','warn','fail'].includes(c.status)))return null;
+    const derived=x.checks.some(c=>c.status==='fail')?'failed':x.checks.some(c=>c.status==='warn')?'degraded':'healthy';
+    return derived===x.overall?derived:null;
+  }
+  async function runHealth(){
+    if(healthBusy)return;
+    healthBusy=true;
+    healthFeedback('running','Checking Master health…');
+    let timeout,controller,timedOut=false,refreshAfter=false;
+    try{
+      controller=new AbortController();
+      const request=(async()=>{
+        const response=await fetch('/api/master/health',{method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json'},body:'{}',signal:controller.signal});
+        if(!response.ok)throw Error('health_request_not_confirmed');
+        return response.json();
+      })();
+      const deadline=new Promise((_,reject)=>{
+        timeout=setTimeout(()=>{timedOut=true;controller.abort();reject(Error('health_wait_expired'));},HEALTH_WAIT_MS);
+      });
+      const x=await Promise.race([request,deadline]);
+      const reported=reportedHealthOutcome(x);
+      if(!reported){
+        healthFeedback('unknown','Health response could not be verified. No result inferred.');
+      }else{
+        const outcome=reported.toUpperCase();
+        healthFeedback(reported==='failed'?'failed':reported==='degraded'?'review':'reported',
+          'Master check reported '+outcome+' · '+x.checks.length+' checks. This is not a whole-system health certificate.');
+        refreshAfter=true;
+      }
+    }catch(_){
+      healthFeedback('unknown',timedOut?'Health request timed out; server outcome unknown. Check the latest result before retrying.':
+        'Health check response unavailable; server outcome unknown. No automatic retry.');
+    }finally{
+      if(timeout!==undefined)clearTimeout(timeout);
+      healthBusy=false;
+      const button=$('health');if(button){button.disabled=false;button.textContent='Run health';button.setAttribute?.('aria-busy','false');}
+    }
+    if(refreshAfter&&refreshOutstanding===0&&topologyOutstanding===0)refresh({quiet:true}).catch(()=>{});
+  }
   async function scanIngest(){$('message').textContent='Scanning ingest drop…';try{const x=await post('/api/ingest/scan',{});$('message').textContent=`Ingest scan complete · ${(x.processed||[]).length} processed · ${(x.errors||[]).length} errors.`;await refresh({quiet:true});}catch(e){$('message').textContent=`Ingest scan unavailable: ${e.message}`;}}
   function autoRefreshTick(){
     if(document.hidden||refreshOutstanding>0||topologyOutstanding>0)return;

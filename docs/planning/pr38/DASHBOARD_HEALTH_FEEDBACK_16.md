@@ -1,0 +1,10 @@
+# PR38-16 — Dashboard health presentation and Run health feedback
+
+**Local engineering closure.** Owner reported Tower accepted `b6831fc`, all four Docker containers healthy, but dashboard went stale, most cards read degraded/responding, and Run health appeared to do nothing. Existing source placed health feedback at bottom of long page, had no bounded timeout or duplicate click guard, treated an unvalidated/missing POST result as completion, and labelled observed-response aggregate as degraded. These are presentation/control-feedback issues, not proof of actual service failure.
+
+Repair:
+- Separate response coverage states, review-needed/unknown counts, historical stale cards, unavailable source and recorded updater state; independent topology summary reports verified healthy/unhealthy/unknown observations only when current validated evidence supports it. Never infer whole-system health from 22 sampled responses, or overwrite independent connector trust on stale source aging.
+- Adjacent accessible health status and disabled in-flight button, bound client waiting to 20 seconds, no automatic retry, late/outcome-unknown response not treated as verified. Validate returned run ID, status, matching check rows and consistency with pass/warn/fail aggregate against the existing `server.py` Master health route. No new server endpoint or action; existing explicit click only.
+- Keep terminal feedback independent of manual/quiet refresh; static failure text avoids exposing raw server detail.
+
+Validation: `node --check` passed. 29/29 synthetic JS tests passed on actual dashboard functions (22 unchanged previous source/deployment/review/topology/polling tests, seven new health and accessibility tests). Verified exact original dashboard/HTML and test blobs before changes. No live browser/network requests, actual health run, screenshots or production update. Owner visual and actual Tower health/refresh acceptance is separately pending. Current PR branch remains held pending publication approval.

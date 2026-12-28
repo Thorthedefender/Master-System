@@ -644,3 +644,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-073 locally closed for existing invalid dependency hold and detached filtering (9/9). 28/431 local closures (25 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-074 locally closed for existing three-valued applicability denial (9/9 local tests). 29/431 local closures (26 inherited, 3 new); actual host/owner acceptance pending.
+
+- Carryover PR37-075 locally closed for non-selecting conflict precedence guards (9/9 synthetic); 30/431 local closures (27 inherited, 3 new). Actual host/owner acceptance pending.

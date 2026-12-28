@@ -466,6 +466,12 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
         if job is None:
             raise UploadError("finalized batch receipt has no corresponding job")
         return {"ok":True,"batch_id":batch_id,"job":job,"deduplicated":True}
+    # FINALIZING and FAILED_FINALIZE can mean the downstream source was
+    # accepted before the local completion receipt became durable. Do not
+    # reassemble or repeat an uncertain effect. Preserve all staged bytes
+    # and metadata for explicit recovery review, including unknown states.
+    if metadata.get("state") != "RECEIVING":
+        raise UploadError("folder finalization requires recovery review")
     files_root = root / "files"
     for rel, entry in metadata.get("resumable",{}).items():
         path=files_root/rel

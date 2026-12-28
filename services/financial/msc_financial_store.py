@@ -747,6 +747,8 @@ class FinancialStore:
         source_ref = str(source_ref or "").strip()
         if not person_id or not payee or not source_kind or not source_ref:
             raise ValueError("person_id, payee, source_kind, and source_ref are required")
+        if len(source_ref)>1000:
+            raise ValueError("financial source reference exceeds storage bound")
         if obligation_type not in OBLIGATION_TYPES:
             raise ValueError("unsupported obligation_type")
         currency = _currency(currency)
@@ -754,6 +756,7 @@ class FinancialStore:
         obligation_id = "fin-obligation-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             if account_id:
                 account = c.execute(
                     "SELECT person_id,currency FROM accounts WHERE account_id=?",
@@ -765,6 +768,24 @@ class FinancialStore:
                     raise ValueError("obligation account belongs to a different person")
                 if account["currency"] != currency:
                     raise ValueError("obligation currency must match account currency")
+            existing = c.execute(
+                "SELECT * FROM obligations WHERE source_kind=? AND source_ref=? LIMIT 2",
+                (source_kind,source_ref),
+            ).fetchall()
+            if len(existing)>1:
+                raise ValueError("historical obligation source requires review")
+            if existing:
+                prior=existing[0]
+                required={"person_id":person_id,"account_id":account_id,"payee":payee[:500],
+                    "obligation_type":obligation_type,"amount_minor":amount,"currency":currency,
+                    "cadence":str(cadence)[:120] if cadence else None,
+                    "next_due_at":str(next_due_at) if next_due_at else None,"status":"active"}
+                if (any(prior[key]!=value for key,value in required.items()) or
+                    (metadata is not None and prior["metadata_json"]!=json.dumps(metadata,sort_keys=True,default=str))):
+                    raise ValueError("obligation source conflict; review required")
+                item=dict(prior)
+                item["metadata"]=self._decode(item.pop("metadata_json"))
+                return item
             c.execute(
                 """
                 INSERT INTO obligations(

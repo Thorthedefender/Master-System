@@ -560,3 +560,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-05 continued PARTIAL: labeled page/status controls for bounded returned timeline, accurate total/returned/matching counts, scope refresh clears previous selection. [Receipt](pr38/CALENDAR_TIMELINE_SAMPLE_PAGING_05.md), 34/34 JS fixture checks. Full server paging and repaired native/visual acceptance held. Next independent PR38-06; 1/431 local closures.
 
 - PR38-06 PARTIAL: exact signed integer minor-unit storage, scoped transaction and balance source replay, corrected source history held and atomic repeat handling. [Receipt](pr38/FINANCIAL_MINOR_UNIT_RECEIPTS_06.md), 115/115 selected local tests. Native repaired runtime/authorization, account/obligation criteria pending. 1/431 local closure count.
+
+- PR38-06 continued PARTIAL: obligation source repeat/changed-fact and historical duplicate review; [receipt](pr38/FINANCIAL_OBLIGATION_SOURCE_06.md), 119/119 selected local checks. Native authorization/lifecycle acceptance held. Next independent PR38-07; 1/431 local closures.

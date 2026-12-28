@@ -3,10 +3,13 @@
   const esc=value=>String(value??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state={people:[],financial:null,personId:''};
 
+  class FinancialRequestError extends Error {
+    constructor(status){super("Financial request unavailable");this.status=status;}
+  }
   async function req(url,options={}){
     const response=await fetch(url,{cache:'no-store',...options});
     let payload={};try{payload=await response.json()}catch(_){}
-    if(!response.ok)throw new Error(payload.detail||payload.error||`${response.status} ${response.statusText}`);
+    if(!response.ok)throw new FinancialRequestError(response.status);
     return payload;
   }
   const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -85,6 +88,44 @@
     if(data.accounts?.length)$('txn-currency').value=data.accounts[0].currency||'USD';
   }
 
+  const nonempty=value=>typeof value==='string'&&value.trim().length>0;
+  function validRows(rows,key,limit){
+    if(!Array.isArray(rows)||rows.length>limit)return false;
+    const ids=new Set();
+    for(const row of rows){
+      if(!row||typeof row!=='object'||Array.isArray(row)||!nonempty(row[key])||ids.has(row[key]))return false;
+      ids.add(row[key]);
+    }
+    return true;
+  }
+  function validateIdentity(identity){
+    if(identity?.ok!==true||!validRows(identity.people,'person_id',10000))
+      throw Error('Incomplete identity response');
+  }
+  function validateFinancial(data,personId){
+    const summary=data?.summary;
+    if(data?.ok!==true||data.person_id!==(personId||null)||!summary||
+      !['accounts','transactions','active_obligations'].every(key=>displayCount(summary[key])!=='—')||
+      !validRows(data.accounts,'account_id',200)||!validRows(data.transactions,'transaction_id',200)||
+      !validRows(data.obligations,'obligation_id',200)||
+      summary.accounts!==data.accounts.length||summary.active_obligations!==data.obligations.length||
+      summary.transactions<data.transactions.length||
+      [data.accounts,data.transactions,data.obligations].some(rows=>rows.some(row=>!nonempty(row.person_id)||(personId&&row.person_id!==personId))))
+      throw Error('Incomplete or mismatched financial response');
+    const accounts=new Map(data.accounts.map(a=>[a.account_id,a]));
+    for(const account of data.accounts){
+      if(account.latest_balance!=null &&
+         (typeof account.latest_balance!=='object'||Array.isArray(account.latest_balance)||
+          account.latest_balance.account_id!==account.account_id))
+        throw Error('Mismatched balance source');
+    }
+    for(const txn of data.transactions){
+      const account=accounts.get(txn.account_id);
+      if(!nonempty(txn.account_id)||(account&&account.person_id!==txn.person_id))
+        throw Error('Mismatched transaction scope');
+    }
+  }
+
   let refreshRevision=0;
   function clearScopedView(message){
     state.financial=null;
@@ -102,11 +143,13 @@
     try{
       const identity=await req('/api/identity/state');
       if(!current())return;
-      state.people=identity.people||[];
+      validateIdentity(identity);
+      state.people=identity.people;
       renderPeople();
       const q=personId?`?person_id=${encodeURIComponent(personId)}&limit=200`:'?limit=200';
       const financial=await req('/api/financial/state'+q);
       if(!current())return;
+      validateFinancial(financial,personId);
       state.financial=financial;
       render();
       setStatus('LIVE','good');
@@ -114,8 +157,18 @@
     }catch(error){
       if(!current())return;
       clearScopedView('Selected financial scope unavailable.');
-      setStatus('ERROR','bad');
-      $('message').textContent='Financial Node unavailable: '+error.message;
+      state.people=[];renderPeople();
+      const status=error instanceof FinancialRequestError?error.status:null;
+      if(status===401){
+        setStatus('SESSION REQUIRED','warn');
+        $('message').textContent='Financial session unavailable. Sign in again, then refresh.';
+      }else if(status===403){
+        setStatus('ACCESS HELD','warn');
+        $('message').textContent='Financial access unavailable for the selected scope. Review access, then refresh.';
+      }else{
+        setStatus('ERROR','bad');
+        $('message').textContent='Financial Node unavailable. Refresh to retry.';
+      }
     }
   }
 

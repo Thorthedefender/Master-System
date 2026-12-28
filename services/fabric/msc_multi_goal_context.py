@@ -27,6 +27,8 @@ def eligible_observations(observations):
     return {k:v for k,v in clean.items() if k not in RESERVED}
 
 def inspect(goal,observations,constraints):
+    if type(goal) is not str or not goal.strip() or type(observations) is not dict or type(constraints) is not list:
+        raise ValueError("invalid_multi_goal_metadata")
     if FIELD not in observations:
         return {"schema":SCHEMA,"multiple_goals":False,"contexts":[],"conflicts":[],
             "review_hold":False,"independent_inference_performed":False,"grants_authority":False}
@@ -182,6 +184,8 @@ def infer(goal,observations,constraints,logical,*,verify=False):
 def verify_cycle_goals(cycle):
     expected=inspect(cycle["goal"],cycle["observations"],cycle["constraints"])
     stored=cycle["evidence"]["multi_goal_context"]
+    if type(stored) is not dict:
+        raise ValueError("invalid_multi_goal_receipt")
     if "independent_inference" in stored:
         expected=infer(cycle["goal"],cycle["observations"],cycle["constraints"],cycle["logic"],verify=True)
     if canonical(expected)!=canonical(stored):

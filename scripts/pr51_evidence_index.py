@@ -19,6 +19,11 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "DEPENDENCY_CANDIDATE_20261227.json": "ea931275868b0e6d0ff5005a1638569b9a78f62d",
+    "CONNECTOR_CANDIDATE_LOCK.txt": "0cd8bc8fc52c5cdd3d3a3a0782e2f2d9eb62d39b",
+    "INGEST_CANDIDATE_LOCK.txt": "f926222f88f0c4ef7da45c01f9c89f68b7366f40",
+    "DEPENDENCY_CANDIDATE_EVIDENCE_20261227.json": "8472c6cb771d7ab4f23aebe0468f8f6a909571b1",
+
     "STATIC_INVENTORY_318c1c2.json": "eecc04faa10f279744edadd6531d211606fd6e96",
     "STATIC_INVENTORY_318c1c2_EVIDENCE.json": "97b049d410a001b01a76a6dc636e6718e7f6138b",
 
@@ -42,7 +47,7 @@ EVIDENCE_PINS = {
     "FUNCTIONAL_DELIVERABLE_BATCH_40.md": "ad886934d122710dae03fcd128adcdf70947b1b8",
     "FUNCTIONAL_DELIVERABLE_BATCH_39.md": "d2a8716a07d2a152cda4e9eafe2dc68d44c693df",
     "FUNCTIONAL_DELIVERABLE_BATCH_38.md": "44dcbde536c9c1a60c37bb90d2fbcfd2c954c8d8",
-    "FUNCTIONAL_DELIVERABLE_BATCH_37.md": "a4f09228b060e0f7fab621467de519e615373719",
+    "FUNCTIONAL_DELIVERABLE_BATCH_37.md": "5227417ba7b9388cdba7be4960c8f6118b9a880e",
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": "ddeed425e3e96873926ec30866b56c8d6880529c",
     "FUNCTIONAL_DELIVERABLE_BATCH_35.md": "fd56b4184b6f615282a62eeddbba3e81a8af3cd3",
     "FUNCTIONAL_DELIVERABLE_BATCH_34.md": "b3cf900655567bf5dd5073859b50361ab0e175fb",
@@ -193,9 +198,9 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Actual authenticated backup/restore/incident evidence, source age policy, native browser and host acceptance pending",
     },
     "FUNCTIONAL_DELIVERABLE_BATCH_37.md": {
-        "ids": ("PR37-446",), "new_selected_methods": 6,
-        "prior_methods_rerun": 0, "status": "OFFLINE_DEPENDENCY_SOURCE_REVIEW_PARTIAL",
-        "remaining_gate": "Owner-reviewed exact transitive dependency artifact identities, native candidate/image provenance and activation verification pending",
+        "ids": ("PR37-446",), "new_selected_methods": 19,
+        "prior_methods_rerun": 6, "status": "OFFLINE_DEPENDENCY_CANDIDATE_REVIEW_PARTIAL",
+        "remaining_gate": "Exact candidate wheel/transitive identities and isolated fixtures reviewed; immutable image and publisher build provenance, runtime promotion/service validation and acceptance pending",
     },
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": {
         "ids": ("PR37-015",), "new_selected_methods": 4,
@@ -342,6 +347,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     names += [path for path, _ in RELATED_REPAIRS.values()]
     names += sorted({entry[0] for entry in SUPPLEMENTAL_PARTIAL.values()})
     names += list(FUNCTIONAL_INTEGRATIONS)
+    names += ['DEPENDENCY_CANDIDATE_20261227.json', 'CONNECTOR_CANDIDATE_LOCK.txt', 'INGEST_CANDIDATE_LOCK.txt', 'DEPENDENCY_CANDIDATE_EVIDENCE_20261227.json']
     names += ["STATIC_INVENTORY_02238e3.json", "STATIC_INVENTORY_02238e3_EVIDENCE.json", "STATIC_INVENTORY_318c1c2.json", "STATIC_INVENTORY_318c1c2_EVIDENCE.json"]
     names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md", "TRANSACTION_CLOSURES_BATCH_21.md", "TRANSACTION_CLOSURES_BATCH_22.md", "TRANSACTION_CLOSURES_BATCH_23.md", "TRANSACTION_CLOSURES_BATCH_24.md"]
     return {name: (docs / name).read_bytes() for name in names}

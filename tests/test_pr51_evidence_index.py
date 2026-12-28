@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],179)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],192)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -805,7 +805,7 @@ class EvidenceIndexTests(unittest.TestCase):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-446"]
         self.assertEqual(row["original_status"],"OPEN")
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
-        self.assertEqual(row["functional_integration"]["status"],"OFFLINE_DEPENDENCY_SOURCE_REVIEW_PARTIAL")
+        self.assertEqual(row["functional_integration"]["status"],"OFFLINE_DEPENDENCY_CANDIDATE_REVIEW_PARTIAL")
 
     def test_changed_functional_integration_evidence_rejected(self):
         self.assert_rejected(self.modify("FUNCTIONAL_DELIVERABLE_BATCH_30.md", b"PR37-382", b"PR37-999"))
@@ -949,6 +949,26 @@ class EvidenceIndexTests(unittest.TestCase):
         inputs = dict(self.inputs)
         inputs["REPAIR_BATCH_03.md"] = b"Unrelated report"
         self.assert_rejected(inputs)
+
+
+    def test_dependency_candidate_locks_and_evidence_remain_pending(self):
+        import hashlib
+        raw=self.inputs["DEPENDENCY_CANDIDATE_20261227.json"]
+        manifest=json.loads(raw)
+        proof=json.loads(self.inputs["DEPENDENCY_CANDIDATE_EVIDENCE_20261227.json"])
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),proof["candidate_manifest_sha256"])
+        for lane, name in (("connector","CONNECTOR_CANDIDATE_LOCK.txt"),("ingest","INGEST_CANDIDATE_LOCK.txt")):
+            packages=manifest["lanes"][lane]["packages"]
+            expected="".join(f"{p['name']}=={p['version']} --hash=sha256:{p['sha256']}\n" for p in packages)
+            self.assertEqual(self.inputs[name].decode(),expected)
+        self.assertEqual(proof["review"]["status"],"candidate_bytes_metadata_verified")
+        self.assertEqual(len(proof["review"]["packages"]),5)
+        self.assertFalse(proof["review"]["artifact_build_provenance_verified"])
+        self.assertFalse(proof["review"]["base_image_identity_verified"])
+        self.assertFalse(proof["runtime_requirements_changed"])
+        self.assertFalse(proof["activation_authorized"])
+        row=INDEX.build_index(self.inputs)["transactions"]["PR37-446"]
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
 
 
 if __name__ == "__main__":

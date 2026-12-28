@@ -592,3 +592,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-15 PARTIAL: combined acceptance witness verified all 44 changed executable/source/test blobs and 45 exact selected test files, reran 187 native-store/in-memory adapter + 6 scanner + 63 JS tests, all passed. [receipt](pr38/LOCAL_ACCEPTANCE_SWEEP_15.md). Actual runtime, UI/native/host workflows and 415 inherited items remain pending; no branch publication or CI. 3/431 local closures, 13 new partial, 415 inherited unfinished.
 
 - Carryover implementation tracking: [CARRYOVER_PROGRESS.md](pr38/CARRYOVER_PROGRESS.md). The original 415-item snapshot is preserved. PR37-002 improved locally, native persistence still pending; 3/431 local closures unchanged.
+
+- Carryover PR37-005 locally closed after actual arbiter fixture race and strict metadata repairs, 5/5. PR37-002/003 remain partial. 4/431 local engineering closures; original 415 inherited snapshot remains intact (one now locally closed, formal acceptance pending).

@@ -17,6 +17,7 @@ from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
 from services.financial.msc_financial_forecast import forecast_window, project_due_dates, MAX_ROWS
+from services.financial.msc_financial_balance_review import select_observation, MAX_BALANCE_OBSERVATIONS
 from services.financial.msc_financial_reconciliation import clean_statement, project_statement, project_transfer_pair
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
@@ -1134,6 +1135,7 @@ class FinancialStore:
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         with self.connect() as c:
+            c.execute("BEGIN")
             where = ""
             args: list[Any] = []
             if person_id:
@@ -1146,20 +1148,24 @@ class FinancialStore:
             ).fetchall():
                 item = dict(row)
                 item["metadata"] = self._decode(item.pop("metadata_json"))
-                balance = c.execute(
-                    """
-                    SELECT * FROM balance_snapshots
-                    WHERE account_id=?
-                    ORDER BY observed_at DESC,snapshot_id DESC LIMIT 1
-                    """,
-                    (item["account_id"],),
-                ).fetchone()
+                observations = c.execute(
+                    "SELECT snapshot_id,observed_at,balance_minor,available_minor,currency,source_kind,source_ref "
+                    "FROM balance_snapshots WHERE account_id=? LIMIT ?",
+                    (item["account_id"],MAX_BALANCE_OBSERVATIONS+1),
+                ).fetchall()
+                status, selected_id = select_observation(observations, item["currency"])
                 item["latest_balance"] = None
-                if balance is not None:
-                    item["latest_balance"] = dict(balance)
-                    item["latest_balance"]["metadata"] = self._decode(
-                        item["latest_balance"].pop("metadata_json")
-                    )
+                item["latest_balance_status"] = status
+                if selected_id is not None:
+                    balance = c.execute(
+                        "SELECT * FROM balance_snapshots WHERE account_id=? AND snapshot_id=?",
+                        (item["account_id"], selected_id),
+                    ).fetchone()
+                    if balance is None:
+                        item["latest_balance_status"] = "held_invalid_observation"
+                    else:
+                        item["latest_balance"] = dict(balance)
+                        item["latest_balance"]["metadata"] = self._decode(item["latest_balance"].pop("metadata_json"))
                 accounts.append(item)
 
             account_ids = [item["account_id"] for item in accounts]

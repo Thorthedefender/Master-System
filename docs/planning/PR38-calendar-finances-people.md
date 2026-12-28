@@ -638,3 +638,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-070 locally closed for existing bounded opposing evidence review and inconsistent-receipt hold (9/9). 25/431 local closures (22 inherited, 3 new); native/host/owner acceptance pending.
 
 - Carryover PR37-071 locally closed for same-context non-selecting alternative comparisons and incomplete evidence hold (9/9). 26/431 local closures (23 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- Carryover PR37-072 locally closed for existing structured causal hold and malformed-projection guards (9/9). 27/431 local closures (24 inherited, 3 new); actual native/host/owner acceptance pending.

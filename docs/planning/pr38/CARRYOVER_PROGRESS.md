@@ -75,3 +75,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-070 | Validation pending | LOCAL ENGINEERING CLOSED (retained opposing evidence review only) | [Counterexample receipt hold](CARRYOVER_070_COUNTEREXAMPLE_RECEIPT.md); 9/9 pure checks, native handoff pending. |
 
 | PR37-071 | Validation pending | LOCAL ENGINEERING CLOSED (non-selecting alternatives review) | [Alternative receipt holds](CARRYOVER_071_ALTERNATIVE_RECEIPT.md); 9/9 pure checks, native handoff pending. |
+
+| PR37-072 | Validation pending | LOCAL ENGINEERING CLOSED (structured causal hold) | [Causal projection denials](CARRYOVER_072_CAUSAL_PROJECTION_DENIALS.md); 9/9 pure fixtures, native handoff pending. |

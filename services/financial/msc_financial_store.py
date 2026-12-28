@@ -869,6 +869,49 @@ class FinancialStore:
                 values.append(dict(row))
         return project_transfer_pair(*values,max_days=max_days)
 
+    def retire_reviewed_obligation(self, *, person_id: str, obligation_id: str,
+                                   expected_updated_at: str, review_ref: str,
+                                   actor: str = "owner") -> dict[str, Any]:
+        """End a selected recorded obligation after explicit local review.
+
+        This only retires a database record; no subscription or payment is
+        cancelled with an outside service. Historical facts remain intact.
+        """
+        for value in (person_id,obligation_id,expected_updated_at,review_ref):
+            if type(value) is not str or not value.strip() or len(value)>240:
+                raise ValueError("explicit obligation review identity required")
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            prior=c.execute("SELECT * FROM obligations WHERE obligation_id=? AND person_id=?",
+                            (obligation_id,person_id)).fetchone()
+            if prior is None:
+                raise KeyError("selected obligation unavailable")
+            if prior["status"]=="ended":
+                receipt=c.execute("SELECT payload_json FROM financial_events WHERE "
+                    "entity_type='obligation' AND entity_id=? AND event_type='OBLIGATION_RETIRED' "
+                    "ORDER BY seq DESC LIMIT 1",(obligation_id,)).fetchone()
+                expected={"person_id":person_id,"previous_updated_at":expected_updated_at,
+                          "review_ref":review_ref}
+                if receipt is None or self._decode(receipt["payload_json"])!=expected:
+                    raise ValueError("existing retirement requires review")
+                row=prior
+            else:
+                if prior["status"] not in {"active","paused"} or prior["updated_at"]!=expected_updated_at:
+                    raise ValueError("obligation review is stale or unavailable")
+                ts=now()
+                result=c.execute("UPDATE obligations SET status='ended',updated_at=? "
+                    "WHERE obligation_id=? AND person_id=? AND updated_at=?",
+                    (ts,obligation_id,person_id,expected_updated_at))
+                if result.rowcount!=1:
+                    raise ValueError("obligation review is stale")
+                self._event(c,"OBLIGATION_RETIRED","obligation",obligation_id,actor=actor,
+                            payload={"person_id":person_id,"previous_updated_at":expected_updated_at,
+                                     "review_ref":review_ref})
+                row=c.execute("SELECT * FROM obligations WHERE obligation_id=?",(obligation_id,)).fetchone()
+        item=dict(row)
+        item["metadata"]=self._decode(item.pop("metadata_json"))
+        return item
+
     def record_budget_proposal(self, *, person_id: str, proposal_id: str,
                                currency: str, period: str, amount_minor: int,
                                source_ref: str, category_id: str | None = None,

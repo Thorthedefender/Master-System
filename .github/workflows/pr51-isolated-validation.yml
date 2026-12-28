@@ -1,6 +1,6 @@
 name: PR51 isolated validation (one-shot)
 
-# Owner-approved one-time hosted validation. The exact prior head plus
+# Owner-approved Dec 27 one-time hosted validation, isolated test and syntax-only scope. The exact prior head plus
 # workflow-only commit check prevent this from becoming a general CI trigger.
 # No workflow_dispatch, pull_request, schedule, deploy, or self-hosted job.
 on:
@@ -16,11 +16,11 @@ permissions:
 jobs:
   isolated-fixtures:
     name: PR51 pinned offline fixtures and evidence reconciliation
-    if: github.ref == 'refs/heads/pr37-unfinished-deliverables-follow-up' && github.event.before == '38cc8adc0072332bcce96affa5fa7327a35d5f33'
+    if: github.ref == 'refs/heads/pr37-unfinished-deliverables-follow-up' && github.event.before == '63e337c4c3ced356ed2d0737a7b231e36e4f4958'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      EXPECTED_PARENT: '38cc8adc0072332bcce96affa5fa7327a35d5f33'
+      EXPECTED_PARENT: '63e337c4c3ced356ed2d0737a7b231e36e4f4958'
       PYTHONDONTWRITEBYTECODE: '1'
       PYTHONPATH: tests
     steps:
@@ -50,7 +50,7 @@ jobs:
           def guard(event, args):
               runtime = ("server", "server_runtime", "server_integrated", "server_attention_integrated")
               if event.startswith(("socket.", "subprocess.", "os.exec", "os.spawn", "os.system")) or (
-                      event == "import" and args[0].split(".")[0] in runtime):
+                      event == "import" and (args[0].split(".")[0] in runtime or args[0].startswith(("services.fabric.", "services.cognitive.", "services.agent.")))):
                   violations.append(event)
                   raise RuntimeError("Forbidden fixture effect")
           sys.addaudithook(guard)
@@ -83,7 +83,39 @@ jobs:
               print(*row)
           count = sum(row[1] for row in results)
           print("Total:", count, "forbidden effects:", len(violations))
-          ok = (len(results) == len(modules) and count == 205 and not violations
+          ok = (len(results) == len(modules) and count == 217 and not violations
                 and all(row[1] > 0 and not any(row[2:]) for row in results))
           raise SystemExit(0 if ok else 1)
           PY
+
+      - name: Parse four reviewed PowerShell files without running them
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paths = @(
+            'ops/auto-update/check-main.ps1',
+            'ops/auto-update/deploy-main.ps1',
+            'ops/auto-update/install-pull-checker.ps1',
+            'ops/auto-update/stage-client-artifact.ps1'
+          )
+          $failures = 0
+          foreach ($path in $paths) {
+            $file = Join-Path $env:GITHUB_WORKSPACE $path
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              Write-Output "HELD: $path (source missing)"
+              $failures++
+              continue
+            }
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -ne 0) {
+              Write-Output "FAILED: $path (syntax errors: $($errors.Count))"
+              $failures++
+            } else {
+              Write-Output "PASSED: $path (syntax only; not executed)"
+            }
+          }
+          Write-Output "PowerShell syntax checks: $($paths.Count - $failures)/$($paths.Count) passed; scripts executed: 0"
+          if ($failures -ne 0) { exit 1 }

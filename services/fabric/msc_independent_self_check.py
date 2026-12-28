@@ -61,7 +61,10 @@ def assess(cycle):
     _,relationship=split_relationship_claims(cleaned)
     equal(cycle["identity_grounding"],identity,"identity")
     equal(cycle["relationship_grounding"],relationship,"relationship")
-    gaps=set(manifest["gaps"])
+    raw_gaps=manifest["gaps"]
+    if type(raw_gaps) is not list or any(type(gap) is not str or not gap for gap in raw_gaps):
+        raise ValueError("independent_self_check_invalid_gaps")
+    gaps=set(raw_gaps)
     for receipt,gap in HOLDS.items():
         flag=ev[receipt]["review_hold"]
         if type(flag) is not bool:
@@ -72,7 +75,11 @@ def assess(cycle):
     information=missing_information(manifest={**manifest,"gaps":sorted(gaps)},observations=obs,
         claim_receipt=claims,identity=identity,relationship=relationship)
     equal(ev["missing_information"],information,"missing_information")
-    world_error=max(0.0,min(1.0,float(cycle["world_context"]["summary"].get("average_prediction_error") or 0.0)))
+    world_error=cycle["world_context"]["summary"].get("average_prediction_error")
+    if world_error is None:
+        world_error=0.0
+    if type(world_error) not in (int,float) or not 0<=world_error<=1:
+        raise ValueError("independent_self_check_invalid_world_error")
     initial=initial_support(cycle["memory_recall"],cycle["associative_reasoning"],world_error)
     claim_gaps=list(manifest["gaps"])
     if information["prerequisites_unresolved"]:

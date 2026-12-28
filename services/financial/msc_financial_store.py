@@ -53,16 +53,16 @@ def _currency(value: str) -> str:
 
 
 def _minor(value: Any, name: str = "amount_minor") -> int:
-    if isinstance(value, bool):
+    # Keep exact integers and explicit integer strings for existing imports;
+    # never infer an integer from a float, Decimal fraction or arbitrary object.
+    if type(value) is int:
+        amount = value
+    elif type(value) is str and re.fullmatch(r"[+-]?[0-9]{1,19}", value.strip()):
+        amount = int(value.strip())
+    else:
         raise ValueError(f"{name} must be an integer minor-unit amount")
-    try:
-        amount = int(value)
-    except (TypeError, ValueError):
-        raise ValueError(f"{name} must be an integer minor-unit amount")
-    if isinstance(value, float) and value != amount:
-        raise ValueError(
-            f"{name} must be an integer minor-unit amount; floating point fractions are not allowed"
-        )
+    if not -(2**63) <= amount <= 2**63-1:
+        raise ValueError(f"{name} must be an integer minor-unit amount within storage bounds")
     return amount
 
 
@@ -497,6 +497,8 @@ class FinancialStore:
             raise ValueError(
                 "occurred_at, description, source_kind, and source_ref are required"
             )
+        if len(source_ref)>1000:
+            raise ValueError("financial source reference exceeds storage bound")
         if transaction_type not in TRANSACTION_TYPES:
             raise ValueError("unsupported transaction_type")
         if status not in TRANSACTION_STATUSES:
@@ -510,6 +512,7 @@ class FinancialStore:
         ts = now()
 
         with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             account = c.execute(
                 "SELECT currency FROM accounts WHERE account_id=?",
                 (account_id,),
@@ -528,6 +531,37 @@ class FinancialStore:
                 (category_id,),
             ).fetchone() is None:
                 raise KeyError(category_id)
+            existing = c.execute(
+                """
+                SELECT * FROM transactions
+                WHERE source_kind=? AND source_ref=? AND status!='superseded'
+                """,
+                (source_kind, source_ref),
+            ).fetchone()
+            if existing is not None:
+                required = {"account_id":account_id, "occurred_at":occurred_at,
+                    "amount_minor":amount_minor, "currency":currency, "description":description[:1000],
+                    "transaction_type":transaction_type,"status":status,"supersedes_id":supersedes_id}
+                # Legacy source replays can omit enrichment fields. Omission
+                # preserves the stored evidence; a supplied conflicting value
+                # requires separate review and is never an update.
+                optional = {"posted_at":str(posted_at).strip() if posted_at else None,
+                    "merchant_id":merchant_id,"category_id":category_id,
+                    "source_sha256":str(source_sha256).lower()[:128] if source_sha256 else None,
+                    "metadata_json":json.dumps(metadata,sort_keys=True,default=str) if metadata is not None else None}
+                if (any(existing[key]!=value for key,value in required.items())
+                        or any(value is not None and existing[key]!=value for key,value in optional.items())):
+                    raise ValueError("financial transaction source conflict; review required")
+                item = dict(existing)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                item["deduplicated"] = True
+                return item
+            if c.execute(
+                "SELECT 1 FROM transactions WHERE source_kind=? AND source_ref=? AND status='superseded' LIMIT 1",
+                (source_kind,source_ref),
+            ).fetchone() is not None:
+                raise ValueError("historical financial source requires review")
+
             if supersedes_id:
                 old = c.execute(
                     """
@@ -544,19 +578,6 @@ class FinancialStore:
                     )
                 if old["status"] == "superseded":
                     raise ValueError("transaction is already superseded")
-
-            existing = c.execute(
-                """
-                SELECT * FROM transactions
-                WHERE source_kind=? AND source_ref=? AND status!='superseded'
-                """,
-                (source_kind, source_ref),
-            ).fetchone()
-            if existing is not None:
-                item = dict(existing)
-                item["metadata"] = self._decode(item.pop("metadata_json"))
-                item["deduplicated"] = True
-                return item
 
             c.execute(
                 """
@@ -639,9 +660,12 @@ class FinancialStore:
         source_ref = str(source_ref or "").strip()
         if not observed_at or not source_kind or not source_ref:
             raise ValueError("observed_at, source_kind, and source_ref are required")
+        if len(source_ref)>1000:
+            raise ValueError("financial source reference exceeds storage bound")
         snapshot_id = "fin-bal-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             account = c.execute(
                 "SELECT currency FROM accounts WHERE account_id=?",
                 (account_id,),
@@ -655,6 +679,14 @@ class FinancialStore:
                 (source_kind, source_ref),
             ).fetchone()
             if existing is not None:
+                required = {"account_id":account_id,"balance_minor":balance_minor,
+                    "currency":currency,"observed_at":observed_at}
+                optional = {"available_minor":available,
+                    "source_sha256":str(source_sha256).lower()[:128] if source_sha256 else None,
+                    "metadata_json":json.dumps(metadata,sort_keys=True,default=str) if metadata is not None else None}
+                if (any(existing[key]!=value for key,value in required.items())
+                        or any(value is not None and existing[key]!=value for key,value in optional.items())):
+                    raise ValueError("financial balance source conflict; review required")
                 item = dict(existing)
                 item["metadata"] = self._decode(item.pop("metadata_json"))
                 item["deduplicated"] = True

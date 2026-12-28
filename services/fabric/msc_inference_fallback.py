@@ -15,6 +15,10 @@ def negotiate(*,primary,fallback,available,goal,observations,constraints,run_id,
             or fallback not in ("",NATIVE) or (fallback and fallback==primary)
             or type(available) is not bool or type(scoped) is not bool):
         raise ContextHold(["invalid_reasoning_fallback_configuration"])
+    if (type(goal) is not str or not goal.strip() or type(observations) is not dict
+            or type(constraints) is not list or any(type(item) is not str for item in constraints)
+            or type(run_id) is not str or not 1<=len(run_id)<=256 or not run_id.strip()):
+        raise ContextHold(["invalid_reasoning_fallback_request"])
     request={"goal":goal,"observations":observations,"constraints":constraints,"run_id":run_id}
     contract={"request_sha256":digest(request),"scope":"legacy-shared","scope_admission_checked":scoped,
               "source_lanes":list(SOURCE_LANES),"budget":dict(NATIVE_BUDGET),
@@ -45,7 +49,16 @@ def configured_fallback(logic,**request):
 
 def verify_cycle_fallback(cycle):
     ev=cycle["evidence"]
-    saved=ev["inference_fallback"]
+    saved=ev.get("inference_fallback")
+    if (type(saved) is not dict or saved.get("schema")!=SCHEMA
+            or saved.get("phase")!="before_inference" or saved.get("post_failure_retry_allowed") is not False
+            or saved.get("grants_authority") is not False
+            or type(saved.get("primary")) is not str or type(saved.get("configured_fallback")) is not str
+            or type(saved.get("contract")) is not dict
+            or saved["contract"].get("external_dispatch_allowed") is not False
+            or saved["contract"].get("grants_authority") is not False
+            or saved.get("contract_sha256")!=digest(saved["contract"])):
+        raise ValueError("inference_fallback_receipt_mismatch")
     selection,expected=negotiate(primary=saved["primary"],fallback=saved["configured_fallback"],available=True,
         goal=cycle["goal"],observations=cycle["observations"],constraints=cycle["constraints"],
         run_id=cycle["runtime_context"]["run_id"],scoped=cycle["context_manifest"]["scope_admission_checked"])

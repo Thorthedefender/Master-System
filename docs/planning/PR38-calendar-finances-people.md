@@ -662,3 +662,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-082 locally closed for existing imported-context data-only boundary and bounded projection validation (9/9). 37/431 local closures (34 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-083 locally closed for existing review-only model proposal request binding and denial (9/9 pure). 38/431 local closures (35 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- Carryover PR37-084 locally closed for existing configured model selection and exact non-authorizing binding (9/9). 39/431 local closures (36 inherited, 3 new); native/host/owner acceptance pending.

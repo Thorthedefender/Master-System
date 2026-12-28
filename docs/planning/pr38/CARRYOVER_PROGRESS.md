@@ -89,3 +89,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-077 | Validation pending | LOCAL ENGINEERING CLOSED (explicit deterministic hard-constraint hold) | [Constraint input denials](CARRYOVER_077_CONSTRAINT_INPUT_DENIALS.md); 9/9 pure checks, native projection pending. |
 
 | PR37-078 | Validation pending | LOCAL ENGINEERING CLOSED (exact numerical comparison) | [Numeric input denial](CARRYOVER_078_NUMERIC_INPUT_DENIALS.md); 10/10 pure checks, actual native consumer pending. |
+
+| PR37-079 | Validation pending | LOCAL ENGINEERING CLOSED (exact temporal order/duration) | [Temporal input denials](CARRYOVER_079_TEMPORAL_INPUT_DENIALS.md); 11/11 pure checks, native consumer pending. |

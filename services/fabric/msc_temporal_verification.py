@@ -15,6 +15,8 @@ ZONE=re.compile(r"[A-Za-z0-9_+/-]{1,100}")
 
 def instant(value):
     if type(value) is str and OFFSET.fullmatch(value):
+        if not value.endswith("Z") and (int(value[-5:-3])>23 or int(value[-2:])>59):
+            raise Unverified("invalid_utc_offset")
         if value.endswith("-00:00"):
             raise Unverified("unknown_utc_offset")
         return datetime.fromisoformat(value.replace("Z","+00:00")).astimezone(timezone.utc)
@@ -74,6 +76,8 @@ def evaluate(spec,facts):
     return elapsed>=0 and actual==elapsed,details
 
 def check(observations,facts):
+    if type(observations) is not dict or type(facts) is not dict:
+        raise ValueError("invalid_temporal_projection")
     specs=observations.get(FIELD,[])
     original=digest(specs)
     if type(specs) is not list or len(specs)>MAX_CHECKS or (FIELD in observations and not specs):

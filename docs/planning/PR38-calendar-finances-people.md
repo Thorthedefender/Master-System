@@ -24,7 +24,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 
 | ID | Objective | Engineering deliverable | Minimum acceptance and failure proof | Status |
 |---|---|---|---|---|
-| PR38-01 | Baseline and inventory | Pin accepted PR37 input; enumerate routes, API handlers, tables, schemas, UI state, and tests for each node. | Emit deterministic inventory and reproduce at least one fixture path per node; stale or mismatched source stops work. | OPEN |
+| PR38-01 | Baseline and inventory | Pin accepted PR37 input; enumerate routes, API handlers, tables, schemas, UI state, and tests for each node. | Emit deterministic inventory and reproduce at least one fixture path per node; stale or mismatched source stops work. | LOCAL ENGINEERING BASELINE READY ([receipt](pr38/BASELINE_RECEIPT_01.md)); formal acceptance pending |
 | PR38-02 | Calendar candidate lifecycle | Preserve provenance and explicit owner/person authorization on extracted dates, candidate review, and event creation. | Synthetic duplicate source/review replay yields one event; wrong person, stale revision, revoked grant and conflicting approval deny. | OPEN |
 | PR38-03 | Temporal normalization | Support explicit time zone, all-day, local time ambiguity, recurrence expansion and bounded windows without silently guessing unclear dates. | DST gap/fold, overnight, leap day and malformed recurrence tests; ambiguous time remains held for review. | OPEN |
 | PR38-04 | Calendar corrections and dependencies | Keep superseded event lineage, reminders and dependencies separate; handle cancellation and conflicts with reversible preview. | Original event remains readable; stale edit and dependency cycle deny; no reminder or invitation sent during tests. | OPEN |
@@ -45,7 +45,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 ## Execution and evidence rules
 
 - Start with a verified accepted upstream baseline and source inventory. Retain exact branch/commit/tree and each declared test entrypoint; identify any mismatch as a blocker rather than overwriting branch history.
-- Work in small cohesive implementation commits in this existing PR. Use local unit, integration and fault tests first; include positive, denial, interrupted/retry and recovery cases. All planned items, including PR38-16, are OPEN; an implementation submission is not formal product or host acceptance.
+- Work in small cohesive implementation commits in this existing PR. Use local unit, integration and fault tests first; include positive, denial, interrupted/retry and recovery cases. All planned items begin OPEN; an implementation submission is not formal product or host acceptance.
 - For each item record source/receipt pins, changed paths, actual local command and result, unresolved scope, impact, rollback and owner decision required if any. No placeholders marked complete. Update the existing status table only with evidence.
 - Separate actual physical/live-system acceptance and deployment. Never dispatch or knowingly trigger GitHub Actions absent separate approval; do not change workflow triggers as a workaround. Any destructive, real-data, external communication, financial, production, or release-affecting action needs independent explicit authorization.
 
@@ -60,7 +60,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 
 ## Final scope — 2026-12-28 (expanded at owner direction)
 
-**Baseline:** parent main `b6831fc7b47502171a35ae302330f91b7bc10aec`, PR38 merge `1ef3efa1e72ef1fbfd00a5d790750b64f43e7355`, [PR38 CI #1796](https://github.com/Thorthedefender/Master-System/actions/runs/52254748651) passed. Tower owner acceptance covered deployed SHA, four container health checks and 22 observed API responses, not PR38 functionality. Existing route contracts are the starting point, not proof the functions operate. Scope is 16 PR38 objectives with four concrete work packages per objective (64 subordinate packages), **plus all 415 outstanding inherited PR37/PR51 deliverables**: 431 individually tracked parent items. The 16 PR38 objectives are OPEN; inherited dispositions remain 239 Open, 101 Partial and 75 Validation pending as of the pinned snapshot. No placeholder or duplicate closure. The owner explicitly directed full carryover on 2026-12-28 at 02:24 CST.
+**Baseline:** parent main `b6831fc7b47502171a35ae302330f91b7bc10aec`, PR38 merge `1ef3efa1e72ef1fbfd00a5d790750b64f43e7355`, [PR38 CI #1796](https://github.com/Thorthedefender/Master-System/actions/runs/52254748651) passed. Tower owner acceptance covered deployed SHA, four container health checks and 22 observed API responses, not PR38 functionality. Existing route contracts are the starting point, not proof the functions operate. Scope is 16 PR38 objectives with four concrete work packages per objective (64 subordinate packages), **plus all 415 outstanding inherited PR37/PR51 deliverables**: 431 individually tracked parent items. At scope freeze the 16 PR38 objectives were OPEN; inherited dispositions remain 239 Open, 101 Partial and 75 Validation pending as of the pinned snapshot. No placeholder or duplicate closure. The owner explicitly directed full carryover on 2026-12-28 at 02:24 CST.
 
 | Transaction | Four implementation/acceptance packages (A–D, work sequentially within each transaction) |
 |---|---|
@@ -531,3 +531,8 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 | PR37-498 | Live Master acceptance | Open |
 | PR37-499 | Residual gap review | Open |
 | PR37-500 | Final owner acceptance | Open |
+
+
+## Progress ledger (local engineering, not formal acceptance)
+
+- PR38-01: baseline inventory and fixture witness complete locally; 34 exact input pins, 22 store fixtures locally, six inventory tests, three JS syntax checks and 31 existing hosted baseline store/runtime tests. See [receipt](pr38/BASELINE_RECEIPT_01.md). Formal owner acceptance pending. 1/431 local engineering closures; other 430 parent transactions unchanged.

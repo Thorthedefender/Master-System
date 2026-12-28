@@ -45,3 +45,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-055 | Validation pending | LOCAL ENGINEERING CLOSED (World temporal store) | [Historical projection integrity](CARRYOVER_055_TEMPORAL_INTEGRITY.md); 10/10 native synthetic store checks. Actual host acceptance pending. |
 
 | PR37-056 | Validation pending | LOCAL ENGINEERING CLOSED (negative identity grounding) | [Structured claim boundary](CARRYOVER_056_IDENTITY_GROUNDING.md); 7/7 native synthetic tests. Actual scoped identity use/owner acceptance separate. |
+
+| PR37-057 | Validation pending | LOCAL ENGINEERING CLOSED (declared technical edge and negative grounding) | [Relationship claim boundaries](CARRYOVER_057_RELATIONSHIP_GROUNDING.md); 8/8 selected synthetic checks; broader native world context test still held. |

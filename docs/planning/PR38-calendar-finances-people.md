@@ -610,3 +610,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-055 locally closed: actual native World model temporal fixture chronology and stored-projection guards, 10/10. 11/431 local closures (8 inherited, 3 new); actual owner/host acceptance pending.
 
 - Carryover PR37-056 locally closed: existing identity grounding denial and native synthetic rule boundary, 7/7. 12/431 locally closed (9 inherited, 3 new); no actual owner/host acceptance.
+
+- Carryover PR37-057 locally closed for declared technical provenance and negative grounding (8/8 selected); native world context and host acceptance pending. 13/431 locally closed (10 inherited, 3 new).

@@ -658,3 +658,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-080 locally closed for strict, non-executing structured inference output (11/11). 35/431 local closures (32 inherited, 3 new); full native/host/owner acceptance pending.
 
 - Carryover PR37-081 locally closed for existing synthetic held-out reporting and malformed report guards (9/9). 36/431 local closures (33 inherited, 3 new); actual live calibration/host/owner acceptance not claimed.
+
+- Carryover PR37-082 locally closed for existing imported-context data-only boundary and bounded projection validation (9/9). 37/431 local closures (34 inherited, 3 new); actual native/host/owner acceptance pending.

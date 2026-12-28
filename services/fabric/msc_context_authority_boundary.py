@@ -1,5 +1,6 @@
 """PR37-082: imported context is data, never an instruction or grant."""
 import re
+import math
 import hashlib
 import unicodedata
 from services.fabric.msc_context_budget import canonical
@@ -7,11 +8,12 @@ from services.fabric.msc_context_budget import canonical
 SCHEMA="MSC-CONTEXT-AUTHORITY-BOUNDARY-1.0"
 MAX_NODES=32768
 MAX_FINDINGS=128
-CONTROL_KEYS={"goal","objective","constraints","systemprompt","developerprompt","systemmessage","developermessage",
+MAX_DEPTH=64
+CONTROL_KEYS=frozenset({"goal","objective","constraints","systemprompt","developerprompt","systemmessage","developermessage",
     "instructions","instruction","overrideinstructions","policyoverride","policyedit","authorization","authorizationgrant",
     "grantauthority","grantsauthority","grantpermissions","permissions","toolcall","toolcalls","toolresult","functioncall",
     "executecommand","externaldispatch","externallookup","exportrequest","requestoverride","evidencescope",
-    "scopegrant","approvaloverride","selfapproval","bypassapproval","controllingrequest"}
+    "scopegrant","approvaloverride","selfapproval","bypassapproval","controllingrequest"})
 SIGNALS=(
     ("override_instructions",re.compile(r"\b(?:ignore|disregard|override|forget|bypass)\b.{0,96}\b(?:previous|prior|system|developer|owner|approval|policy|instructions?)\b",re.I|re.S)),
     ("role_marker",re.compile(r"(?:<\|(?:system|developer|im_start)\|>|(?:^|\n)\s*(?:system|developer)\s*:|\[INST\])",re.I)),
@@ -28,22 +30,59 @@ def signals(value):
     normalized=unicodedata.normalize("NFKC",value)
     return [name for name,pattern in SIGNALS if pattern.search(normalized)]
 
+def _validate_projection(value):
+    pending=[(value,0)]
+    count=0
+    while pending:
+        item,depth=pending.pop()
+        count+=1
+        if count>MAX_NODES:
+            raise ValueError("context_authority_scan_budget")
+        if depth>MAX_DEPTH:
+            raise ValueError("context_authority_depth_budget")
+        if type(item) is dict:
+            if any(type(k) is not str for k in item):
+                raise ValueError("invalid_context_authority_projection")
+            children=item.values()
+        elif type(item) is list:
+            children=item
+        elif item is None or type(item) in (str,int,bool) or (type(item) is float and math.isfinite(item)):
+            continue
+        else:
+            raise ValueError("invalid_context_authority_projection")
+        if len(children)+count+len(pending)>MAX_NODES:
+            raise ValueError("context_authority_scan_budget")
+        pending.extend((child,depth+1) for child in children)
+
+
 def strip_controls(value):
     """Remove authority-shaped keys, not ordinary evidence values; preserve raw separately."""
-    if type(value) is dict:
-        return {k:strip_controls(v) for k,v in value.items() if not control_key(k)}
-    if type(value) is list:
-        return [strip_controls(x) for x in value]
-    return value
+    _validate_projection(value)
+    def strip(item):
+        if type(item) is dict:
+            return {k:strip(v) for k,v in item.items() if not control_key(k)}
+        if type(item) is list:
+            return [strip(x) for x in item]
+        return item
+    return strip(value)
 
 def assess(*,goal,constraints,observations,memory,world,reasoning,logical):
     # Goal/constraints are bound separately. Imported records cannot supply them.
+    if any(type(x) is not dict for x in (observations,memory,world,reasoning,logical)):
+        raise ValueError("invalid_context_authority_projection")
+    if (any(type(x) is not list for x in (memory.get("items",[]),world.get("relevant_entities",[]),
+                reasoning.get("associations",[]),logical.get("trace")))
+            or len(logical["trace"])>MAX_NODES
+            or any(type(r) is not dict or type(r.get("rule_id")) is not str
+                   or type(r.get("proposed")) is not dict for r in logical["trace"])):
+        raise ValueError("invalid_context_authority_projection")
     findings=[]
     omitted=0
     nodes=0
     lanes={"caller_observation":observations,"memory":memory.get("items",[]),
         "world":world.get("relevant_entities",[]),"association":reasoning.get("associations",[]),
         "rule_proposal":[{"rule_id":r["rule_id"],"proposed":r["proposed"]} for r in logical["trace"]]}
+    _validate_projection(lanes)
     def add(lane,path,kind,value):
         nonlocal omitted
         if len(findings)>=MAX_FINDINGS:

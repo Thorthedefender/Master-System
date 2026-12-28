@@ -95,3 +95,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-080 | Validation pending | LOCAL ENGINEERING CLOSED (strict non-executing output) | [Structured inference denials](CARRYOVER_080_STRUCTURED_INFERENCE_DENIALS.md); 11/11 pure tests, prior missing-information fixture updated to canonical producer; assertions unchanged. |
 
 | PR37-081 | Validation pending | LOCAL ENGINEERING CLOSED (synthetic calibration report only) | [Calibration report denials](CARRYOVER_081_CALIBRATION_REPORT_DENIALS.md); 9/9 pure synthetic checks, no real calibration claimed. |
+
+| PR37-082 | Validation pending | LOCAL ENGINEERING CLOSED (data-only context authority boundary) | [Context boundary denials](CARRYOVER_082_CONTEXT_BOUNDARY_DENIALS.md); 9/9 pure checks, actual native boundary pending. |

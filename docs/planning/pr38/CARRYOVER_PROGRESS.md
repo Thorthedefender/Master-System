@@ -103,3 +103,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-084 | Validation pending | LOCAL ENGINEERING CLOSED (configured review-only model selection) | [Model registry denials](CARRYOVER_084_MODEL_REGISTRY_DENIALS.md); 9/9 pure checks, native engine not invoked. |
 
 | PR37-085 | Validation pending | LOCAL ENGINEERING CLOSED (existing pre-inference-only fallback boundary) | [Fallback boundary denials](CARRYOVER_085_FALLBACK_BOUNDARY_DENIALS.md); 8/8 pure fixtures, no new provider or engine call. |
+
+| PR37-086 | Validation pending | PARTIAL — bounded monotonic scope hold | [Deadline scope denials](CARRYOVER_086_DEADLINE_SCOPE_DENIALS.md); 7/7 pure selected, three actual worker checks not run. |

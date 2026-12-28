@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 import subprocess
+import math
+from types import MappingProxyType
 import sys
 import time
 from pathlib import Path
@@ -9,7 +11,7 @@ from services.fabric.msc_context_manifest import ContextHold
 
 SCHEMA="MSC-REASONING-DEADLINE-1.0"
 TOTAL_SECONDS=90
-STAGE_SECONDS={"context":20,"inference":30,"verification":30,"disposition":10}
+STAGE_SECONDS=MappingProxyType({"context":20,"inference":30,"verification":30,"disposition":10})
 _TOTAL=ContextVar("reasoning_total_deadline",default=None)
 _STAGE=ContextVar("reasoning_stage_deadline",default=None)
 
@@ -25,10 +27,18 @@ class ReasoningTimeout(ContextHold):
 
 @contextmanager
 def deadline_scope(*,total_seconds=TOTAL_SECONDS):
+    if (type(total_seconds) not in (int,float) or total_seconds<=0
+            or (type(total_seconds) is float and not math.isfinite(total_seconds))):
+        raise ValueError("invalid_reasoning_deadline")
     prior=_TOTAL.get()
-    end=time.monotonic()+total_seconds
-    total_token=_TOTAL.set(min(prior,end) if prior is not None else end)
-    stage_token=_STAGE.set(None)
+    prior_stage=_STAGE.get()
+    end=time.monotonic()+min(total_seconds,TOTAL_SECONDS)
+    if prior is not None:
+        end=min(prior,end)
+    if prior_stage is not None:
+        end=min(prior_stage[1],end)
+    total_token=_TOTAL.set(end)
+    stage_token=_STAGE.set(prior_stage)
     try:
         yield
     finally:
@@ -39,13 +49,19 @@ def active():
     return _TOTAL.get() is not None
 
 def enter_stage(stage):
-    if stage not in STAGE_SECONDS:
+    if type(stage) is not str or stage not in STAGE_SECONDS:
         raise ValueError("unknown_reasoning_stage")
     if active():
         now=time.monotonic()
         if now>=_TOTAL.get():
             raise ReasoningTimeout(stage)
-        _STAGE.set((stage,min(_TOTAL.get(),now+STAGE_SECONDS[stage])))
+        previous=_STAGE.get()
+        end=min(_TOTAL.get(),now+STAGE_SECONDS[stage])
+        if previous is not None and previous[0]==stage:
+            end=min(end,previous[1])
+        if now>=end:
+            raise ReasoningTimeout(stage)
+        _STAGE.set((stage,end))
         from services.fabric.msc_private_reasoning_telemetry import stage_started
         stage_started(stage)
 

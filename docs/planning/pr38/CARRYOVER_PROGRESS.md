@@ -19,3 +19,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-028 | Partial | LOCAL ENGINEERING CLOSED (explicit scoped component layer only) | [Namespace metadata validation](CARRYOVER_028_NAMESPACE_METADATA.md); 3/3 scoped fixtures. Actual grants, legacy shared store isolation and host acceptance not asserted. |
 
 | PR37-029 | Partial | PARTIAL — immutable scoped principal binding | [Principal context](CARRYOVER_029_PRINCIPAL_CONTEXT.md); 7/7 including preceding scoped namespace checks; actual broader native dispatch held. |
+
+| PR37-030 | Partial | PARTIAL — local lineage integrity | [Stored scope/revision receipt validation](CARRYOVER_030_LOCAL_LINEAGE.md); 11/11 including exact existing lineage rollback; actual decision/dispatch/result chain held. |

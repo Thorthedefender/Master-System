@@ -56,10 +56,10 @@ class CIInterpreterLockTests(unittest.TestCase):
     def test_runner_uses_its_own_hash_and_binary_enforced_lock(self):
         source = WORKFLOW.read_text()
         self.assertIn("python-version: \"3.12\"", source)
-        commands = re.findall(r"^\s*run: python -m pip install .*$", source, re.M)
+        commands = re.findall(r'^\s*run: "python -m pip install .*"$', source, re.M)
         self.assertEqual(len(commands), 1)
         self.assertEqual(commands[0].strip(),
-            "run: python -m pip install --require-hashes --only-binary=:all: -r .github/requirements/ci-python312-linux-x86_64.txt")
+            'run: "python -m pip install --require-hashes --only-binary=:all: -r .github/requirements/ci-python312-linux-x86_64.txt"')
 
     def test_review_receipt_does_not_claim_host_or_deployment_acceptance(self):
         self.assertTrue(self.review["wheel_bytes_metadata_and_transitive_requirements_verified"])

@@ -9,3 +9,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-003 | Partial | PARTIAL — shutdown fault repair | [Shared bootstrap cleanup](CARRYOVER_003_ENTRYPOINT_CLEANUP.md); two reproduced fixture failures repaired, 5/5 local. Actual HTTP profile parity remains held. |
 
 | PR37-005 | Validation pending | LOCAL ENGINEERING CLOSED | [Writer arbitration](CARRYOVER_005_WRITER_ARBITRATION.md); 5/5 selected fixture checks; actual deployed process/host acceptance pending. |
+
+| PR37-013 | Validation pending | PARTIAL — evidence separation repaired | [Evidence snapshots and conflict labels](CARRYOVER_013_EVIDENCE_ENVELOPE.md); 5/5 local, native cycle persistence witness pending. |

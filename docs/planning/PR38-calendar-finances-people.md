@@ -612,3 +612,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-056 locally closed: existing identity grounding denial and native synthetic rule boundary, 7/7. 12/431 locally closed (9 inherited, 3 new); no actual owner/host acceptance.
 
 - Carryover PR37-057 locally closed for declared technical provenance and negative grounding (8/8 selected); native world context and host acceptance pending. 13/431 locally closed (10 inherited, 3 new).
+
+- Carryover PR37-058 locally closed for bounded legacy selector and native local memory/fabric fixture (8/8). 14/431 local closures (11 inherited, 3 new); actual context integration and owner/host acceptance remain pending.

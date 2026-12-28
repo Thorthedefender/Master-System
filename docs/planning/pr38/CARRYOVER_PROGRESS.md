@@ -47,3 +47,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-056 | Validation pending | LOCAL ENGINEERING CLOSED (negative identity grounding) | [Structured claim boundary](CARRYOVER_056_IDENTITY_GROUNDING.md); 7/7 native synthetic tests. Actual scoped identity use/owner acceptance separate. |
 
 | PR37-057 | Validation pending | LOCAL ENGINEERING CLOSED (declared technical edge and negative grounding) | [Relationship claim boundaries](CARRYOVER_057_RELATIONSHIP_GROUNDING.md); 8/8 selected synthetic checks; broader native world context test still held. |
+
+| PR37-058 | Validation pending | LOCAL ENGINEERING CLOSED (bounded legacy selector) | [Semantic selection snapshot](CARRYOVER_058_SEMANTIC_SNAPSHOT.md); 8/8 native local store/selector fixtures. Formal grants and host acceptance pending. |

@@ -674,3 +674,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-093 locally closed for malformed intent/action metadata denial and quoted-approval nonauthority (10/10). 43/431 local closures (40 inherited, 3 new); native/host/owner acceptance pending.
 
 - Carryover PR37-095 locally closed for malformed self-check metadata denial (9/9). 44/431 local closures (41 inherited, 3 new); native/host/owner acceptance pending.
+
+- Carryover PR37-097 locally closed for synthetic corpus preflight (9/9 methods, 18 existing cases). 45/431 local closures (42 inherited, 3 new); actual host/owner acceptance pending.

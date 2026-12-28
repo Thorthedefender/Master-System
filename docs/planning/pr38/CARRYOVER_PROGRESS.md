@@ -125,3 +125,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-095 | Validation pending | LOCAL ENGINEERING CLOSED (independent review self-check denial) | [Self-check denials](CARRYOVER_095_SELF_CHECK_DENIALS.md); 9/9 pure checks, native acceptance pending. |
 
 | PR37-096 | Partial validation pending | PARTIAL — source key validation before lookup | [Source key denials](CARRYOVER_096_SOURCE_KEY_DENIALS.md); 5/5 selected synthetic/in-memory checks; native cache and withdrawal integration held. |
+
+| PR37-097 | Validation pending | LOCAL ENGINEERING CLOSED (synthetic corpus metadata preflight) | [Corpus preflight](CARRYOVER_097_CORPUS_PREFLIGHT.md); 9/9 methods, original 18-case pinned fixture passes. |

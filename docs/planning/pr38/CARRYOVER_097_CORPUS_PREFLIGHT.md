@@ -1,0 +1,3 @@
+# PR37-097 — synthetic regression corpus preflight
+
+Status: LOCAL ENGINEERING CLOSED for existing fixture runner. Three failures reproduced: free-form revision accepted, late duplicate/invalid category reached earlier case evaluation. Require versioned fixture revision and validate all case headers before any existing isolated case runs. Original six tests plus three new methods pass (9/9); existing 18-case pinned synthetic coverage remains complete, no production truth or acceptance claimed. No expansion of cases, operational access, or action capacity. Pure synthetic runner denies network/subprocess/SQLite; actual host/owner acceptance pending. No publication, CI or deployment.

@@ -17,3 +17,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-015 | Partial | PARTIAL — causal SQL witness | [Native causal-order SQL](CARRYOVER_015_CAUSAL_SQL.md); 2/2 exact-literal SQLite fixture checks. Full cycle/feedback runtime and host clocks still pending. |
 
 | PR37-028 | Partial | LOCAL ENGINEERING CLOSED (explicit scoped component layer only) | [Namespace metadata validation](CARRYOVER_028_NAMESPACE_METADATA.md); 3/3 scoped fixtures. Actual grants, legacy shared store isolation and host acceptance not asserted. |
+
+| PR37-029 | Partial | PARTIAL — immutable scoped principal binding | [Principal context](CARRYOVER_029_PRINCIPAL_CONTEXT.md); 7/7 including preceding scoped namespace checks; actual broader native dispatch held. |

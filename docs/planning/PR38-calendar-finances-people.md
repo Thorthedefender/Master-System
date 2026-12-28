@@ -556,3 +556,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-04 continued PARTIAL: explicit active reminder records, strict integer storage bounds and idempotent exact retry; [receipt](pr38/CALENDAR_REMINDER_INTEGRITY_04.md), 109/109 local selected tests. Repaired native route/UI integration and owner-acceptance gates held; 1/431 local closures. Next independent PR38-05 Calendar workflow UI.
 
 - PR38-05 PARTIAL: actual Calendar UI now requires explicit target and confirmed response, prevents in-flight duplicate requests and preserves scope during late responses. [Receipt](pr38/CALENDAR_EXPLICIT_REVIEW_UI_05.md): 31/31 local JS observations including 24 prior checks. 1/431 local closures; no formal browser/device/route acceptance.
+
+- PR38-05 continued PARTIAL: labeled page/status controls for bounded returned timeline, accurate total/returned/matching counts, scope refresh clears previous selection. [Receipt](pr38/CALENDAR_TIMELINE_SAMPLE_PAGING_05.md), 34/34 JS fixture checks. Full server paging and repaired native/visual acceptance held. Next independent PR38-06; 1/431 local closures.

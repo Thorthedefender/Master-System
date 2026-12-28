@@ -1,0 +1,7 @@
+# PR38-05 — bounded displayed timeline paging and status filter
+
+**PARTIAL** continuation after explicit review UI candidate 602888a8878e328e54c981cb8d6ef8a3b8e41da4. The existing Calendar UI rendered the full returned list without paging/status controls; three synthetic user-facing fixture cases failed before the change. The actual UI adds accessible labeled status filter, previous/next controls and an announced page count. Page size 25; the filter only applies to the existing person-scoped bounded sample (up to 200 returned), visible committed/tentative count refers to shown page, and total vs returned vs matching count is explicit. A scope refresh immediately clears old rows and resets/disables controls until new verified response. Server order preserved; no claim of complete server-side pagination or mixed historical timestamp sorting.
+
+3/3 new frontend checks passed, 7 prior PR38-05 review UI checks and 24 prior exact scope/capability tests unchanged; 34/34 JS fixture tests total. Test harness operates actual script against synthetic in-memory DOM/fake read responses only. Node syntax verified; actual browser rendering, repaired authenticated API, full-server paging (PR38-13), end-to-end and owner acceptance still held. No external or live data, CI dispatch or deployment.
+
+Next eligible PR38-06 Financial store integrity under documented integration blocker. PR38-02 through 05 remain partial; local closure 1/431.

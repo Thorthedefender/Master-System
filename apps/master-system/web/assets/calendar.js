@@ -3,6 +3,8 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let state = {people:[], calendar:null, personId:''};
   const pendingReviews = new Set();
+  const timelinePageSize=25, timelineStatuses=['all','confirmed','tentative','completed','cancelled','superseded'];
+  let timelinePage=0, timelineFilter='all';
 
   async function req(url, options={}) {
     const response = await fetch(url, {cache:'no-store', ...options});
@@ -87,12 +89,40 @@
     }
   }
 
+  function renderTimeline(){
+    const data=state.calendar;
+    const enabled=!!data && !!state.personId;
+    $('timeline-filter').disabled=!enabled;
+    $('timeline-filter').value=timelineFilter;
+    if(!enabled){
+      $('timeline-prev').disabled=true; $('timeline-next').disabled=true;
+      $('timeline-page-note').textContent='Select a person to page returned timeline events.';
+      if(data){
+        $('events').innerHTML='<div class="notice">Select a person to view their calendar timeline; the all-people view contains totals only.</div>';
+        $('m-upcoming').textContent='—';
+      }
+      return;
+    }
+    const rows=data.events, matching=timelineFilter==='all'?rows:rows.filter(e=>e.status===timelineFilter);
+    const pages=Math.max(1,Math.ceil(matching.length/timelinePageSize));
+    timelinePage=Math.min(Math.max(timelinePage,0),pages-1);
+    const offset=timelinePage*timelinePageSize, shown=matching.slice(offset,offset+timelinePageSize);
+    $('m-upcoming').textContent=shown.filter(x=>x.status==='confirmed'||x.status==='tentative').length;
+    $('events').innerHTML=shown.length ? shown.map(e=>
+      '<div class="cal-item"><strong>'+esc(e.title)+' · '+esc(e.event_kind)+'</strong><span class="cal-time">'+esc(timeText(e))+'</span><small>'+esc(e.location||'no location')+' · '+esc(e.status)+' · '+esc(personName(e.person_id))+'</small><small class="source">'+esc(e.source_kind)+' · '+esc(e.source_ref)+'</small></div>'
+    ).join('') : '<div class="notice">'+(timelineFilter==='all'?'No events returned for this person.':'No matching events in the returned sample.')+'</div>';
+    const total=data.summary.events;
+    $('timeline-page-note').textContent='Showing '+(shown.length?offset+1:0)+'–'+(offset+shown.length)+' of '+matching.length+' matching; '+rows.length+' returned of '+total+' total. '+(total>rows.length?'Additional events not loaded.':'');
+    $('timeline-prev').disabled=timelinePage===0;
+    $('timeline-next').disabled=timelinePage>=pages-1;
+  }
+
   function render(){
     const data=state.calendar, summary=data.summary;
     $('m-calendars').textContent=summary.calendars;
     $('m-events').textContent=summary.events;
     $('m-pending').textContent=summary.pending_candidates;
-    $('m-upcoming').textContent=state.personId ? data.events.filter(x=>x.status==='confirmed'||x.status==='tentative').length : '—';
+
 
     $('candidates').innerHTML=(data.candidates||[]).length ? (data.candidates||[]).map(c=>{
       const eligible=(data.calendars||[]).filter(cal=>!c.person_id||cal.person_id===c.person_id);
@@ -103,9 +133,7 @@
       return '<div class="cal-item candidate '+esc(c.status)+'"><strong>'+esc(c.title)+' · '+esc(c.event_kind)+'</strong><span class="cal-time">'+esc(timeText(c))+'</span><small>'+esc(c.location||'no location')+' · confidence '+esc(c.confidence)+' · '+esc(c.status)+'</small><small class="source">'+esc(c.source_kind)+' · '+esc(c.source_ref)+'</small>'+actions+'</div>';
     }).join('') : '<div class="notice">No extracted calendar candidates in this scope.</div>';
 
-    $('events').innerHTML=(data.events||[]).length ? (data.events||[]).map(e=>
-      '<div class="cal-item"><strong>'+esc(e.title)+' · '+esc(e.event_kind)+'</strong><span class="cal-time">'+esc(timeText(e))+'</span><small>'+esc(e.location||'no location')+' · '+esc(e.status)+' · '+esc(personName(e.person_id))+'</small><small class="source">'+esc(e.source_kind)+' · '+esc(e.source_ref)+'</small></div>'
-    ).join('') : '<div class="notice">'+(state.personId?'No events returned for this person.':'Select a person to view their calendar timeline; the all-people view contains totals only.')+'</div>';
+    renderTimeline();
 
     $('event-calendar').innerHTML=(data.calendars||[]).map(c=>
       '<option value="'+esc(c.calendar_id)+'" data-person="'+esc(c.person_id)+'" data-timezone="'+esc(c.timezone)+'">'+esc(c.name)+' · '+esc(personName(c.person_id))+'</option>'
@@ -119,6 +147,8 @@
   let refreshRevision=0;
   function clearCalendarView(message){
     state.calendar=null;
+    timelinePage=0;timelineFilter='all';
+    renderTimeline();
     for(const id of ['m-calendars','m-events','m-pending','m-upcoming']) $(id).textContent='—';
     $('candidates').innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('events').innerHTML='<div class="notice">'+esc(message)+'</div>';
@@ -219,6 +249,9 @@
   }
 
   $('refresh').onclick=refresh;
+  $('timeline-prev').onclick=()=>{if(state.calendar && state.personId){timelinePage--;renderTimeline();}};
+  $('timeline-next').onclick=()=>{if(state.calendar && state.personId){timelinePage++;renderTimeline();}};
+  $('timeline-filter').onchange=e=>{if(state.calendar && state.personId && timelineStatuses.includes(e.target.value)){timelineFilter=e.target.value;timelinePage=0;renderTimeline();}};
   $('person').onchange=e=>{state.personId=e.target.value;refresh();};
   $('calendar-add').onclick=addCalendar;
   $('event-add').onclick=addEvent;

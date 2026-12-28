@@ -28,7 +28,7 @@
 
 <section class="section cal-grid">
 <div class="card"><div class="label">Owner review</div><h2>Extracted date candidates</h2><div class="cal-list" id="candidates"></div></div>
-<div class="card"><div class="label">Timeline</div><h2>Confirmed commitments</h2><div class="cal-list" id="events"></div></div>
+<div class="card"><div class="label">Timeline</div><h2>Calendar events</h2><div class="field"><label for="timeline-filter">Filter returned events by status</label><select id="timeline-filter" disabled><option value="all">All statuses</option><option value="confirmed">Confirmed</option><option value="tentative">Tentative</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="superseded">Superseded</option></select></div><div class="actions"><button class="btn" id="timeline-prev" type="button" disabled>Previous page</button><button class="btn" id="timeline-next" type="button" disabled>Next page</button></div><p id="timeline-page-note" role="status" aria-live="polite">No returned sample yet.</p><div class="cal-list" id="events"></div></div>
 </section>
 
 <section class="section cal-grid">

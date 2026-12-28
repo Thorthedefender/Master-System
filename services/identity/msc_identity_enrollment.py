@@ -901,9 +901,13 @@ class Enrollment:
             return {"schema":SCHEMA,"items":items,"next_after":rows[limit-1]["identity_id"] if len(rows)>limit else None,
                 "complete":len(rows)<=limit,"redacted_export":export,"snapshot_across_pages":False}
 
-    def validate_reference(self,scope,source_id,reference,*,expected_subject_id=None,expected_subject_revision=None):
+    def validate_reference(self,scope,source_id,reference,*,expected_subject_id=None,expected_subject_revision=None,expected_review_sha256=None):
         """Read-only, exact association validation; never assign fallback IDs."""
         pinned=expected_subject_id is not None or expected_subject_revision is not None
+        if expected_review_sha256 is not None and (not pinned
+                or type(expected_review_sha256) is not str
+                or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+            raise ValueError("invalid_reference_review_digest")
         if pinned:
             opaque(expected_subject_id)
             if type(expected_subject_revision) is not int or expected_subject_revision<0:
@@ -920,6 +924,7 @@ class Enrollment:
             if len(rows)>100:
                 return {"state":"held","reason":"association_limit_exceeded","subjects":[],"participants":[]}
             active=[]
+            reviewed_members=[]
             blocked=0
             for row in rows:
                 if row["state"]!="active":
@@ -937,6 +942,7 @@ class Enrollment:
                     if person["subject_key"] not in allowed:
                         raise PermissionError()
                     active.append((row["identity_id"],row["role"]))
+                    reviewed_members.append((row["identity_id"],row["role"],person["revision"]))
                 except (PermissionError,KeyError):
                     blocked+=1
             subjects=sorted({i for i,r in active if r=="subject"})
@@ -950,9 +956,18 @@ class Enrollment:
                 subject=self._confirmed(c,scope,expected_subject_id)
                 if subject["revision"]!=expected_subject_revision:
                     return {"state":"held","reason":"reference_review_changed","subjects":[],"participants":[]}
-                return {"state":"review_required","review_sha256":digest([
+                # Pin the complete verified membership and member revisions,
+                # not merely the primary subject. Nothing about the members
+                # is projected into the review receipt.
+                proof=digest(["identity-reference-review-v2",
                     scope.project,scope.principal,source_id,digest(reference),
-                    expected_subject_id,expected_subject_revision,grant_fingerprint(scope)]),
+                    expected_subject_id,expected_subject_revision,grant_fingerprint(scope),
+                    reviewed_members])
+                if expected_review_sha256 is not None and expected_review_sha256!=proof:
+                    return {"state":"held","reason":"reference_review_changed",
+                            "subjects":[],"participants":[]}
+                return {"state":"review_required","review_sha256":proof,
+                    "prior_review_matches":expected_review_sha256 is not None,
                     "read_only":True,"downstream_projection":False,
                     "grants_authority":False}
             return {"state":"confirmed" if active else "unresolved","subjects":subjects,"participants":participants,

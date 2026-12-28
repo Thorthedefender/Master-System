@@ -877,8 +877,13 @@ class Enrollment:
             return {"schema":SCHEMA,"items":items,"next_after":rows[limit-1]["identity_id"] if len(rows)>limit else None,
                 "complete":len(rows)<=limit,"redacted_export":export,"snapshot_across_pages":False}
 
-    def validate_reference(self,scope,source_id,reference):
+    def validate_reference(self,scope,source_id,reference,*,expected_subject_id=None,expected_subject_revision=None):
         """Read-only, exact association validation; never assign fallback IDs."""
+        pinned=expected_subject_id is not None or expected_subject_revision is not None
+        if pinned:
+            opaque(expected_subject_id)
+            if type(expected_subject_revision) is not int or expected_subject_revision<0:
+                raise ValueError("invalid_reference_review_revision")
         scope.require("validate_reference")
         source=scope.source(source_id)
         if opaque(reference) not in source["reference_ids"]:
@@ -914,6 +919,18 @@ class Enrollment:
             participants=sorted({i for i,r in active if r=="participant"})
             if blocked or len(subjects)>1:
                 return {"state":"held","reason":"revoked_or_unverified_reference","subjects":[],"participants":[]}
+            if pinned:
+                if subjects!=[expected_subject_id]:
+                    return {"state":"held","reason":"reference_review_changed","subjects":[],"participants":[]}
+                # Same read snapshot as the association verification above.
+                subject=self._confirmed(c,scope,expected_subject_id)
+                if subject["revision"]!=expected_subject_revision:
+                    return {"state":"held","reason":"reference_review_changed","subjects":[],"participants":[]}
+                return {"state":"review_required","review_sha256":digest([
+                    scope.project,scope.principal,source_id,digest(reference),
+                    expected_subject_id,expected_subject_revision,grant_fingerprint(scope)]),
+                    "read_only":True,"downstream_projection":False,
+                    "grants_authority":False}
             return {"state":"confirmed" if active else "unresolved","subjects":subjects,"participants":participants,
                 "primary_subject":subjects[0] if len(subjects)==1 else None,"fallback_used":False,
                 "legacy_projection_permitted":False,"confirmed_scoped_binding":bool(active),

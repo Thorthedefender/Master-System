@@ -655,6 +655,8 @@ class CalendarStore:
             raise ValueError("unsupported event status")
         if not person_id or not source_kind or not source_ref:
             raise ValueError("person_id, source_kind, and source_ref are required")
+        if len(source_ref)>1200:
+            raise ValueError("calendar source reference exceeds stored length")
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
@@ -667,7 +669,7 @@ class CalendarStore:
             connection = (self._managed_connect() if _batch_deadline is None
                           else self._managed_connect(deadline=_batch_deadline))
         with connection as c:
-            if _batch_receipt_only:
+            if _review_connection is None:
                 c.execute("BEGIN IMMEDIATE")
             calendar = c.execute(
                 "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
@@ -694,7 +696,35 @@ class CalendarStore:
                     raise ValueError("calendar_event_source_scope_conflict")
                 if _batch_receipt_only:
                     return self._batch_event_receipt(c, existing, actor, True, batch_expected)
+                required = {
+                    "event_kind":kind,"title":title[:500],"start_at":start_at,"end_at":end_at,
+                    "all_day":all_day_int,"timezone":timezone[:120],"status":status,"confidence":confidence,
+                    "supersedes_id":supersedes_id,
+                }
+                supplied = {
+                    "description":str(description)[:8000] if description else None,
+                    "location":str(location)[:1000] if location else None,
+                    "recurrence_rule":str(recurrence_rule)[:1000] if recurrence_rule else None,
+                    "source_sha256":str(source_sha256).lower()[:128] if source_sha256 else None,
+                    "metadata_json":json.dumps(metadata,sort_keys=True,default=str) if metadata is not None else None,
+                }
+                if (any(existing[key]!=value for key,value in required.items()) or
+                        any(value is not None and existing[key]!=value for key,value in supplied.items())):
+                    raise ValueError("calendar_event_source_conflict")
+                if participants is not None:
+                    expected=sorted(self._participant_values(participants), key=lambda row:(row[3],row[0]))
+                    observed=[tuple(row) for row in c.execute(
+                        "SELECT participant_key,person_id,display_name,role,response_status,source "
+                        "FROM event_participants WHERE event_id=? ORDER BY role,participant_key",
+                        (existing["event_id"],)).fetchall()]
+                    if expected!=observed:
+                        raise ValueError("calendar_event_source_conflict")
                 return self._event_detail(c, existing, deduplicated=True)
+            if c.execute(
+                "SELECT 1 FROM events WHERE source_kind=? AND source_ref=? AND status='superseded' LIMIT 1",
+                (source_kind,source_ref),
+            ).fetchone() is not None:
+                raise ValueError("historical calendar source requires review")
 
             # Batch units already hold the writer reservation, and a verified
             # replay has returned above without requiring new capacity. Hold
@@ -958,7 +988,9 @@ class CalendarStore:
                 "cooperative_batch_budget_ms":int(BATCH_MAX_SECONDS * 1000),
                 "grants_authority":False, "automatic_retry":False}
 
-    def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
+    @staticmethod
+    def _participant_values(participants):
+        values=[]
         seen: set[tuple[str, str]] = set()
         for raw in participants:
             if not isinstance(raw, dict):
@@ -979,18 +1011,15 @@ class CalendarStore:
             if identity in seen:
                 continue
             seen.add(identity)
+            values.append((key[:300], person_id, display_name[:300] if display_name else None, role, response, source))
+        return values
+
+    def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
+        for key,person_id,display_name,role,response,source in self._participant_values(participants):
             c.execute(
-                """
-                INSERT INTO event_participants(
-                    event_id,participant_key,person_id,display_name,role,
-                    response_status,source,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    event_id, key[:300], person_id,
-                    display_name[:300] if display_name else None,
-                    role, response, source, ts, ts,
-                ),
+                "INSERT INTO event_participants(event_id,participant_key,person_id,display_name,role,"
+                "response_status,source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                (event_id,key,person_id,display_name,role,response,source,ts,ts),
             )
 
     def add_reminder(

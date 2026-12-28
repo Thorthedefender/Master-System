@@ -498,9 +498,11 @@ class CalendarStore:
         timezone: str,
         confidence: float,
     ) -> tuple[str, str, str, str | None, int, str, float]:
+        if type(start_at) is not str or (end_at is not None and type(end_at) is not str) or not (type(all_day) is bool or type(all_day) is int and all_day in (0,1)):
+            raise ValueError("invalid calendar interval metadata")
         kind = str(event_kind or "").strip().lower()
         title = str(title or "").strip()
-        start_at = str(start_at or "").strip()
+        start_at = start_at.strip()
         end = str(end_at).strip() if end_at else None
         timezone = str(timezone or "").strip()
         confidence = float(confidence)

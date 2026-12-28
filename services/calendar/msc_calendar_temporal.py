@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 _TIME = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}"
-    r"(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-][0-9]{2}:[0-9]{2})?\Z"
+    r"(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?\Z"
 )
 
 
@@ -27,7 +27,7 @@ def calendar_zone(name: str) -> ZoneInfo:
 
 
 def _date(text: str) -> date:
-    if not _DATE.fullmatch(text):
+    if type(text) is not str or not _DATE.fullmatch(text):
         raise ValueError("all-day calendar boundaries must be ISO dates")
     try:
         return date.fromisoformat(text)
@@ -36,7 +36,7 @@ def _date(text: str) -> date:
 
 
 def _instant(text: str, zone: ZoneInfo) -> datetime:
-    if not _TIME.fullmatch(text):
+    if type(text) is not str or not _TIME.fullmatch(text):
         raise ValueError("timed calendar boundary requires date and time")
     try:
         parsed = datetime.fromisoformat(text)
@@ -58,6 +58,8 @@ def _instant(text: str, zone: ZoneInfo) -> datetime:
 
 
 def validate_interval(start: str, end: str | None, zone_name: str, all_day: bool) -> None:
+    if type(start) is not str or (end is not None and type(end) is not str) or type(all_day) is not bool:
+        raise ValueError("invalid calendar interval metadata")
     zone = calendar_zone(zone_name)
     if all_day or _DATE.fullmatch(start):
         # Older callers intentionally store date-precision events without

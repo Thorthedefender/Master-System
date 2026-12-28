@@ -53,6 +53,8 @@ def _period(base: date | datetime, freq: str, step: int):
 
 def preview_recurrence(*, start: str, zone_name: str, all_day: bool, rule: str,
                        exclude_dates: list[str] | None = None, limit: int = MAX_PREVIEW) -> dict:
+    if type(start) is not str or type(all_day) is not bool:
+        raise ValueError("invalid recurrence interval metadata")
     if type(limit) is not int or not 1 <= limit <= MAX_PREVIEW:
         raise ValueError("recurrence limit outside preview bounds")
     freq, interval, count, until_text = _rule(rule)

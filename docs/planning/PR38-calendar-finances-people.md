@@ -678,3 +678,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-097 locally closed for synthetic corpus preflight (9/9 methods, 18 existing cases). 45/431 local closures (42 inherited, 3 new); actual host/owner acceptance pending.
 
 - Carryover PR37-099 locally closed for bounded telemetry invalid-clock discard and original-exception preservation (9/9). 46/431 local closures (43 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- PR38-03 temporal follow-up: malformed offsets and all-day/end metadata now held before store changes; recurrence preview remains read-only. 56/56 selected native synthetic and preview checks passed ([receipt](pr38/CALENDAR_TEMPORAL_FOLLOWUP_03.md)). Parent remains partial for historical timeline/route and actual host acceptance; carryover 101 pending. Closure count unchanged.

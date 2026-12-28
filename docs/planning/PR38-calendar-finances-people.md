@@ -618,3 +618,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-059 locally closed: run-local working context concurrent/expiry and bounded reference validation, 5/5 actual synthetic store checks. 15/431 local closures (12 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-060 locally closed: bounded mandatory context allocation and real isolated attention persistence, 8/8. 16/431 local closures (13 inherited, 3 new); actual owner/host acceptance pending.
+
+- Carryover PR37-061 locally closed for canonical evidence compression and reference previews (7/7 selected). 17/431 local closures (14 inherited, 3 new); actual native/host/owner acceptance pending.

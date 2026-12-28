@@ -19,9 +19,23 @@ FIELDS=("goal","observations","constraints","memory_recall","world_context",
         "identity_grounding","relationship_grounding","contradiction_graph","uncertainty","risks","confidence")
 
 
+def _reference(value):
+    return type(value) is str and 0<len(value)<=256 and bool(value.strip())
+
+
 def source_projection(cycle):
-    return {"cycle_id":cycle["cycle_id"],"run_id":cycle["runtime_context"]["run_id"],
-            **{key:cycle[key] for key in FIELDS}}
+    try:
+        if type(cycle) is not dict or type(cycle.get("runtime_context")) is not dict:
+            raise ValueError
+        if not _reference(cycle.get("cycle_id")) or not _reference(cycle["runtime_context"].get("run_id")):
+            raise ValueError
+        raw=canonical({"cycle_id":cycle["cycle_id"],"run_id":cycle["runtime_context"]["run_id"],
+                       **{key:cycle[key] for key in FIELDS}})
+    except (KeyError,TypeError,ValueError,UnicodeError,RecursionError,OverflowError):
+        raise ValueError("compression_source_invalid") from None
+    if len(raw)>MAX_RAW:
+        raise ValueError("compression_source_budget")
+    return json.loads(raw)
 
 
 def compress_context(cycle):
@@ -65,8 +79,18 @@ def verify_context(cycle,bundle):
 
 
 def preview_reference(record,cycle_id,lane):
+    if lane not in ("memory","world") or type(record) is not dict or not _reference(cycle_id):
+        raise ValueError("compression_preview_invalid")
     key="memory_id" if lane=="memory" else "entity_id"
-    return {"cycle_id":cycle_id,"lane":lane,"reference":record.get(key),
-            "source_projection_sha256":hashlib.sha256(canonical(record)).hexdigest(),
+    if not _reference(record.get(key)):
+        raise ValueError("compression_preview_invalid")
+    try:
+        raw=canonical(record)
+        if len(raw)>MAX_RAW:
+            raise ValueError
+    except (TypeError,ValueError,UnicodeError,RecursionError,OverflowError):
+        raise ValueError("compression_preview_invalid") from None
+    return {"cycle_id":cycle_id,"lane":lane,"reference":record[key],
+            "source_projection_sha256":hashlib.sha256(raw).hexdigest(),
             "display_preview_only":True,"material_evidence_in_core_cycle":True,
             "source_authenticated":False}

@@ -53,3 +53,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-059 | Validation pending | LOCAL ENGINEERING CLOSED (run-local working context) | [Working-context isolation and expiry](CARRYOVER_059_WORKING_CONTEXT.md); 5/5 actual synthetic store checks. Formal runtime/host acceptance pending. |
 
 | PR37-060 | Validation pending | LOCAL ENGINEERING CLOSED (context byte budget) | [Context budget integrity](CARRYOVER_060_CONTEXT_BUDGET.md); 8/8 selected including native attention persistence, no runtime resource-limit claim. |
+
+| PR37-061 | Validation pending | LOCAL ENGINEERING CLOSED (canonical compression fidelity) | [Detached compression evidence](CARRYOVER_061_COMPRESSION_FIDELITY.md); 7/7 selected pure golden and adverse fixtures; native integration and host acceptance pending. |

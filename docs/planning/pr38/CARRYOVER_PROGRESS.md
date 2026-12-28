@@ -113,3 +113,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-089 | Validation pending | PARTIAL — conclusion revision binding denial | [Revision binding denials](CARRYOVER_089_REVISION_BINDING_DENIALS.md); 10/10 pure tests; native storage/consumer integration held. |
 
 | PR37-090 | Validation pending | PARTIAL — malformed historical summaries remain redacted | [History redaction](CARRYOVER_090_HISTORY_REDACTION.md); 9/9 pure checks, wider native/log coverage held. |
+
+| PR37-091 | Validation pending | PARTIAL — malformed adapter metadata denial | [Domain metadata denials](CARRYOVER_091_DOMAIN_METADATA_DENIALS.md); 10/10 pure checks; native domain integration held. |

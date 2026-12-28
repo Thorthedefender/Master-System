@@ -22,6 +22,8 @@ def digest(v):
     return hashlib.sha256(canonical(v)).hexdigest()
 
 def inspect(observations,scoped):
+    if type(observations) is not dict or type(scoped) is not bool:
+        raise ValueError("invalid_domain_request_metadata")
     if FIELD not in observations:
         return {"schema":SCHEMA,"domain":"generic_legacy","typed":False,"review_hold":False,
                 "scope_admission_checked":scoped,"source_lanes":list(SOURCE_LANES),

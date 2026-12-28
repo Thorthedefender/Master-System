@@ -10,10 +10,13 @@ import datetime
 import json
 import re
 import uuid
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.financial.msc_financial_reconciliation import clean_statement, project_statement
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -816,6 +819,33 @@ class FinancialStore:
         item = dict(row)
         item["metadata"] = self._decode(item.pop("metadata_json"))
         return item
+
+    def preview_statement_reconciliation(self, *, person_id: str, account_id: str,
+                                         statement: dict) -> dict[str, Any]:
+        """Read-only review of a supplied statement; no ledger updates."""
+        clean=clean_statement(statement)
+        if not isinstance(person_id,str) or not person_id.strip() or not isinstance(account_id,str) or not account_id.strip():
+            raise ValueError("selected account and person required")
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            c.execute("BEGIN")
+            account=c.execute("SELECT currency FROM accounts WHERE account_id=? AND person_id=?",
+                (account_id,person_id)).fetchone()
+            if account is None:
+                raise KeyError("financial account unavailable")
+            if account["currency"]!=clean["currency"]:
+                raise ValueError("statement currency does not match selected account")
+            facts=[]
+            for item in clean["rows"]:
+                # Limit two receipts to distinguish unique vs ambiguous
+                # historical rows without collecting extra account contents.
+                facts.extend(dict(row) for row in c.execute(
+                    "SELECT source_ref,amount_minor,currency,status FROM transactions "
+                    "WHERE account_id=? AND source_kind=? AND source_ref=? LIMIT 2",
+                    (account_id,clean["source_kind"],item["source_ref"])).fetchall())
+            return project_statement(clean,facts)
 
     def list_transactions(
         self,

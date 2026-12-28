@@ -887,6 +887,71 @@ class CalendarStore:
                 raise ValueError("cancellation recovery review required")
         return {"status":"cancelled","event":replacement,"external_action":False}
 
+    def _correction_plan(self,c,event_id,person_id,changes):
+        """Build exact manual correction evidence from a current local snapshot."""
+        allowed={"title","start_at","end_at","all_day","timezone","location"}
+        if type(changes) is not dict or not changes or not set(changes)<=allowed:
+            raise ValueError("explicit supported correction fields required")
+        if changes.get("all_day",False) is not True and changes.get("all_day",False) is not False:
+            raise ValueError("explicit all-day marker required")
+        event,incoming,prior_digest=self._cancellation_snapshot(c,event_id,person_id)
+        if event["recurrence_rule"]:
+            raise ValueError("recurring event requires separate recurrence review")
+        original={key:event[key] for key in sorted(allowed)}
+        proposed={**original,**changes}
+        title,location=proposed["title"],proposed["location"]
+        if (type(title) is not str or not title.strip() or title!=title.strip() or len(title)>500
+                or (location is not None and (type(location) is not str or not location.strip()
+                    or location!=location.strip() or len(location)>1000))):
+            raise ValueError("bounded explicit correction text required")
+        for key in ("start_at","timezone"):
+            value=proposed[key]
+            if type(value) is not str or not value or len(value)>120:
+                raise ValueError("bounded explicit time fields required")
+        if proposed["end_at"] is not None and (type(proposed["end_at"]) is not str or len(proposed["end_at"])>120):
+            raise ValueError("bounded explicit time fields required")
+        if proposed==original:
+            raise ValueError("correction has no changed fact")
+        validate_interval(proposed["start_at"],proposed["end_at"],proposed["timezone"],proposed["all_day"])
+        digest=hashlib.sha256(json.dumps({"schema":"calendar-correction-review-v1","prior":prior_digest,
+                                         "proposed":proposed},sort_keys=True,separators=(",",":"),
+                                        ensure_ascii=True).encode("ascii")).hexdigest()
+        return event,incoming,proposed,digest
+
+    def preview_event_correction(self, *, event_id: str, person_id: str, changes: dict) -> dict:
+        """Local read-only preview for an explicitly selected non-recurring event."""
+        if type(person_id) is not str or not person_id.strip():
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            event,incoming,proposed,digest=self._correction_plan(c,event_id,person_id,changes)
+        return {"status":"ready_for_review","event_id":event_id,"review_sha256":digest,"proposed":proposed,
+                "active_reminders":len(event["reminders"]),"outgoing_dependencies":len(event["dependencies"]),
+                "incoming_dependencies":len(incoming),"event_changed":False,"external_action":False}
+
+    def correct_reviewed_event(self, *, event_id: str, person_id: str, changes: dict,
+                               expected_review_sha256: str, confirm: bool, actor: str) -> dict:
+        """Record a manually reviewed successor; no invitation or dependency reassignment."""
+        if (confirm is not True or type(expected_review_sha256) is not str or
+                not AUDIT_SHA.fullmatch(expected_review_sha256) or type(person_id) is not str or not person_id.strip()
+                or type(actor) is not str or not actor.strip() or len(actor)>200):
+            raise ValueError("explicit exact correction review required")
+        with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            event,_,proposed,digest=self._correction_plan(c,event_id,person_id,changes)
+            if digest!=expected_review_sha256:
+                raise ValueError("correction review evidence changed")
+            replacement=self.add_event(
+                calendar_id=event["calendar_id"],person_id=person_id,event_kind=event["event_kind"],
+                description=event["description"],status=event["status"],source_kind="calendar_correction",
+                source_ref="correct:"+event_id+":"+digest,confidence=event["confidence"],
+                metadata={"superseded_metadata":event["metadata"],"correction_review_sha256":digest},
+                supersedes_id=event_id,participants=event["participants"],actor=actor,
+                _review_connection=c,**proposed)
+            if replacement["deduplicated"]:
+                raise ValueError("correction recovery review required")
+        return {"status":"corrected","event":replacement,"external_action":False}
+
     def _batch_event_receipt(self, c, event, actor, replayed, expected_projection):
         # Same transaction: require the matching recorded effect and its
         # local receipt, not merely an event row or a caller's checkpoint.

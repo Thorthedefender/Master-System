@@ -600,3 +600,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-028 locally closed for explicit project-scoped component layer (3/3 synthetic) with no legacy multi-tenant isolation or real grants claimed. PR37-015 additional SQL witness remains partial. 6/431 local closures (3 new, 3 inherited); actual owner/host acceptance pending.
 
 - Carryover PR37-043 locally closed for existing non-executing synthetic preview contract (8/8 local tests), no Lab transport/execution. 7/431 locally closed; 4 inherited local closures and 7 reinforced partial so far. Actual host/owner acceptance pending.
+
+- Carryover PR37-044 locally closed for existing non-applying synthetic result review, 16/16 combined request/result fixture checks. 8/431 locally closed (5 inherited, 3 PR38 new), no producer/dispatch/application or owner/host acceptance.

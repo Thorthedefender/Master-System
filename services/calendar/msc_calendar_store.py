@@ -12,7 +12,7 @@ import hashlib
 import re
 import shutil
 import stat
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import threading
 from time import monotonic
 import sqlite3
@@ -621,6 +621,7 @@ class CalendarStore:
         actor: str = "owner",
         _batch_deadline=None,
         _batch_receipt_only: bool = False,
+        _review_connection: sqlite3.Connection | None = None,
     ) -> dict[str, Any]:
         # Preserve the exact requested plain projection before normalization;
         # check it within the same transaction as the event and audit receipt.
@@ -650,8 +651,14 @@ class CalendarStore:
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
-        connection = (self._managed_connect() if _batch_deadline is None
-                      else self._managed_connect(deadline=_batch_deadline))
+        if _review_connection is not None:
+            if _batch_deadline is not None or _batch_receipt_only or not _review_connection.in_transaction:
+                raise ValueError("invalid calendar review transaction")
+            # Candidate review owns this transaction and its rollback.
+            connection = nullcontext(_review_connection)
+        else:
+            connection = (self._managed_connect() if _batch_deadline is None
+                          else self._managed_connect(deadline=_batch_deadline))
         with connection as c:
             if _batch_receipt_only:
                 c.execute("BEGIN IMMEDIATE")
@@ -1131,6 +1138,9 @@ class CalendarStore:
         if not reviewer:
             raise ValueError("reviewer is required")
         with self._managed_connect() as c:
+            # Reserve the write transaction before reading the pending state.
+            # Event, decision, and audit evidence must commit together.
+            c.execute("BEGIN IMMEDIATE")
             row = c.execute(
                 "SELECT * FROM calendar_candidates WHERE candidate_id=?",
                 (candidate_id,),
@@ -1141,41 +1151,43 @@ class CalendarStore:
             if current["status"] != "pending":
                 raise ValueError("calendar candidate is already reviewed")
 
-        resulting_event_id = None
-        if action == "approved":
-            resolved_person = str(person_id or current.get("person_id") or "").strip()
-            if not resolved_person or not calendar_id:
-                raise ValueError("approved calendar candidate requires person_id and calendar_id")
-            payload = current.get("payload") if isinstance(current.get("payload"), dict) else {}
-            event = self.add_event(
-                calendar_id=calendar_id,
-                person_id=resolved_person,
-                event_kind=current["event_kind"],
-                title=current["title"],
-                description=str(payload.get("description") or ""),
-                start_at=current["start_at"],
-                end_at=current.get("end_at"),
-                all_day=bool(current.get("all_day")),
-                timezone=current["timezone"],
-                location=current.get("location"),
-                recurrence_rule=current.get("recurrence_rule"),
-                status="confirmed",
-                source_kind="calendar_candidate",
-                source_ref=candidate_id,
-                source_sha256=current.get("source_sha256"),
-                confidence=float(current["confidence"]),
-                metadata={
-                    "candidate_source_kind": current["source_kind"],
-                    "candidate_source_ref": current["source_ref"],
-                    "candidate_payload": payload,
-                },
-                participants=payload.get("participants") if isinstance(payload.get("participants"), list) else [],
-                actor=reviewer,
-            )
-            resulting_event_id = event["event_id"]
+            resulting_event_id = None
+            if action == "approved":
+                resolved_person = str(person_id or current.get("person_id") or "").strip()
+                if not resolved_person or not calendar_id:
+                    raise ValueError("approved calendar candidate requires person_id and calendar_id")
+                payload = current.get("payload") if isinstance(current.get("payload"), dict) else {}
+                event = self.add_event(
+                    calendar_id=calendar_id,
+                    person_id=resolved_person,
+                    event_kind=current["event_kind"],
+                    title=current["title"],
+                    description=str(payload.get("description") or ""),
+                    start_at=current["start_at"],
+                    end_at=current.get("end_at"),
+                    all_day=bool(current.get("all_day")),
+                    timezone=current["timezone"],
+                    location=current.get("location"),
+                    recurrence_rule=current.get("recurrence_rule"),
+                    status="confirmed",
+                    source_kind="calendar_candidate",
+                    source_ref=candidate_id,
+                    source_sha256=current.get("source_sha256"),
+                    confidence=float(current["confidence"]),
+                    metadata={
+                        "candidate_source_kind": current["source_kind"],
+                        "candidate_source_ref": current["source_ref"],
+                        "candidate_payload": payload,
+                    },
+                    participants=payload.get("participants") if isinstance(payload.get("participants"), list) else [],
+                    actor=reviewer,
+                    _review_connection=c,
+                )
+                if event.get("deduplicated"):
+                    raise ValueError("pending candidate already has an event; review recovery required")
+                resulting_event_id = event["event_id"]
 
-        ts = now()
-        with self._managed_connect() as c:
+            ts = now()
             c.execute(
                 """
                 UPDATE calendar_candidates

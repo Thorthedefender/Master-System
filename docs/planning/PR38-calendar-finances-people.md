@@ -25,7 +25,7 @@ Historical planning baseline: PR36 was deployed by owner report; PR38 began at `
 | ID | Objective | Engineering deliverable | Minimum acceptance and failure proof | Status |
 |---|---|---|---|---|
 | PR38-01 | Baseline and inventory | Pin accepted PR37 input; enumerate routes, API handlers, tables, schemas, UI state, and tests for each node. | Emit deterministic inventory and reproduce at least one fixture path per node; stale or mismatched source stops work. | LOCAL ENGINEERING BASELINE READY ([receipt](pr38/BASELINE_RECEIPT_01.md)); formal acceptance pending |
-| PR38-02 | Calendar candidate lifecycle | Preserve provenance and explicit owner/person authorization on extracted dates, candidate review, and event creation. | Synthetic duplicate source/review replay yields one event; wrong person, stale revision, revoked grant and conflicting approval deny. | OPEN |
+| PR38-02 | Calendar candidate lifecycle | Preserve provenance and explicit owner/person authorization on extracted dates, candidate review, and event creation. | Synthetic duplicate source/review replay yields one event; wrong person, stale revision, revoked grant and conflicting approval deny. | PARTIAL ([atomic review repair](pr38/CALENDAR_REVIEW_ATOMIC_02.md)); native route and other lifecycle acceptance pending |
 | PR38-03 | Temporal normalization | Support explicit time zone, all-day, local time ambiguity, recurrence expansion and bounded windows without silently guessing unclear dates. | DST gap/fold, overnight, leap day and malformed recurrence tests; ambiguous time remains held for review. | OPEN |
 | PR38-04 | Calendar corrections and dependencies | Keep superseded event lineage, reminders and dependencies separate; handle cancellation and conflicts with reversible preview. | Original event remains readable; stale edit and dependency cycle deny; no reminder or invitation sent during tests. | OPEN |
 | PR38-05 | Calendar workflow UX | Give candidate, review, accepted, superseded, blocked and unavailable states clear labels; accessible date/time entry and timeline pagination. | Browser fixture drives actual review API, reconnect/expired session and empty/error state; no unauthorized data renders. | OPEN |
@@ -536,3 +536,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 ## Progress ledger (local engineering, not formal acceptance)
 
 - PR38-01: baseline inventory and fixture witness complete locally; 34 exact input pins, 22 store fixtures locally, six inventory tests, three JS syntax checks and 31 existing hosted baseline store/runtime tests. See [receipt](pr38/BASELINE_RECEIPT_01.md). Formal owner acceptance pending. 1/431 local engineering closures; other 430 parent transactions unchanged.
+
+- PR38-02 PARTIAL: one reproduced interrupted-review defect repaired, 5 new synthetic tests and 22 store regressions passed. Remaining native/API/replay and owner acceptance criteria held. 1/431 local closures unchanged.

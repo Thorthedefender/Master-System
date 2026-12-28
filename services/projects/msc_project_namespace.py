@@ -41,6 +41,19 @@ class Scope:
             raise PermissionError("project_scope_denied")
 
 
+def _strict_pairs(items):
+    values={}
+    for key,value in items:
+        if key in values:
+            raise ValueError("duplicate_grant_field")
+        values[key]=value
+    return values
+
+
+def _reject_constant(_):
+    raise ValueError("invalid_grant_constant")
+
+
 def authorize(header, project, *, environ=None):
     try:
         project = opaque(project)
@@ -50,7 +63,7 @@ def authorize(header, project, *, environ=None):
         raw = env.get("MSC_PROJECT_NAMESPACE_GRANTS", "[]")
         if type(raw) is not str or len(raw) > 262144:
             raise ValueError()
-        grants = json.loads(raw)
+        grants = json.loads(raw,object_pairs_hook=_strict_pairs,parse_constant=_reject_constant)
         if type(grants) is not list or len(grants) > 1000:
             raise ValueError()
         token = hashlib.sha256(header[7:].encode()).hexdigest()
@@ -177,13 +190,21 @@ def read_lineage(registry,header,project,component,*,after=0,limit=50,environ=No
 
 def scoped_http(handler, registry, route, method):
     # Exact identifiers only; never decode a path into additional segments.
+    if type(route) is not str or not route.startswith(PREFIX) or len(route)>512:
+        return handler.json(404,{"ok":False,"error":"project_scope_route_not_found"})
     parts = route[len(PREFIX):].split("/")
     trace_route = len(parts)==4 and parts[3]=="lineage" and method=="GET"
     if (len(parts)!=3 and not trace_route) or parts[1]!="components":
         return handler.json(404,{"ok":False,"error":"project_scope_route_not_found"})
     project, _, component = parts[:3]
     try:
-        header = handler.headers.get("Authorization")
+        if hasattr(handler.headers,"get_all"):
+            values=handler.headers.get_all("Authorization",[])
+            if len(values)!=1:
+                raise PermissionError("project_scope_denied")
+            header=values[0]
+        else:
+            header=handler.headers.get("Authorization")
         if trace_route:
             query = parse_qs(urlsplit(handler.path).query,keep_blank_values=True)
             if set(query)-{"after","limit"} or any(len(v)!=1 for v in query.values()):

@@ -596,3 +596,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-005 locally closed after actual arbiter fixture race and strict metadata repairs, 5/5. PR37-002/003 remain partial. 4/431 local engineering closures; original 415 inherited snapshot remains intact (one now locally closed, formal acceptance pending).
 
 - Carryover PR37-014 locally closed: canonical review ordering and explicit source conflicts, 5/5. PR37-013 partial, native cycle persistence held. 5/431 locally closed; 2 inherited local closures (005 and 014), original 415-item snapshot retained.
+
+- Carryover PR37-028 locally closed for explicit project-scoped component layer (3/3 synthetic) with no legacy multi-tenant isolation or real grants claimed. PR37-015 additional SQL witness remains partial. 6/431 local closures (3 new, 3 inherited); actual owner/host acceptance pending.

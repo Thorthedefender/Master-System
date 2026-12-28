@@ -100,9 +100,64 @@
   if(!$('technical-open'))return;
   const root=$('technical-edges'),status=$('technical-status');
   let session=null,cursor=null,generation=0,busy=false;
+  // Presentation-only validation of returned declared edges. The service owns
+  // scope and actual integrity; this view cannot independently verify either.
+  const visible=new Map(),seenIds=new Map(),seenPairs=new Map();
+  let held=0;
+  const opaque=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$(?![\s\S])/u.test(value);
+  const edgeId=value=>typeof value==='string'&&/^tech-[a-f0-9]{64}$(?![\s\S])/u.test(value);
+  const pairs={
+    contains:['project:artifact','project:document','project:file','project:package','project:service'],
+    references:['document:document','document:artifact','artifact:document'],
+    derived_from:['artifact:artifact','artifact:file','file:file'],
+    depends_on:['package:package','service:service','file:file'],
+    attached_to:['artifact:artifact','file:artifact','document:artifact'],
+    equivalent_version:['artifact:artifact','file:file','package:package','document:document']
+  };
+  const date=value=>{
+    if(value===null)return true;
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$(?![\s\S])/u.test(value)||value.startsWith('0000'))return false;
+    const parsed=new Date(value+'T00:00:00Z');
+    return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+  };
+  function resetGraph(){visible.clear();seenIds.clear();seenPairs.clear();held=0;root.replaceChildren();}
+  function validEdge(edge){
+    if(!edge||typeof edge!=='object'||Array.isArray(edge)||!edgeId(edge.edge_id)||
+       edge.ontology!=='MSC-TECHNICAL-ONTOLOGY-1.0'||!opaque(edge.from_id)||!opaque(edge.to_id)||
+       edge.from_id===edge.to_id||typeof edge.predicate!=='string'||
+       typeof edge.from_kind!=='string'||typeof edge.to_kind!=='string'||
+       !Object.hasOwn(pairs,edge.predicate)||!pairs[edge.predicate].includes(edge.from_kind+':'+edge.to_kind)||
+       (edge.predicate==='equivalent_version'&&edge.to_id<edge.from_id)||
+       edge.grounding?.status!=='accepted_declared_edge'||edge.grounding?.scope_checked!==true||
+       edge.grounding?.source_truth_verified!==false||edge.grounding?.inference_performed!==false||
+       edge.grounding?.grants_authority!==false||!Array.isArray(edge.provenance)||
+       edge.provenance.length<1||edge.provenance.length>1000)return false;
+    const sources=new Set();
+    for(const source of edge.provenance){
+      if(!source||!opaque(source.source_id)||!opaque(source.occurrence_id)||!opaque(source.source_revision)||
+         source.assertion_status!=='active'||source.polarity!=='positive'||
+         !date(source.valid_from)||!date(source.valid_to)||!date(source.retain_until))return false;
+      const key=JSON.stringify([source.source_id,source.occurrence_id,source.source_revision]);
+      if(sources.has(key))return false;
+      sources.add(key);
+    }
+    return true;
+  }
+  function holdPrevious(id){if(visible.delete(id))held++;}
+  function consume(edge){
+    if(!validEdge(edge)){held++;return;}
+    const id=edge.edge_id,key=JSON.stringify([edge.predicate,edge.from_id,edge.to_id]);
+    const duplicateId=seenIds.has(id),duplicatePair=seenPairs.has(key);
+    if(duplicateId||duplicatePair){
+      held++;holdPrevious(id);
+      if(duplicatePair)holdPrevious(seenPairs.get(key));
+    }else visible.set(id,render(edge));
+    if(!duplicateId)seenIds.set(id,key);
+    if(!duplicatePair)seenPairs.set(key,id);
+  }
   function clear(){
     generation++;session=null;cursor=null;busy=false;
-    $('technical-token').value='';root.replaceChildren();
+    $('technical-token').value='';resetGraph();
     $('technical-more').hidden=true;$('technical-refresh').disabled=true;
     status.textContent='No authorized graph session opened. Graph count is unknown.';
   }
@@ -152,12 +207,12 @@
       const button=add(details,'button','Preview authorized correction');
       button.type='button';button.className='btn';button.onclick=()=>correction(source);
     }
-    card.append(details);root.append(card);
+    card.append(details);return card;
   }
   async function load(more=false){
     if(!session||busy)return;
     const g=generation,active=session;busy=true;
-    if(!more){cursor=null;root.replaceChildren();}
+    if(!more){cursor=null;resetGraph();}
     $('technical-more').hidden=true;
     status.textContent='Loading authorized technical evidence.';
     try{
@@ -168,13 +223,21 @@
       if(g!==generation)return;
       if(!response.ok||payload.ok!==true||!Array.isArray(payload.result?.items))throw new Error('scope_or_graph_unavailable');
       const page=payload.result;
-      for(const edge of page.items)render(edge);
-      cursor=page.next;
+      if(page.schema!=='MSC-TECHNICAL-RELATIONSHIP-1.0'||page.relationship_grounding!=='scoped_declared_edges_only'||
+         page.inference_performed!==false||page.complete_graph_verified!==false||page.grants_authority!==false||
+         page.items.length>25)throw new Error('scope_or_graph_unavailable');
+      for(const edge of page.items)consume(edge);
+      root.replaceChildren();
+      for(const card of visible.values())root.append(card);
+      const pagingInvalid=page.next!==null&&(!edgeId(page.next)||(cursor&&page.next<=cursor));
+      cursor=pagingInvalid?null:page.next;
       $('technical-more').hidden=!cursor;$('technical-refresh').disabled=false;
-      status.textContent=root.children.length?root.children.length+' authorized active edge(s) displayed.':'No currently visible active edges for this credential.';
+      status.textContent=(visible.size||held?visible.size+' declared edge(s) displayed.':'No currently visible active edges for this credential.')+
+        (held?' '+held+' record(s) held due to inconsistent returned evidence.':'')+
+        (pagingInvalid?' Paging unavailable.':'');
     }catch(_){
       if(g!==generation)return;
-      root.replaceChildren();cursor=null;status.textContent='Graph access denied or unavailable. Graph count is unknown.';
+      resetGraph();cursor=null;status.textContent='Graph access denied or unavailable. Graph count is unknown.';
     }finally{if(g===generation)busy=false}
   }
   $('technical-open').onclick=()=>{

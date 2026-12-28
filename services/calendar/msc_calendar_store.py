@@ -938,6 +938,68 @@ class CalendarStore:
             ).fetchone()
         return dict(row)
 
+    def _dependency_check(self, c, event_id: str, depends_on_event_id: str, relation: str):
+        """Read transaction snapshot; hold uncertain or cyclic dependency graphs."""
+        if not isinstance(event_id, str) or not event_id or not isinstance(depends_on_event_id, str) or not depends_on_event_id:
+            return "held", "event_required", None
+        if event_id == depends_on_event_id:
+            return "held", "dependency_cycle", None
+        if not isinstance(relation, str) or not relation.strip() or len(relation) > 120:
+            return "held", "invalid_relation", None
+        source = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (event_id,)).fetchone()
+        target = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (depends_on_event_id,)).fetchone()
+        if source is None or target is None:
+            return "held", "event_unavailable", None
+        active = {"tentative", "confirmed", "completed"}
+        if source["status"] not in active or target["status"] not in active:
+            return "held", "event_inactive", None
+        if source["person_id"] != target["person_id"]:
+            return "held", "dependency_scope_review_required", None
+        existing = c.execute(
+            "SELECT * FROM event_dependencies WHERE event_id=? AND depends_on_event_id=? AND relation=?",
+            (event_id, depends_on_event_id, relation),
+        ).fetchone()
+        # DFS over the existing edge direction. A shared acyclic ancestor is
+        # not a cycle. Refuse a new edge if the relevant graph is incomplete,
+        # exceeds the bound, or contains a pre-existing active-stack cycle.
+        colors = {}
+        stack = [(depends_on_event_id, False)]
+        edges = 0
+        while stack:
+            node, departing = stack.pop()
+            if departing:
+                colors[node] = "finished"
+                continue
+            if node == event_id or colors.get(node) == "visiting":
+                return "held", "dependency_cycle", None
+            if colors.get(node) == "finished":
+                continue
+            if len(colors) >= 512:
+                return "held", "dependency_graph_limit", None
+            row = c.execute("SELECT person_id,status FROM events WHERE event_id=?", (node,)).fetchone()
+            if row is None or row["status"] not in active or row["person_id"] != source["person_id"]:
+                return "held", "dependency_graph_review_required", None
+            colors[node] = "visiting"
+            children = c.execute(
+                "SELECT depends_on_event_id FROM event_dependencies WHERE event_id=? LIMIT ?",
+                (node, 2048-edges+1),
+            ).fetchall()
+            edges += len(children)
+            if edges > 2048:
+                return "held", "dependency_graph_limit", None
+            stack.append((node, True))
+            stack.extend((x["depends_on_event_id"], False) for x in children)
+        return ("existing" if existing else "ready_for_review"), None, existing
+
+    def preview_dependency(self, event_id: str, depends_on_event_id: str, *,
+                           relation: str = "depends_on") -> dict[str, Any]:
+        """Local read-only preview; commit always independently rechecks."""
+        relation = relation.strip() if isinstance(relation,str) else relation
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            status, reason, _ = self._dependency_check(c,event_id,depends_on_event_id,relation)
+        return {"status":status,"reason":reason,"dependency_created":False,"grants_authority":False}
+
     def add_dependency(
         self,
         event_id: str,
@@ -946,17 +1008,17 @@ class CalendarStore:
         relation: str = "depends_on",
         actor: str = "owner",
     ) -> dict[str, Any]:
-        if event_id == depends_on_event_id:
-            raise ValueError("event cannot depend on itself")
-        relation = str(relation or "depends_on").strip()[:120]
+        relation = relation.strip() if isinstance(relation,str) else relation
         ts = now()
         with self._managed_connect() as c:
-            for item in (event_id, depends_on_event_id):
-                if c.execute(
-                    "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
-                    (item,),
-                ).fetchone() is None:
-                    raise KeyError(item)
+            c.execute("BEGIN IMMEDIATE")
+            status, reason, existing = self._dependency_check(c,event_id,depends_on_event_id,relation)
+            if status == "held":
+                if reason == "event_unavailable":
+                    raise KeyError("calendar dependency event unavailable")
+                raise ValueError(reason)
+            if existing is not None:
+                return dict(existing)
             c.execute(
                 "INSERT INTO event_dependencies VALUES(?,?,?,?)",
                 (event_id, depends_on_event_id, relation, ts),

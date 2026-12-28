@@ -1,5 +1,6 @@
 """PR37-066: provenance checks for structured native hypotheses, not factual proof."""
 import hashlib
+import json
 import re
 from services.fabric.msc_context_budget import canonical
 from services.fabric.msc_rule_applicability import check_condition, truth
@@ -22,9 +23,24 @@ def verify_claims(*,manifest,observations,runtime_facts,seed,logical,graph):
     A premise can be a retained reported observation, a native declaration,
     or an earlier provenance-linked hypothesis. None establishes external truth.
     """
-    trace=logical["trace"]
+    if any(type(value) is not dict for value in (manifest,observations,runtime_facts,seed,logical,graph)):
+        raise ValueError("invalid_claim_projection")
+    if (type(manifest.get("items")) is not list or len(manifest["items"])>MAX_LINKS
+            or type(graph.get("disagreements")) is not list or len(graph["disagreements"])>MAX_CLAIMS
+            or type(logical.get("facts")) is not dict or type(logical.get("contradiction_guard")) is not dict
+            or type(logical["contradiction_guard"].get("all_rule_derivations_held")) is not bool):
+        raise ValueError("invalid_claim_projection")
+    if any(type(row) is not dict or type(row.get("lane")) is not str
+           or type(row.get("reference")) is not str for row in manifest["items"]):
+        raise ValueError("invalid_claim_projection")
+    if any(type(row) is not dict or type(row.get("address")) is not list
+           or not all(type(value) is str for value in row["address"]) for row in graph["disagreements"]):
+        raise ValueError("invalid_claim_projection")
+    trace=logical.get("trace")
     if type(trace) is not list or len(trace)>MAX_CLAIMS:
         raise ValueError("claim_trace_budget")
+    if any(type(row) is not dict for row in trace):
+        raise ValueError("invalid_claim_projection")
     rows={}
     for row in manifest["items"]:
         key=(row["lane"],row["reference"])
@@ -140,7 +156,16 @@ def candidate_facts(logical,receipt):
     """Return a downstream candidate projection; preserve raw audit trace."""
     if (type(receipt) is not dict or receipt.get("schema")!=SCHEMA
             or receipt.get("logic_sha256")!=digest(logical)
-            or receipt.get("grants_authority") is not False):
+            or receipt.get("grants_authority") is not False
+            or receipt.get("source_grants_verified") is not False
+            or receipt.get("free_text_verified") is not False
+            or type(receipt.get("externally_verified_claim_count")) is not int
+            or receipt["externally_verified_claim_count"]!=0
+            or type(receipt.get("unsupported_applied_keys")) is not list
+            or len(receipt["unsupported_applied_keys"])>MAX_LINKS
+            or any(type(key) is not str for key in receipt["unsupported_applied_keys"])):
         raise ValueError("claim_verification_receipt_mismatch")
     excluded=set(receipt["unsupported_applied_keys"])
-    return {key:value for key,value in logical["facts"].items() if key not in excluded}
+    if len(excluded)!=len(receipt["unsupported_applied_keys"]):
+        raise ValueError("claim_verification_receipt_mismatch")
+    return json.loads(canonical({key:value for key,value in logical["facts"].items() if key not in excluded}))

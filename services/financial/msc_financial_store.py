@@ -869,6 +869,76 @@ class FinancialStore:
                 values.append(dict(row))
         return project_transfer_pair(*values,max_days=max_days)
 
+    def record_budget_proposal(self, *, person_id: str, proposal_id: str,
+                               currency: str, period: str, amount_minor: int,
+                               source_ref: str, category_id: str | None = None,
+                               actor: str = "owner") -> dict[str, Any]:
+        """Record a manual budget proposal, not a balance or spending authorization."""
+        if type(period) is not str or not re.fullmatch(r"[0-9]{4}-[0-9]{2}", period):
+            raise ValueError("budget period must be YYYY-MM")
+        datetime.date.fromisoformat(period+"-01")
+        amount = _minor(amount_minor)
+        if amount < 0:
+            raise ValueError("budget proposal must be nonnegative")
+        fields={"period":period,"amount_minor":amount,"category_id":category_id}
+        return self._record_planning_proposal("budgets",person_id,proposal_id,currency,
+                                             source_ref,fields,actor)
+
+    def record_goal_proposal(self, *, person_id: str, proposal_id: str,
+                             currency: str, title: str, target_minor: int,
+                             source_ref: str, target_at: str | None = None,
+                             actor: str = "owner") -> dict[str, Any]:
+        """Record a manual goal proposal; no funds are reserved or moved."""
+        if type(title) is not str or not title.strip() or len(title)>240:
+            raise ValueError("bounded goal title required")
+        if target_at is not None:
+            forecast_window(target_at,target_at)
+        amount=_minor(target_minor)
+        if amount < 0:
+            raise ValueError("goal proposal must be nonnegative")
+        fields={"title":title.strip(),"target_minor":amount,"target_at":target_at}
+        return self._record_planning_proposal("goals",person_id,proposal_id,currency,
+                                             source_ref,fields,actor)
+
+    def _record_planning_proposal(self, table, person_id, proposal_id, currency,
+                                  source_ref, fields, actor):
+        # The two callers select fixed table/field names; nothing is caller-supplied SQL.
+        if table not in {"budgets","goals"}:
+            raise ValueError("unsupported proposal type")
+        for value in (person_id,proposal_id,source_ref):
+            if type(value) is not str or not value.strip() or len(value)>240:
+                raise ValueError("bounded explicit proposal identity and provenance required")
+        currency=_currency(currency)
+        id_column="budget_id" if table=="budgets" else "goal_id"
+        metadata=json.dumps({"source_kind":"manual_proposal","source_ref":source_ref},sort_keys=True)
+        facts={id_column:proposal_id,"person_id":person_id,"currency":currency,
+               "status":"draft","metadata_json":metadata,**fields}
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if table=="budgets" and fields["category_id"] is not None:
+                category=c.execute("SELECT status FROM categories WHERE category_id=?",
+                                   (fields["category_id"],)).fetchone()
+                if category is None or category["status"]!="active":
+                    raise ValueError("active category required")
+            prior=c.execute(f"SELECT * FROM {table} WHERE {id_column}=?",(proposal_id,)).fetchone()
+            if prior is not None:
+                if any(prior[k]!=v for k,v in facts.items()):
+                    raise ValueError("proposal identity conflict; review required")
+                row=prior
+            else:
+                ts=now()
+                values={**facts,"created_at":ts,"updated_at":ts}
+                columns=",".join(values)
+                params=",".join("?" for _ in values)
+                c.execute(f"INSERT INTO {table} ({columns}) VALUES ({params})",tuple(values.values()))
+                entity="budget" if table=="budgets" else "goal"
+                self._event(c,"PLANNING_PROPOSAL_RECORDED",entity,proposal_id,actor=actor,
+                            payload={"person_id":person_id,"source_kind":"manual_proposal"})
+                row=c.execute(f"SELECT * FROM {table} WHERE {id_column}=?",(proposal_id,)).fetchone()
+        item=dict(row)
+        item["metadata"]=self._decode(item.pop("metadata_json"))
+        return item
+
     def preview_recorded_due_dates(self, *, person_id: str, currency: str,
                                    start: str, end: str) -> dict[str, Any]:
         """Scoped, bounded observation of recorded next-due dates; not a payment forecast."""

@@ -568,3 +568,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-07 continued PARTIAL: exact paired transfer review of selected persisted receipts, no ledger changes, [receipt](pr38/FINANCIAL_TRANSFER_PAIR_PREVIEW_07.md); 130/130 local tests. Broader native/owner acceptance and import confirmation held. Next independent PR38-08. 1/431 local closures.
 
 - PR38-08 PARTIAL: bounded read-only recorded due-date projection separates known integer totals from explicitly unknown amounts/dates/direction; [receipt](pr38/FINANCIAL_DUE_DATE_PREVIEW_08.md), 136/136 local store checks. No recurring inference, actual payment, or advice; budget/goal and obligation revision workflows, actual UI/API and host acceptance remain pending.
+
+- PR38-08 continued PARTIAL: explicit durable manual budget/goal drafts with exact replay, source provenance, atomic audit and no ledger writes; [receipt](pr38/FINANCIAL_PLANNING_PROPOSALS_08.md). 141/141 selected synthetic checks. Revision/cancellation, classification, recurring proposals and native/owner acceptance pending.

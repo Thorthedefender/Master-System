@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.financial.msc_financial_forecast import forecast_window, project_due_dates, MAX_ROWS
 from services.financial.msc_financial_reconciliation import clean_statement, project_statement, project_transfer_pair
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
@@ -867,6 +868,24 @@ class FinancialStore:
                     raise KeyError("selected financial transaction unavailable")
                 values.append(dict(row))
         return project_transfer_pair(*values,max_days=max_days)
+
+    def preview_recorded_due_dates(self, *, person_id: str, currency: str,
+                                   start: str, end: str) -> dict[str, Any]:
+        """Scoped, bounded observation of recorded next-due dates; not a payment forecast."""
+        if type(person_id) is not str or not person_id.strip():
+            raise ValueError("selected person required")
+        currency = _currency(currency)
+        forecast_window(start,end)
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            rows=c.execute(
+                "SELECT obligation_id,obligation_type,amount_minor,next_due_at,"
+                "source_kind,source_ref,cadence FROM obligations "
+                "WHERE person_id=? AND currency=? AND status='active' "
+                "ORDER BY obligation_id LIMIT ?",(person_id,currency,MAX_ROWS+1)).fetchall()
+        return project_due_dates(rows,start=start,end=end,currency=currency)
 
     def list_transactions(
         self,

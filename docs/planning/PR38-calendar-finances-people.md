@@ -668,3 +668,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-085 locally closed for existing pre-inference-only fallback contract and malformed input hold (8/8). 40/431 local closures (37 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-087 locally closed for bounded progress and stop receipt evidence (9/9 pure). 41/431 local closures (38 inherited, 3 new), 086 remains partial. Actual host/owner acceptance pending.
+
+- Carryover PR37-092 locally closed for exact mandatory context receipt integrity and malformed input holds (10/10). 42/431 local closures (39 inherited, 3 new); actual native/host/owner acceptance pending.

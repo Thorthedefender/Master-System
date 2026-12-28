@@ -23,6 +23,7 @@ from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
 from services.calendar.msc_calendar_queue_baseline import queue_baseline
+from services.calendar.msc_calendar_temporal import calendar_zone, validate_interval
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -507,6 +508,7 @@ class CalendarStore:
             raise ValueError("title, start_at, and timezone are required")
         if not 0 <= confidence <= 1:
             raise ValueError("confidence must be between 0 and 1")
+        validate_interval(start_at, end, timezone, bool(all_day))
         return kind, title, start_at, end, 1 if all_day else 0, timezone, confidence
 
     def create_calendar(
@@ -523,6 +525,7 @@ class CalendarStore:
         timezone = str(timezone or "").strip()
         if not person_id or not name or not timezone:
             raise ValueError("person_id, name, and timezone are required")
+        calendar_zone(timezone)
         calendar_id = "cal-" + uuid.uuid4().hex
         ts = now()
         with self._managed_connect() as c:

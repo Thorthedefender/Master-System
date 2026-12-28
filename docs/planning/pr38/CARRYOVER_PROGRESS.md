@@ -65,3 +65,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-065 | Validation pending | LOCAL ENGINEERING CLOSED (declared lineage grouping) | [Lineage receipt guards](CARRYOVER_065_LINEAGE_RECEIPT_DENIALS.md); 8/8 local synthetic checks, zero corroboration credit. |
 
 | PR37-066 | Validation pending | LOCAL ENGINEERING CLOSED (structured hypothesis boundary only) | [Claim projection denials](CARRYOVER_066_CLAIM_PROJECTION_DENIALS.md); 10/10 pure checks; native full-cycle persistence held. |
+
+| PR37-067 | Validation pending | LOCAL ENGINEERING CLOSED (non-executing conditional checklist) | [Missing-information denials](CARRYOVER_067_MISSING_INFORMATION_DENIALS.md); 9/9 pure fixtures; native handoff and owner acceptance held. |

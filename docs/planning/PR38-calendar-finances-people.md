@@ -676,3 +676,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-095 locally closed for malformed self-check metadata denial (9/9). 44/431 local closures (41 inherited, 3 new); native/host/owner acceptance pending.
 
 - Carryover PR37-097 locally closed for synthetic corpus preflight (9/9 methods, 18 existing cases). 45/431 local closures (42 inherited, 3 new); actual host/owner acceptance pending.
+
+- Carryover PR37-099 locally closed for bounded telemetry invalid-clock discard and original-exception preservation (9/9). 46/431 local closures (43 inherited, 3 new); actual native/host/owner acceptance pending.

@@ -100,8 +100,23 @@ def _tokens(value):
     return set(m.group(0).lower() for m in _TOKEN.finditer(value))
 
 
+def _metadata(value,key,lane):
+    field=value.get(key)
+    if field is None:
+        return {}
+    if type(field) is not dict:
+        raise ContextHold([lane+"_metadata_invalid"])
+    return field
+
+
 def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logical,
                    memory_available,world_available,run_id):
+    if type(goal) is not str or type(constraints) is not list or any(type(x) is not str for x in constraints):
+        raise ContextHold(["request_projection_invalid"])
+    for lane,value in (("observation",observations),("memory",memory),("world",world),
+                       ("association",reasoning),("logic",logical)):
+        if type(value) is not dict:
+            raise ContextHold([lane+"_projection_invalid"])
     rows=[]
     gaps=set()
     explicit=explicit_scope()
@@ -162,17 +177,18 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
     if type(entities) is not list or len(entities)>10 or type(relations) is not list or len(relations)>24:
         raise ContextHold(["world_projection_invalid"])
     if not entities: gaps.add("world_evidence_missing")
-    if world.get("relationship_grounding",{}).get("candidate_edges_held"):
+    if _metadata(world,"relationship_grounding","world").get("candidate_edges_held"):
         gaps.add("world_relationship_acceptance_unverified")
     add("world_summary","summary",world.get("summary"),"world_model" if world_available else None,
         revision,"historical",{"kind":"aggregate_context"})
     for item in entities:
         if type(item) is not dict: raise ContextHold(["world_projection_invalid"])
-        fresh=(item.get("freshness") or {}).get("current_evidence_eligible") is True
+        fresh=_metadata(item,"freshness","world_entity").get("current_evidence_eligible") is True
+        timing=_metadata(item,"temporal","world_entity")
+        if timing.get("current_context_eligible") is False:
+            fresh=False
         if not fresh: gaps.add("world_evidence_stale")
-        timing=item.get("temporal") or {}
         if timing.get("status")!="declared_current": gaps.add("world_effective_time_unverified")
-        if timing.get("current_context_eligible") is False: gaps.add("world_evidence_stale")
         origin=_label(item.get("source_kind")) if _label(item.get("source_ref")) else None
         add("world_entity",_label(item.get("entity_id")),item,origin,revision,
             "current_eligible" if fresh else "stale_or_unknown",
@@ -181,7 +197,7 @@ def build_manifest(*,goal,constraints,observations,memory,world,reasoning,logica
         rows[-1]["temporal"]={k:timing.get(k) for k in ("status","effective_at","observed_at","received_at","observation_revision","source_time_verified")}
     for item in relations:
         if type(item) is not dict: raise ContextHold(["world_projection_invalid"])
-        fresh=(item.get("freshness") or {}).get("current_evidence_eligible") is True
+        fresh=_metadata(item,"freshness","world_relation").get("current_evidence_eligible") is True
         if not fresh: gaps.add("world_evidence_stale")
         parts=[_label(item.get(k)) for k in ("source_id","predicate","target_id")]
         ref=digest(parts) if all(parts) else None

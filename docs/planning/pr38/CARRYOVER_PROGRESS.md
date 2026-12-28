@@ -57,3 +57,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-061 | Validation pending | LOCAL ENGINEERING CLOSED (canonical compression fidelity) | [Detached compression evidence](CARRYOVER_061_COMPRESSION_FIDELITY.md); 7/7 selected pure golden and adverse fixtures; native integration and host acceptance pending. |
 
 | PR37-062 | Validation pending | LOCAL ENGINEERING CLOSED (typed conflict preservation) | [Detached conflict snapshot](CARRYOVER_062_CONTRADICTION_SNAPSHOT.md); 10/10 native local and pure fixtures; no automatic winner. |
+
+| PR37-063 | Validation pending | LOCAL ENGINEERING CLOSED (existing attested review only) | [Review denial integrity](CARRYOVER_063_CONFLICT_REVIEW_DENIALS.md); 7/7 synthetic checks, no actual grants or authority. |

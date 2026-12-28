@@ -622,3 +622,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-061 locally closed for canonical evidence compression and reference previews (7/7 selected). 17/431 local closures (14 inherited, 3 new); actual native/host/owner acceptance pending.
 
 - Carryover PR37-062 locally closed for detached conflicts and malformed-projection hold, 10/10 selected native local/pure fixtures. 18/431 local closures (15 inherited, 3 new); full integration and actual host/owner acceptance pending.
+
+- Carryover PR37-063 locally closed for the existing attested conflict-review gate (7/7 synthetic); 19/431 local closures (16 inherited, 3 new). Actual route/host/owner acceptance pending, no source truth or execution authority.

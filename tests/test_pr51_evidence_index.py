@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],195)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],196)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -990,6 +990,17 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(r["transactions"]["PR37-446"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
         self.assertEqual(r["formal_verified"],0)
 
+
+    def test_exact_base_pin_receipt_does_not_promote_provenance(self):
+        receipt=json.loads(self.inputs["DEPENDENCY_BASE_PIN_EVIDENCE_20261227.json"])
+        self.assertTrue(receipt["immutable_base_identity_promoted"])
+        self.assertFalse(receipt["actual_candidate_image_provenance_verified"])
+        self.assertFalse(receipt["actual_container_image_built"])
+        self.assert_rejected(self.modify("DEPENDENCY_BASE_PIN_EVIDENCE_20261227.json", b'"actual_container_image_built":false',b'"actual_container_image_built":true'))
+        report=INDEX.build_index(self.inputs)
+        self.assertEqual(report["transactions"]["PR37-446"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(report["local_engineering_closed"],85)
+        self.assertEqual(report["formal_verified"],0)
 
 
 if __name__ == "__main__":

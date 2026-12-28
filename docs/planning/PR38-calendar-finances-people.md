@@ -544,3 +544,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-02 continued PARTIAL: assigned subject and historical interrupted review evidence preserved. [Receipt](pr38/CALENDAR_REVIEW_CONTINUITY_02.md): 33/33 selected store checks. No broader route/authority or owner validation; closure count 1/431.
 
 - PR38-03 PARTIAL: validated named zones, invalid and ambiguous local times, exact-offset instant order, and date-precision compatibility; 81/81 local tests including 42 inherited Calendar regressions. [Receipt](pr38/CALENDAR_TEMPORAL_VALIDATION_03.md). PR38-02 remains partial awaiting repaired route/authority verification, work continues under blocker rule. 1/431 local closures.
+
+- PR38-03 continued PARTIAL: bounded manual recurrence and date-exception store preview added; daily/weekly/monthly/yearly finite subset, 88/88 local selected checks. [Receipt](pr38/CALENDAR_RECURRENCE_PREVIEW_03.md). No recurrence scheduling, route/UI or owner acceptance. Local closure count 1/431.

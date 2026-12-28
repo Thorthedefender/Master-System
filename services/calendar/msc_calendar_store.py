@@ -24,6 +24,7 @@ from typing import Any
 from services.storage.msc_sqlite import durable_connect
 from services.calendar.msc_calendar_queue_baseline import queue_baseline
 from services.calendar.msc_calendar_temporal import calendar_zone, validate_interval
+from services.calendar.msc_calendar_recurrence import preview_recurrence
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -1304,6 +1305,28 @@ class CalendarStore:
             if row is None:
                 raise KeyError(event_id)
             return self._event_detail(c, row)
+
+    def preview_event_occurrences(self, *, event_id: str, person_id: str,
+                                  exclude_dates: list[str] | None = None,
+                                  limit: int = 128) -> dict[str, Any]:
+        """Read-only projection of an explicitly selected event.
+
+        Internal store primitive only. The caller retains authorization
+        responsibility; this adds no route, writes or scheduling actions.
+        """
+        with self._managed_connect(audit_read=True) as c:
+            row = c.execute(
+                "SELECT start_at,timezone,all_day,recurrence_rule,status "
+                "FROM events WHERE event_id=? AND person_id=?", (event_id, person_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError("calendar event unavailable")
+            if row["status"] in {"cancelled", "superseded"}:
+                raise ValueError("calendar event inactive")
+            values = dict(row)
+        return preview_recurrence(start=values["start_at"], zone_name=values["timezone"],
+            all_day=bool(values["all_day"]), rule=values["recurrence_rule"],
+            exclude_dates=exclude_dates, limit=limit)
 
     def timeline(
         self,

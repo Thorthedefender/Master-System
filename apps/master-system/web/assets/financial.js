@@ -39,16 +39,35 @@
     $('person-filter').value=state.personId;
     $('account-person').innerHTML='<option value="">Choose person…</option>'+options;
   }
+  function balancePresentation(account){
+    const status=account.latest_balance_status,bal=account.latest_balance;
+    const reasons={
+      held_observation_time:'Balance observation time unavailable; review required',
+      held_conflicting_observation:'Conflicting observations; balance held for review',
+      held_invalid_observation:'Invalid recorded balance; review required',
+      held_observation_limit:'Balance history exceeds review limit'
+    };
+    if(Object.hasOwn(reasons,status))return {balance:null,message:reasons[status]};
+    if(status!==undefined && status!=='recorded_observation' && status!=='not_observed')
+      return {balance:null,message:'Balance observation unavailable'};
+    if(status==='not_observed' && bal==null)return {balance:null,message:'No balance snapshot yet'};
+    if(status===undefined && bal==null)return {balance:null,message:'No balance snapshot yet'};
+    if(status==='not_observed'||!bal||bal.currency!==account.currency||!validMinor(bal.balance_minor,bal.currency))
+      return {balance:null,message:'Recorded balance unavailable'};
+    return {balance:bal,message:minor(bal.balance_minor,bal.currency)};
+  }
+  const displayCount=value=>Number.isSafeInteger(value)&&value>=0?value:'—';
+
   function render(){
     const data=state.financial||{},summary=data.summary||{};
-    $('m-accounts').textContent=summary.accounts??0;
-    $('m-transactions').textContent=summary.transactions??0;
-    $('m-obligations').textContent=summary.active_obligations??0;
-    $('m-balances').textContent=(data.accounts||[]).filter(a=>a.latest_balance).length;
+    $('m-accounts').textContent=displayCount(summary.accounts);
+    $('m-transactions').textContent=displayCount(summary.transactions);
+    $('m-obligations').textContent=displayCount(summary.active_obligations);
+    $('m-balances').textContent=Array.isArray(data.accounts)?data.accounts.filter(a=>balancePresentation(a).balance!==null).length:'—';
 
     $('accounts').innerHTML=(data.accounts||[]).length?(data.accounts||[]).map(a=>{
-      const bal=a.latest_balance;
-      return `<div class="fin-item"><strong>${esc(a.name)} · ${esc(a.account_type)}</strong><span>${esc(personName(a.person_id))} · ${esc(a.currency)} · ${esc(a.status)}</span><span class="fin-money">${bal?minor(bal.balance_minor,bal.currency):'No balance snapshot yet'}</span>${bal?`<small class="source">${sourceLine(bal)} · observed ${esc(bal.observed_at)}</small>`:''}<small class="source">${esc(a.account_id)}</small></div>`;
+      const presentation=balancePresentation(a),bal=presentation.balance;
+      return `<div class="fin-item"><strong>${esc(a.name)} · ${esc(a.account_type)}</strong><span>${esc(personName(a.person_id))} · ${esc(a.currency)} · ${esc(a.status)}</span><span class="fin-money">${presentation.message}</span>${bal?`<small class="source">${sourceLine(bal)} · observed ${esc(bal.observed_at)}</small>`:''}<small class="source">${esc(a.account_id)}</small></div>`;
     }).join(''):'<div class="notice">No financial accounts in this scope.</div>';
 
     $('obligations').innerHTML=(data.obligations||[]).length?(data.obligations||[]).map(o=>

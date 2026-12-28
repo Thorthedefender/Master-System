@@ -576,3 +576,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-09 PARTIAL: scoped, revision-pinned, minimal read-only Finance–Calendar link preview; [receipt](pr38/FINANCE_CALENDAR_LINK_PREVIEW_09.md), 149/149 selected local checks. Candidate creation, actual authority, cross-store atomic review and native integration pending; no automatic calendar or financial action.
 
 - PR38-10 PARTIAL: enforce explicitly declared grant validity windows and revocation at authorization; time-bounded scope checks at action use, normalized window bound into receipt fingerprints. [receipt](pr38/PEOPLE_DECLARED_GRANT_LIFETIME_10.md), 154/154 selected local tests. Native/API and actual consent/owner checks pending.
+
+- PR38-10: unchanged PR36 enrollment regression (13/13) and two new in-memory native HTTP adapter grant-window tests passed, bringing selected aggregate to 169/169; [receipt](pr38/PEOPLE_GRANT_ADAPTER_REGRESSION_10.md). No live listener, actual grants, real data or host acceptance; transaction remains PARTIAL. Next independent PR38-11.

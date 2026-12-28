@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],204)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],208)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -1017,6 +1017,15 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
         self.assertEqual(row["functional_integration"]["status"],"FOLDER_FINALIZATION_UNCERTAINTY_HOLD_PARTIAL")
         self.assertIn("receipt reconciliation",row["disposition"]["remaining_gate"])
+        self.assertEqual(report["local_engineering_closed"],85)
+        self.assertEqual(report["formal_verified"],0)
+
+    def test_integrity_metadata_repair_does_not_close_native_handoff(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-257"]
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"SOURCE_INTEGRITY_SIZE_METADATA_PARTIAL")
+        self.assertIn("source revision",row["disposition"]["remaining_gate"])
         self.assertEqual(report["local_engineering_closed"],85)
         self.assertEqual(report["formal_verified"],0)
 

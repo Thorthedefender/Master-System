@@ -54,6 +54,12 @@ def inspect_source(path, expected_sha256, *, expected_size=None, root=None, capt
     """
     if not isinstance(expected_sha256,str) or not re.fullmatch(r"[0-9a-fA-F]{64}",expected_sha256):
         raise SourceIntegrityError("invalid_expected_checksum")
+    # Size metadata must be exact, nonnegative integer byte counts before
+    # any filesystem lookup. Do not coerce ambiguous values into limits.
+    if expected_size is not None and (type(expected_size) is not int or expected_size < 0):
+        raise SourceIntegrityError("invalid_expected_size")
+    if capture_limit is not None and (type(capture_limit) is not int or capture_limit < 0):
+        raise SourceIntegrityError("invalid_capture_limit")
     path = Path(path)
     if not str(path) or path.is_symlink():
         raise SourceIntegrityError("unsafe_staged_path")
@@ -67,7 +73,7 @@ def inspect_source(path, expected_sha256, *, expected_size=None, root=None, capt
             before=os.fstat(stream.fileno())
             if not stat.S_ISREG(before.st_mode):
                 raise SourceIntegrityError("unsafe_staged_path")
-            if expected_size is not None and before.st_size!=int(expected_size):
+            if expected_size is not None and before.st_size!=expected_size:
                 raise SourceIntegrityError("source_size_mismatch")
             if capture_limit is not None and before.st_size>capture_limit:
                 raise SourceIntegrityError("inline_size_limit")

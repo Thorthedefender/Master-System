@@ -552,3 +552,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-04 PARTIAL: bounded dependency review, cycle/inactive-evidence hold, exact replay and atomic write recheck; [receipt](pr38/CALENDAR_DEPENDENCY_PREVIEW_04.md), 101/101 aggregate local checks. Event correction/reminder and route/owner validation pending; local closure count 1/431.
 
 - PR38-04 continued PARTIAL: exact reviewed cancellation snapshot and atomic cancelled successor; historical reminders/links retained. [Receipt](pr38/CALENDAR_CANCELLATION_REVIEW_04.md): 105/105 aggregate selected tests. Route/UI acceptance pending. 1/431 local closures.
+
+- PR38-04 continued PARTIAL: explicit active reminder records, strict integer storage bounds and idempotent exact retry; [receipt](pr38/CALENDAR_REMINDER_INTEGRITY_04.md), 109/109 local selected tests. Repaired native route/UI integration and owner-acceptance gates held; 1/431 local closures. Next independent PR38-05 Calendar workflow UI.

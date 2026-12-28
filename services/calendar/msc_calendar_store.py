@@ -980,20 +980,29 @@ class CalendarStore:
         method: str = "notification",
         actor: str = "owner",
     ) -> dict[str, Any]:
-        minutes_before = int(minutes_before)
         method = str(method or "").strip().lower()
-        if minutes_before < 0:
-            raise ValueError("minutes_before must be non-negative")
+        if type(minutes_before) is not int or not 0 <= minutes_before <= 2**63-1:
+            raise ValueError("minutes_before must be a non-negative integer within storage bounds")
         if method not in REMINDER_METHODS:
             raise ValueError("unsupported reminder method")
         reminder_id = "cal-reminder-" + uuid.uuid4().hex
         ts = now()
         with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
             if c.execute(
-                "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
+                "SELECT 1 FROM events WHERE event_id=? AND status IN ('tentative','confirmed')",
                 (event_id,),
             ).fetchone() is None:
-                raise KeyError(event_id)
+                raise KeyError("active calendar event unavailable")
+            existing = c.execute(
+                "SELECT * FROM event_reminders WHERE event_id=? AND minutes_before=? "
+                "AND method=? AND status='active' LIMIT 2",
+                (event_id, minutes_before, method),
+            ).fetchall()
+            if len(existing)>1:
+                raise ValueError("duplicate historical reminders require review")
+            if existing:
+                return dict(existing[0])
             c.execute(
                 "INSERT INTO event_reminders VALUES(?,?,?,?,?,?)",
                 (reminder_id, event_id, minutes_before, method, "active", ts),

@@ -79,3 +79,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-072 | Validation pending | LOCAL ENGINEERING CLOSED (structured causal hold) | [Causal projection denials](CARRYOVER_072_CAUSAL_PROJECTION_DENIALS.md); 9/9 pure fixtures, native handoff pending. |
 
 | PR37-073 | Validation pending | LOCAL ENGINEERING CLOSED (invalid dependency hold) | [Step consistency receipt guards](CARRYOVER_073_STEP_CONSISTENCY_DENIALS.md); 9/9 pure checks, native handoff pending. |
+
+| PR37-074 | Validation pending | LOCAL ENGINEERING CLOSED (negative applicability gates) | [Malformed condition holds](CARRYOVER_074_APPLICABILITY_DENIALS.md); 9/9 native isolated/pure tests. |

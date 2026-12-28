@@ -73,3 +73,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-069 | Validation pending | LOCAL ENGINEERING CLOSED (historical assumption dependency invalidation) | [Assumption revision guards](CARRYOVER_069_ASSUMPTION_BOUNDARIES.md); 9/9 pure fixtures, native full cycle held. |
 
 | PR37-070 | Validation pending | LOCAL ENGINEERING CLOSED (retained opposing evidence review only) | [Counterexample receipt hold](CARRYOVER_070_COUNTEREXAMPLE_RECEIPT.md); 9/9 pure checks, native handoff pending. |
+
+| PR37-071 | Validation pending | LOCAL ENGINEERING CLOSED (non-selecting alternatives review) | [Alternative receipt holds](CARRYOVER_071_ALTERNATIVE_RECEIPT.md); 9/9 pure checks, native handoff pending. |

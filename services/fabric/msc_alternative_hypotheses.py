@@ -4,6 +4,7 @@ No generated explanations, probability ranking, or automatic selection.
 Multiple rule paths to the same value remain distinguishable.
 """
 import hashlib
+import json
 from services.fabric.msc_context_budget import canonical
 
 SCHEMA="MSC-ALTERNATIVE-HYPOTHESES-1.0"
@@ -32,7 +33,7 @@ def compare(*,manifest,constraints,claims,graph,counterexamples):
             omitted+=1
             return
         key=canonical(address).decode("ascii")
-        groups.setdefault(key,{"address":address,"alternatives":[]})["alternatives"].append(item)
+        groups.setdefault(key,{"address":json.loads(canonical(address)),"alternatives":[]})["alternatives"].append(json.loads(canonical(item)))
         retained+=1
         used+=size
     for claim in claims["claims"]:
@@ -54,9 +55,13 @@ def compare(*,manifest,constraints,claims,graph,counterexamples):
         comparisons.append({**group,"alternatives":candidates,"distinct_value_count":len(values),
             "status":"competing_values" if len(values)>1 else "multiple_paths" if len(candidates)>1 else "single_retained_candidate",
             "selected_candidate":None})
-    hold=bool(omitted or counterexamples["review_hold"] or any(g["distinct_value_count"]>1 for g in comparisons))
+    source_omitted=counterexamples.get("omitted_opposing_rules")
+    complete=(not omitted and type(source_omitted) is int and source_omitted==0
+              and counterexamples.get("rule_search_bound") is True
+              and type(counterexamples.get("review_hold")) is bool)
+    hold=not complete or counterexamples.get("review_hold") is not False or any(g["distinct_value_count"]>1 for g in comparisons)
     result={"schema":SCHEMA,"common_context":context,"groups":comparisons,"retained_count":retained,
-            "omitted_count":omitted,"comparison_complete_for_input":not omitted and not counterexamples["omitted_opposing_rules"] and counterexamples.get("rule_search_bound") is True,
+            "omitted_count":omitted,"comparison_complete_for_input":complete,
             "review_hold":hold,"constraints_verified":False,"probabilities_assigned":False,
             "external_lookup_dispatched":False,"grants_authority":False}
     if len(canonical(result))>MAX_BYTES*2:

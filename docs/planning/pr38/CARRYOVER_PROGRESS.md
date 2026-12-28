@@ -61,3 +61,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-063 | Validation pending | LOCAL ENGINEERING CLOSED (existing attested review only) | [Review denial integrity](CARRYOVER_063_CONFLICT_REVIEW_DENIALS.md); 7/7 synthetic checks, no actual grants or authority. |
 
 | PR37-064 | Validation pending | PARTIAL — conservative uncertainty receipt denial | [Uncertainty denial guards](CARRYOVER_064_UNCERTAINTY_DENIALS.md); 7/7 pure tests, native decision-store receipt consumer and compatibility pending. |
+
+| PR37-065 | Validation pending | LOCAL ENGINEERING CLOSED (declared lineage grouping) | [Lineage receipt guards](CARRYOVER_065_LINEAGE_RECEIPT_DENIALS.md); 8/8 local synthetic checks, zero corroboration credit. |

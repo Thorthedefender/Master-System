@@ -90,7 +90,17 @@ def _derived_topology(rows, edges):
     edge_values = tuple(tuple(edge.get(field) for field in _DERIVED_EDGE_FIELDS) for edge in edges)
     def bounded(value):
         return value is None or type(value) is bool or (type(value) is str and len(value)<=128)
-    if (len(rows)>MAX_NODES or len(edges)>MAX_EDGES or
+    # A claimed current observation without a revision cannot establish
+    # reuse. Static/unverified nodes may still contribute topology shape,
+    # but current observations must carry a bounded, explicit revision.
+    unrevisioned_current=any(
+        row.get("freshness")=="current" and (
+            type(row.get("source_revision")) is not str
+            or not row["source_revision"].strip()
+            or row["source_revision"]!=row["source_revision"].strip()
+            or len(row["source_revision"])>128)
+        for row in rows)
+    if (len(rows)>MAX_NODES or len(edges)>MAX_EDGES or unrevisioned_current or
             any(not bounded(value) for row in (*node_values,*edge_values) for value in row)):
         return dependency_graph(rows,edges),False
     key = (node_values,edge_values)
@@ -118,7 +128,7 @@ def _derived_topology(rows, edges):
             hit,cost=cached
             _DERIVED_CACHE.move_to_end(key)
     cycles,concerns,missing=hit
-    graph={"nodes":[*rows,*({"id":key,"kind":"missing_dependency","configured":None,
+    graph={"nodes":[*(dict(row) for row in rows),*({"id":key,"kind":"missing_dependency","configured":None,
                             "health":"unknown","reachability":"unknown"} for key in missing)],
            "edges":edges,"cycle_nodes":list(cycles),
            "concerns":[{"node":node,"reason":reason,"potential_dependents":list(dependents)}
@@ -148,7 +158,7 @@ def topology_report(entrypoint, root, *, environ=None, cache=None):
     inventory = component_inventory(entrypoint, root, environ=environ, cache=cache)
     rows = [{"id": "master-system", "kind": "native_service", "implemented": True,
              "configured": True, "reachability": "not_applicable", "health": "unknown"},
-            *inventory["components"]]
+            *(dict(row) for row in inventory["components"])]
     edges = []
     def edge(dependent, dependency, kind, source):
         edges.append({"dependent": dependent, "dependency": dependency,

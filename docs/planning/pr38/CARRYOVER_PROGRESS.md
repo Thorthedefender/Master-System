@@ -134,4 +134,6 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 
 | PR37-100 | Partial validation pending | PARTIAL — current fixture failure denies gate | [Acceptance report denials](CARRYOVER_100_ACCEPTANCE_REPORT_DENIALS.md); 9/9 pure checks; actual baseline/native measurements held. |
 
+| PR37-461 | Open | PARTIAL — structural read cache integrity | [Topology cache revision and detachment](CARRYOVER_461_TOPOLOGY_READ_CACHE.md); 12/12 injected-fixture checks. Broader authorized-read caches and host acceptance pending. |
+
 | PR37-490 | Open | LOCAL ENGINEERING CLOSED (unit gate for exact reviewed snapshot) | [Unit verification](CARRYOVER_490_UNIT_VERIFICATION.md); hosted baseline 1,031 passes and one explained skip, exact descendant changed-area 310/310 local checks. Full descendant hosted/host acceptance remains separate. |

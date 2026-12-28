@@ -1162,6 +1162,16 @@ class CalendarStore:
             current = self._candidate_row(row)
             if current["status"] != "pending":
                 raise ValueError("calendar candidate is already reviewed")
+            # A review is not an implicit subject correction or repair of a
+            # previously interrupted historical review. Preserve that evidence.
+            requested_person = str(person_id or "").strip()
+            if current.get("person_id") and requested_person and current["person_id"] != requested_person:
+                raise ValueError("calendar candidate subject requires separate correction review")
+            if c.execute(
+                "SELECT 1 FROM events WHERE source_kind=? AND source_ref=? LIMIT 1",
+                ("calendar_candidate", candidate_id),
+            ).fetchone() is not None:
+                raise ValueError("pending candidate already has an event; review recovery required")
 
             resulting_event_id = None
             if action == "approved":

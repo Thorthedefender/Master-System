@@ -540,3 +540,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-02 PARTIAL: one reproduced interrupted-review defect repaired, 5 new synthetic tests and 22 store regressions passed. Remaining native/API/replay and owner acceptance criteria held. 1/431 local closures unchanged.
 
 - PR38-02 continued PARTIAL: persisted candidate revision conflicts held rather than returning an incorrect replay. [Receipt](pr38/CALENDAR_CANDIDATE_REPLAY_02.md): 32/32 local store checks. Remaining route/authority and owner acceptance gates pending; local closure count 1/431.
+
+- PR38-02 continued PARTIAL: assigned subject and historical interrupted review evidence preserved. [Receipt](pr38/CALENDAR_REVIEW_CONTINUITY_02.md): 33/33 selected store checks. No broader route/authority or owner validation; closure count 1/431.

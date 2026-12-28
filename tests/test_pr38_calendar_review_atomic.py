@@ -67,10 +67,21 @@ class CandidateReviewAtomicTests(unittest.TestCase):
             source_kind="calendar_candidate", source_ref=self.candidate["candidate_id"])
         with self.assertRaisesRegex(ValueError, "review recovery required"):
             self.review()
+        with self.assertRaisesRegex(ValueError, "review recovery required"):
+            self.store.review_candidate(self.candidate["candidate_id"], "rejected", reviewer="fixture-owner")
         state = self.store.state(person_id="person-fixture")
         self.assertEqual(state["summary"]["events"], 1)
         self.assertEqual(state["summary"]["pending_candidates"], 1)
         self.assertEqual(self.store.get_event(original["event_id"])["title"], "Historical fixture")
+
+    def test_review_preserves_already_assigned_subject(self):
+        alternate = self.store.create_calendar(person_id="alternate-fixture", name="Other fixture", timezone="UTC")
+        with self.assertRaises(ValueError):
+            self.store.review_candidate(self.candidate["candidate_id"], "approved",
+                reviewer="fixture-owner", person_id="alternate-fixture", calendar_id=alternate["calendar_id"])
+        self.assertEqual(self.store.state(person_id="person-fixture")["summary"]["pending_candidates"], 1)
+        self.assertEqual(self.store.state(person_id="alternate-fixture")["summary"]["events"], 0)
+        self.assertEqual(self.review()["status"], "approved")
 
     def test_conflicting_second_decision_preserves_original(self):
         approved = self.review()

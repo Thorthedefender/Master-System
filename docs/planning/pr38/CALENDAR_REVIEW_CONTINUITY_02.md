@@ -1,0 +1,5 @@
+# PR38-02 — review subject and historical continuity
+
+PARTIAL continuation of exact-replay candidate 3358c905d3387d22ce4640f08b6e95a00b45c4bd. Two ordinary synthetic integrity observations failed before this repair: an already assigned candidate's subject was not preserved on review; a previously inconsistent pending candidate was not held for every review disposition. Both now hold for explicit correction/recovery instead of implicitly reassigning or relabeling existing records. Correct ordinary review still works and no prior data is rewritten. Previously held historical records require separately reviewed recovery, not an automatic cleanup.
+
+Tested 6 atomic/continuity tests, 5 source-replay tests and 22 existing native store baseline tests: **33/33 selected passed** using temporary synthetic stores with external effects denied. No schema migration, real-person data, external activity, main change, Actions dispatch or deployment. Broader API authorization, versioned review/withdrawal, actual repaired runtime and owner acceptance remain pending. PR38-02 remains partial; PR38-01 is the only local closure.

@@ -11,3 +11,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-005 | Validation pending | LOCAL ENGINEERING CLOSED | [Writer arbitration](CARRYOVER_005_WRITER_ARBITRATION.md); 5/5 selected fixture checks; actual deployed process/host acceptance pending. |
 
 | PR37-013 | Validation pending | PARTIAL — evidence separation repaired | [Evidence snapshots and conflict labels](CARRYOVER_013_EVIDENCE_ENVELOPE.md); 5/5 local, native cycle persistence witness pending. |
+
+| PR37-014 | Validation pending | LOCAL ENGINEERING CLOSED | [Canonical non-authorizing source ordering](CARRYOVER_014_SOURCE_AUTHORITY.md); 5/5 local including exact persistent conflict/reopen fixture. Host/owner acceptance pending. |

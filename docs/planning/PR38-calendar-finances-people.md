@@ -594,3 +594,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover implementation tracking: [CARRYOVER_PROGRESS.md](pr38/CARRYOVER_PROGRESS.md). The original 415-item snapshot is preserved. PR37-002 improved locally, native persistence still pending; 3/431 local closures unchanged.
 
 - Carryover PR37-005 locally closed after actual arbiter fixture race and strict metadata repairs, 5/5. PR37-002/003 remain partial. 4/431 local engineering closures; original 415 inherited snapshot remains intact (one now locally closed, formal acceptance pending).
+
+- Carryover PR37-014 locally closed: canonical review ordering and explicit source conflicts, 5/5. PR37-013 partial, native cycle persistence held. 5/431 locally closed; 2 inherited local closures (005 and 014), original 415-item snapshot retained.

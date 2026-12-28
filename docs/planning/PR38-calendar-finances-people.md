@@ -684,3 +684,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-07 locally closed for exact statement/transfer receipt review, malformed amount/date holds and nonmutating reconciliation. 39/39 selected tests; 47/431 local closures (43 inherited, 4 new); actual route/client/host/owner acceptance pending.
 
 - PR38-08 forecast follow-up: duplicate and missing source evidence excluded from known due-date totals, with both ambiguous rows preserved for review. 32/32 selected checks ([receipt](pr38/FINANCIAL_FORECAST_SOURCE_FOLLOWUP_08.md)); edit/supersession and native acceptance remain partial. Closure count unchanged.
+
+- Carryover PR37-490 locally closed for the exact reviewed snapshot 7e73d18: 260 Python + 50 VM UI checks passed without skips on all changed executable/test files since successful owner CI #1797; the baseline's one private-corpus skip is explained. 52/431 local closures (44 inherited, 8 new); full descendant CI, broader integration and owner acceptance remain separate. [Receipt](pr38/CARRYOVER_490_UNIT_VERIFICATION.md).

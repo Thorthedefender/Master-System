@@ -233,12 +233,23 @@
   }
 
   async function addTransaction(){
+    if($('txn-add').disabled)return;
     const account=$('txn-account').value;
     const description=$('txn-description').value.trim();
     const occurred=$('txn-date').value;
-    const amount=Number($('txn-amount').value);
-    if(!account||!description||!occurred||!Number.isInteger(amount)){
-      $('txn-result').textContent='Account, description, date/time and an integer minor-unit amount are required.';
+    const raw=$('txn-amount').value;
+    const currency=$('txn-currency').value.trim().toUpperCase();
+    const amount=typeof raw==='string'&&raw.trim()===raw&&/^[+-]?[0-9]+$/.test(raw)?Number(raw):NaN;
+    if(!account||!description||!occurred||!validMinor(amount,currency)){
+      $('txn-result').textContent='Account, description, date/time and an explicit safe integer minor-unit amount are required.';
+      return;
+    }
+    const snapshot=state.financial;
+    const selected=snapshot?.person_id===(state.personId||null)?
+      snapshot.accounts?.find(a=>a.account_id===account):null;
+    if(!selected||selected.status!=='active'||selected.currency!==currency||
+       (state.personId&&selected.person_id!==state.personId)){
+      $('txn-result').textContent='Selected active account or currency unavailable. Refresh before submitting.';
       return;
     }
     $('txn-add').disabled=true;
@@ -247,7 +258,7 @@
         account_id:account,
         occurred_at:occurred,
         amount_minor:amount,
-        currency:$('txn-currency').value.trim().toUpperCase(),
+        currency,
         description,
         transaction_type:$('txn-type').value,
         source_kind:'manual',
@@ -257,7 +268,7 @@
       $('txn-result').textContent=`Recorded ${result.transaction.transaction_id}. No money movement was performed.`;
       $('txn-description').value='';$('txn-amount').value='';
       await refresh();
-    }catch(error){$('txn-result').textContent='Transaction recording failed: '+error.message}
+    }catch(error){$('txn-result').textContent='Transaction recording not confirmed. Refresh before retrying.'}
     finally{$('txn-add').disabled=false}
   }
 

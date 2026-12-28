@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],230)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],239)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -538,6 +538,17 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
         self.assertIn("owner-reviewed",row["disposition"]["remaining_gate"])
         self.assertEqual(report["local_engineering_closed"],85)
+
+    def test_subsystem_matrix_declarations_do_not_promote_acceptance(self):
+        report=INDEX.build_index(self.inputs)
+        row=report["transactions"]["PR37-300"]
+        self.assertEqual(row["original_status"],"OPEN")
+        self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
+        self.assertEqual(row["functional_integration"]["status"],"MANUAL_SUBSYSTEM_ACCEPTANCE_MATRIX_PARTIAL")
+        self.assertEqual(row["disposition"]["state"],"PARTIAL_PENDING")
+        self.assertIn("independently authenticated",row["disposition"]["remaining_gate"])
+        self.assertEqual(report["local_engineering_closed"],85)
+        self.assertEqual(report["formal_verified"],0)
 
     def test_run_summary_reconciliation_does_not_promote_receipt_acceptance(self):
         report=INDEX.build_index(self.inputs)

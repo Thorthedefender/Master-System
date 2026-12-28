@@ -77,3 +77,49 @@ class FinanceCalendarPreviewTests(unittest.TestCase):
             c.execute("UPDATE calendars SET updated_at='' WHERE calendar_id=?",
                       (self.calendar["calendar_id"],))
         self.assertEqual(self.preview()["status"],"held")
+
+    def test_review_recheck_exact_and_read_only(self):
+        initial=self.preview()
+        before=(self.fin.db_path.read_bytes(),self.cal.db_path.read_bytes())
+        verified=self.preview(expected_review_sha256=initial["review_sha256"])
+        self.assertEqual(verified["status"],"review_required")
+        self.assertEqual(verified["review_sha256"],initial["review_sha256"])
+        self.assertTrue(verified["prior_review_matches"])
+        self.assertFalse(verified["authority_verified"])
+        self.assertFalse(verified["candidate_created"])
+        self.assertEqual(before,(self.fin.db_path.read_bytes(),self.cal.db_path.read_bytes()))
+
+    def test_recheck_changed_source_with_same_revision_held(self):
+        initial=self.preview()
+        with self.fin.connect() as c:
+            c.execute("UPDATE obligations SET source_ref='replacement-marker' WHERE obligation_id=?",
+                      (self.ob["obligation_id"],))
+        result=self.preview(expected_review_sha256=initial["review_sha256"])
+        self.assertEqual(result["status"],"held")
+        self.assertEqual(result["reason"],"link_review_changed")
+        self.assertNotIn("replacement-marker",str(result))
+        self.assertNotIn("preview",result)
+
+    def test_recheck_calendar_revision_and_due_changes_held(self):
+        initial=self.preview()
+        with self.cal.connect() as c:
+            c.execute("UPDATE calendars SET updated_at='changed' WHERE calendar_id=?",
+                      (self.calendar["calendar_id"],))
+        self.assertEqual(self.preview(expected_review_sha256=initial["review_sha256"])["reason"],
+                         "link_review_changed")
+        fresh=self.preview()
+        with self.fin.connect() as c:
+            c.execute("UPDATE obligations SET next_due_at='2027-02-02' WHERE obligation_id=?",
+                      (self.ob["obligation_id"],))
+        self.assertEqual(self.preview(expected_review_sha256=fresh["review_sha256"])["reason"],
+                         "link_review_changed")
+
+    def test_review_pin_validation_and_cross_scope(self):
+        initial=self.preview()
+        for bad in ("",True,"f"*63,"G"*64):
+            with self.assertRaises(ValueError):
+                self.preview(expected_review_sha256=bad)
+        foreign=self.preview(person_id="other",expected_review_sha256=initial["review_sha256"])
+        absent=self.preview(obligation_id="missing",expected_review_sha256=initial["review_sha256"])
+        self.assertEqual(foreign,absent)
+        self.assertNotIn("preview",foreign)

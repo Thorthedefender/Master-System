@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import closing
 import hashlib
 import json
+import re
 import sqlite3
 
 from services.financial.msc_financial_forecast import forecast_window
@@ -15,10 +16,16 @@ from services.calendar.msc_calendar_temporal import calendar_zone
 
 def preview_obligation_link(financial_store, calendar_store, *, person_id: str,
                             obligation_id: str, calendar_id: str,
-                            expected_obligation_revision: str) -> dict:
+                            expected_obligation_revision: str,
+                            expected_review_sha256: str | None = None) -> dict:
     for value in (person_id,obligation_id,calendar_id,expected_obligation_revision):
         if type(value) is not str or not value.strip() or len(value)>240:
             raise ValueError("explicit bounded link review identity required")
+
+    if expected_review_sha256 is not None and (
+            type(expected_review_sha256) is not str
+            or not re.fullmatch(r"[0-9a-f]{64}",expected_review_sha256)):
+        raise ValueError("invalid link review digest")
 
     def held(reason):
         return {"status":"held","reason":reason,"read_only":True,
@@ -72,7 +79,15 @@ def preview_obligation_link(financial_store, calendar_store, *, person_id: str,
            "timezone":calendar["timezone"],"all_day":True,
            "title":"Recorded obligation due","source_kind":"financial_obligation_review"}
     # No payee, amount, account identifier, or financial source content.
-    proof=hashlib.sha256(json.dumps(facts,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    # Version the review binding and bind the internal provenance too. A
+    # revision alone cannot identify a changed legacy source. The source
+    # fields are never returned as part of the review projection.
+    binding=["finance-calendar-read-review-v2",facts,kind,ref]
+    proof=hashlib.sha256(json.dumps(binding,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+    if expected_review_sha256 is not None and expected_review_sha256!=proof:
+        return held("link_review_changed")
     return {"status":"review_required","preview":facts,"review_sha256":proof,
             "read_only":True,"candidate_created":False,"event_created":False,
-            "payment_performed":False,"authority_verified":False}
+            "payment_performed":False,"authority_verified":False,
+            "prior_review_matches":expected_review_sha256 is not None,
+            "cross_store_atomic":False}

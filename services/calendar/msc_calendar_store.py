@@ -765,6 +765,77 @@ class CalendarStore:
                 return self._batch_event_receipt(c, row, actor, False, batch_expected)
             return self._event_detail(c, row, deduplicated=False)
 
+    def _cancellation_snapshot(self, c, event_id: str, person_id: str):
+        row = c.execute(
+            "SELECT * FROM events WHERE event_id=? AND person_id=?", (event_id, person_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError("calendar event unavailable")
+        if row["status"] not in {"tentative", "confirmed"}:
+            raise ValueError("calendar event is not cancellable")
+        # Refuse excessively large review material before materializing
+        # related records. Identifiers and SQL are fixed to this store.
+        for sql in (
+            "SELECT 1 FROM event_participants WHERE event_id=? LIMIT 2049",
+            "SELECT 1 FROM event_reminders WHERE event_id=? AND status='active' LIMIT 2049",
+            "SELECT 1 FROM event_dependencies WHERE event_id=? LIMIT 2049",
+        ):
+            if len(c.execute(sql,(event_id,)).fetchall())>2048:
+                raise ValueError("cancellation review evidence exceeds bound")
+        if len(row["metadata_json"] or "") > 250000:
+            raise ValueError("cancellation review evidence exceeds bound")
+        event = self._event_detail(c,row)
+        incoming = [dict(x) for x in c.execute(
+            "SELECT * FROM event_dependencies WHERE depends_on_event_id=? "
+            "ORDER BY event_id,relation LIMIT 2049", (event_id,),
+        ).fetchall()]
+        if len(incoming)>2048 or len(event["dependencies"])>2048 or len(event["reminders"])>2048:
+            raise ValueError("cancellation review evidence exceeds bound")
+        digest = hashlib.sha256(json.dumps(
+            {"schema":"calendar-cancellation-review-v1","event":event,"incoming_dependencies":incoming},
+            sort_keys=True,separators=(",",":"),ensure_ascii=True,default=str).encode("ascii")).hexdigest()
+        return event, incoming, digest
+
+    def preview_cancellation(self, *, event_id: str, person_id: str) -> dict[str, Any]:
+        """Local owner review snapshot. No write or external action."""
+        if not person_id:
+            raise ValueError("calendar person required")
+        with self._managed_connect(audit_read=True) as c:
+            c.execute("BEGIN")
+            event,incoming,digest=self._cancellation_snapshot(c,event_id,person_id)
+        return {"status":"ready_for_review","event_id":event_id,"review_sha256":digest,
+            "active_reminders":len(event["reminders"]),
+            "outgoing_dependencies":len(event["dependencies"]),
+            "incoming_dependencies":len(incoming),"event_changed":False,"external_action":False}
+
+    def cancel_reviewed_event(self, *, event_id: str, person_id: str,
+                              expected_review_sha256: str, confirm: bool,
+                              actor: str) -> dict[str, Any]:
+        """Record a cancelled successor under an exact locally reviewed snapshot."""
+        if confirm is not True or not isinstance(expected_review_sha256,str) or not AUDIT_SHA.fullmatch(expected_review_sha256):
+            raise ValueError("explicit exact cancellation review required")
+        if not isinstance(actor,str) or not actor.strip() or not person_id:
+            raise ValueError("calendar cancellation reviewer and person required")
+        with self._managed_connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            event,_,digest=self._cancellation_snapshot(c,event_id,person_id)
+            if digest != expected_review_sha256:
+                raise ValueError("cancellation review evidence changed")
+            replacement=self.add_event(
+                calendar_id=event["calendar_id"],person_id=person_id,
+                event_kind=event["event_kind"],title=event["title"],description=event["description"],
+                start_at=event["start_at"],end_at=event["end_at"],all_day=event["all_day"],
+                timezone=event["timezone"],location=event["location"],recurrence_rule=event["recurrence_rule"],
+                status="cancelled",source_kind="calendar_cancellation",source_ref="cancel:"+event_id+":"+digest,
+                source_sha256=None,confidence=event["confidence"],
+                metadata={"superseded_metadata":event["metadata"],"cancellation_review_sha256":digest},
+                supersedes_id=event_id,participants=event["participants"],actor=actor,
+                _review_connection=c,
+            )
+            if replacement["deduplicated"]:
+                raise ValueError("cancellation recovery review required")
+        return {"status":"cancelled","event":replacement,"external_action":False}
+
     def _batch_event_receipt(self, c, event, actor, replayed, expected_projection):
         # Same transaction: require the matching recorded effect and its
         # local receipt, not merely an event row or a caller's checkpoint.

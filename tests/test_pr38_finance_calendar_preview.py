@@ -45,3 +45,35 @@ class FinanceCalendarPreviewTests(unittest.TestCase):
              currency="USD",source_kind="fixture",source_ref="unknown",next_due_at=None)
         self.assertEqual(self.preview(obligation_id=ob["obligation_id"],
             expected_obligation_revision=ob["updated_at"])["reason"],"date_or_calendar_zone_unavailable")
+
+    def test_ambiguous_historical_source_is_held(self):
+        # Simulate a pre-integrity-rule historical duplicate in a disposable DB.
+        with self.fin.connect() as c:
+            c.execute("""INSERT INTO obligations SELECT 'duplicate', person_id,
+                       account_id, payee, obligation_type, amount_minor, currency,
+                       cadence, '2027-12-15', status, source_kind, source_ref,
+                       metadata_json, created_at, updated_at FROM obligations
+                       WHERE obligation_id=?""",(self.ob["obligation_id"],))
+        before=self.fin.db_path.read_bytes()
+        result=self.preview()
+        self.assertEqual(result["status"],"held")
+        self.assertNotIn("secret-marker",str(result))
+        self.assertEqual(self.fin.db_path.read_bytes(),before)
+
+    def test_unusable_source_is_held(self):
+        with self.fin.connect() as c:
+            c.execute("UPDATE obligations SET source_ref='' WHERE obligation_id=?",
+                      (self.ob["obligation_id"],))
+        self.assertEqual(self.preview()["status"],"held")
+
+    def test_missing_database_is_unavailable_not_created(self):
+        self.cal.db_path.unlink()
+        result=self.preview()
+        self.assertEqual(result["status"],"held")
+        self.assertFalse(self.cal.db_path.exists())
+
+    def test_missing_calendar_revision_is_held(self):
+        with self.cal.connect() as c:
+            c.execute("UPDATE calendars SET updated_at='' WHERE calendar_id=?",
+                      (self.calendar["calendar_id"],))
+        self.assertEqual(self.preview()["status"],"held")

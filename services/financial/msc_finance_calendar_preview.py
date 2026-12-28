@@ -32,12 +32,19 @@ def preview_obligation_link(financial_store, calendar_store, *, person_id: str,
             row=c.execute(sql,params).fetchone()
             return dict(row) if row is not None else None
 
-    obligation=read(financial_store,
-        "SELECT obligation_id,status,next_due_at,obligation_type,updated_at "
-        "FROM obligations WHERE obligation_id=? AND person_id=?",(obligation_id,person_id))
-    calendar=read(calendar_store,
-        "SELECT calendar_id,status,timezone,updated_at FROM calendars "
-        "WHERE calendar_id=? AND person_id=?",(calendar_id,person_id))
+    try:
+        obligation=read(financial_store,
+            "SELECT o.obligation_id,o.status,o.next_due_at,o.obligation_type,o.updated_at,"
+            "o.source_kind,o.source_ref,(SELECT COUNT(*) FROM obligations AS other "
+            "WHERE other.person_id=o.person_id AND other.status='active' "
+            "AND other.source_kind=o.source_kind AND other.source_ref=o.source_ref) AS source_count "
+            "FROM obligations AS o WHERE o.obligation_id=? AND o.person_id=?",
+            (obligation_id,person_id))
+        calendar=read(calendar_store,
+            "SELECT calendar_id,status,timezone,updated_at FROM calendars "
+            "WHERE calendar_id=? AND person_id=?",(calendar_id,person_id))
+    except sqlite3.Error:
+        return held("selected_records_unavailable")
     # Same unavailable receipt for missing and foreign rows.
     if obligation is None or calendar is None:
         return held("selected_records_unavailable")
@@ -45,6 +52,15 @@ def preview_obligation_link(financial_store, calendar_store, *, person_id: str,
         return held("selected_records_inactive")
     if obligation["updated_at"]!=expected_obligation_revision:
         return held("obligation_revision_changed")
+    kind,ref=obligation["source_kind"],obligation["source_ref"]
+    if (type(kind) is not str or not kind.strip() or kind!=kind.strip()
+            or type(ref) is not str or not ref.strip() or ref!=ref.strip() or len(ref)>1000):
+        return held("source_reference_unavailable")
+    if obligation["source_count"]!=1:
+        return held("ambiguous_source_reference")
+    revision=calendar["updated_at"]
+    if type(revision) is not str or not revision.strip() or revision!=revision.strip() or len(revision)>240:
+        return held("calendar_revision_unavailable")
     try:
         due=forecast_window(obligation["next_due_at"],obligation["next_due_at"])[0].isoformat()
         calendar_zone(calendar["timezone"])

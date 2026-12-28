@@ -61,12 +61,51 @@
   }
   const displayCount=value=>Number.isSafeInteger(value)&&value>=0?value:'—';
 
+  function renderObligationSummary(rows){
+    const node=$('obligation-summary');
+    if(!node)return;
+    if(!Array.isArray(rows)||rows.length>200){
+      node.textContent='Returned obligation summary unavailable.';return;
+    }
+    const text=value=>typeof value==='string'&&value.trim()===value&&value.length>0;
+    const source=row=>row&&text(row.person_id)&&text(row.source_kind)&&text(row.source_ref)?
+      JSON.stringify([row.person_id,row.source_kind,row.source_ref]):null;
+    const counts=new Map();
+    for(const row of rows){
+      const key=source(row);if(key!==null)counts.set(key,(counts.get(key)||0)+1);
+    }
+    const date=value=>{
+      if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith('0000'))return false;
+      const parsed=new Date(value+'T00:00:00Z');
+      return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+    };
+    const totals=new Map();let held=0,known=0;
+    for(const row of rows){
+      const key=source(row);
+      if(!row||row.status!=='active'||key===null||counts.get(key)!==1||
+         !validMinor(row.amount_minor,row.currency)||row.amount_minor<0||!date(row.next_due_at)||
+         !['bill','subscription','debt_payment','income'].includes(row.obligation_type)){
+        held++;continue;
+      }
+      const sum=totals.get(row.currency)||{income:0n,expense:0n};
+      if(row.obligation_type==='income')sum.income+=BigInt(row.amount_minor);
+      else sum.expense+=BigInt(row.amount_minor);
+      totals.set(row.currency,sum);known++;
+    }
+    const parts=[...totals.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([currency,sum])=>
+        currency+' recorded income '+sum.income.toString()+'; expense '+sum.expense.toString()+' minor units');
+    node.textContent=rows.length+' returned obligations: '+known+' known dated amounts, '+held+
+      ' held. '+(parts.length?parts.join(' · ')+'. ':'No known dated amounts. ')+
+      'Returned sample only, not a complete forecast. No recurring dates or payments inferred.';
+  }
+
   function render(){
     const data=state.financial||{},summary=data.summary||{};
     $('m-accounts').textContent=displayCount(summary.accounts);
     $('m-transactions').textContent=displayCount(summary.transactions);
     $('m-obligations').textContent=displayCount(summary.active_obligations);
     $('m-balances').textContent=Array.isArray(data.accounts)?data.accounts.filter(a=>balancePresentation(a).balance!==null).length:'—';
+    renderObligationSummary(data.obligations);
 
     $('accounts').innerHTML=(data.accounts||[]).length?(data.accounts||[]).map(a=>{
       const presentation=balancePresentation(a),bal=presentation.balance;
@@ -132,6 +171,7 @@
     for(const id of ['m-accounts','m-transactions','m-obligations','m-balances']) $(id).textContent='—';
     for(const id of ['accounts','obligations','transactions']) $(id).innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('txn-account').innerHTML='';
+    renderObligationSummary(null);
   }
   async function refresh(){
     const personId=state.personId;

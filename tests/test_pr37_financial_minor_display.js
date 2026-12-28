@@ -100,3 +100,27 @@ test('unknown status is unavailable and never echoed',()=>{
  f.render();assert.doesNotMatch(f.get('accounts').innerHTML,/private-marker|USD 42 minor units/);
  assert.equal(f.get('m-balances').textContent,0);
 });
+
+function obligation(overrides={}){
+ return {obligation_id:'ob-fixture',person_id:'fixture',status:'active',obligation_type:'bill',
+  amount_minor:100,currency:'USD',next_due_at:'2027-01-15',source_kind:'fixture',source_ref:'ref-1',...overrides};
+}
+test('returned obligation summary separates currencies and exact known amounts',()=>{
+ const f=fixture();f.state.financial={summary:{active_obligations:3},accounts:[],transactions:[],obligations:[
+  obligation({amount_minor:Number.MAX_SAFE_INTEGER}),obligation({obligation_id:'ob-2',source_ref:'ref-2',amount_minor:4}),
+  obligation({obligation_id:'ob-3',source_ref:'ref-3',amount_minor:3,currency:'EUR',obligation_type:'income'})]};
+ f.render();const note=f.get('obligation-summary').textContent;
+ assert.match(note,/USD.*9007199254740995/);assert.match(note,/EUR.*3/);
+ assert.match(note,/returned/i);assert.match(note,/not.*forecast/i);
+});
+test('missing dates and duplicate sources are unknown not summed',()=>{
+ const f=fixture();f.state.financial={summary:{active_obligations:3},accounts:[],transactions:[],obligations:[
+  obligation(),obligation({obligation_id:'ob-2',next_due_at:'2027-02-15'}),
+  obligation({obligation_id:'ob-3',source_ref:'ref-3',next_due_at:'2027-02-30'})]};
+ f.render();const note=f.get('obligation-summary').textContent;
+ assert.match(note,/3.*held/i);assert.doesNotMatch(note,/100 minor units/);
+});
+test('missing obligation response is not a known zero summary',()=>{
+ const f=fixture();f.state.financial={summary:{},accounts:[],transactions:[]};f.render();
+ assert.match(f.get('obligation-summary').textContent,/unavailable/i);
+});

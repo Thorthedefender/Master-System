@@ -207,6 +207,24 @@ class FinancialStore:
                 CREATE INDEX IF NOT EXISTS idx_financial_obligation_person_due
                     ON obligations(person_id,status,next_due_at);
 
+                CREATE TABLE IF NOT EXISTS recurring_proposals (
+                    proposal_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    obligation_id TEXT NOT NULL,
+                    source_updated_at TEXT NOT NULL,
+                    review_sha256 TEXT NOT NULL,
+                    dates_json TEXT NOT NULL,
+                    occurrences_json TEXT NOT NULL,
+                    currency TEXT NOT NULL,
+                    proposed_total_minor TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status='draft'),
+                    actor TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(obligation_id) REFERENCES obligations(obligation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_recurring_proposal_person
+                    ON recurring_proposals(person_id,proposal_id);
+
                 CREATE TABLE IF NOT EXISTS budgets (
                     budget_id TEXT PRIMARY KEY,
                     person_id TEXT NOT NULL,
@@ -991,6 +1009,136 @@ class FinancialStore:
         item=dict(result)
         item["metadata"]=self._decode(item.pop("metadata_json"))
         return item
+
+    def preview_category_classification(self, *, person_id, transaction_id,
+                                        expected_updated_at, rules):
+        """Review-only explicit rule match; existing service authorization required."""
+        from services.financial.msc_financial_review_proposals import preview_classification
+        return preview_classification(self.db_path,person_id=person_id,transaction_id=transaction_id,
+                                      expected_updated_at=expected_updated_at,rules=rules)
+
+    def apply_reviewed_classification(self, *, person_id, transaction_id, expected_updated_at,
+                                      rules, expected_review_sha256, confirm, actor):
+        """Record only a manually confirmed category correction, not money movement."""
+        from services.financial.msc_financial_review_proposals import preview_classification
+        if (confirm is not True or type(expected_review_sha256) is not str
+                or not re.fullmatch(r"[a-f0-9]{64}",expected_review_sha256)
+                or type(actor) is not str or not actor.strip() or len(actor)>200):
+            raise ValueError("explicit exact classification review required")
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            review=preview_classification(self.db_path,person_id=person_id,transaction_id=transaction_id,
+                expected_updated_at=expected_updated_at,rules=rules,_connection=c)
+            if review["status"]!="review_required" or review["review_sha256"]!=expected_review_sha256:
+                raise ValueError("classification review stale or unavailable")
+            source_kind="owner_category_correction"
+            source_ref=transaction_id+":"+expected_review_sha256
+            if c.execute("SELECT 1 FROM transactions WHERE source_kind=? AND source_ref=? LIMIT 1",
+                         (source_kind,source_ref)).fetchone() is not None:
+                raise ValueError("classification source requires review")
+            replacement="fin-txn-"+uuid.uuid4().hex
+            ts=now()
+            changed=c.execute("UPDATE transactions SET status='superseded',updated_at=? "
+                              "WHERE transaction_id=? AND status='posted' AND updated_at=?",
+                              (ts,transaction_id,expected_updated_at))
+            if changed.rowcount!=1:
+                raise ValueError("classification review stale or unavailable")
+            c.execute("INSERT INTO transactions(transaction_id,account_id,occurred_at,posted_at,amount_minor,"
+                "currency,description,merchant_id,category_id,transaction_type,status,source_kind,source_ref,"
+                "source_sha256,confidence,metadata_json,supersedes_id,created_at,updated_at) "
+                "SELECT ?, account_id,occurred_at,posted_at,amount_minor,currency,description,merchant_id,?,"
+                "transaction_type,'posted',?,?,source_sha256,confidence,metadata_json,transaction_id,?,? "
+                "FROM transactions WHERE transaction_id=?",
+                (replacement,review["proposed_category_id"],source_kind,source_ref,ts,ts,transaction_id))
+            self._event(c,"CATEGORY_CORRECTED","transaction",transaction_id,actor=actor,
+                payload={"replacement_transaction_id":replacement,"review_sha256":expected_review_sha256,
+                         "category_id":review["proposed_category_id"],"person_id":person_id})
+        return {"status":"applied","replacement_transaction_id":replacement,"review_sha256":expected_review_sha256,
+                "payment_performed":False,"external_action":False}
+
+    def preview_recurring_proposal(self, *, person_id, obligation_id,
+                                   expected_updated_at, dates, currency):
+        """Preview explicit date declarations; no inferred occurrences or writes."""
+        from services.financial.msc_financial_review_proposals import preview_recurring
+        return preview_recurring(self.db_path,person_id=person_id,obligation_id=obligation_id,
+                                 expected_updated_at=expected_updated_at,dates=dates,currency=currency)
+
+    def record_reviewed_recurring_proposal(self, *, person_id, obligation_id,
+                                           expected_updated_at, dates, currency, proposal_id,
+                                           expected_review_sha256, confirm, actor):
+        """Record a draft only after explicit exact review; never schedule a payment."""
+        from services.financial.msc_financial_review_proposals import preview_recurring
+        if (confirm is not True or type(expected_review_sha256) is not str
+                or not re.fullmatch(r"[a-f0-9]{64}",expected_review_sha256)):
+            raise ValueError("explicit recurring draft review required")
+        for value in (proposal_id,actor):
+            if (type(value) is not str or not value.strip() or value!=value.strip()
+                    or len(value)>200 or any(ord(ch)<32 for ch in value)):
+                raise ValueError("explicit recurring draft identity required")
+        with self.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            review=preview_recurring(self.db_path,person_id=person_id,obligation_id=obligation_id,
+                expected_updated_at=expected_updated_at,dates=dates,currency=currency,_connection=c)
+            if review["status"]!="review_required" or review["review_sha256"]!=expected_review_sha256:
+                raise ValueError("recurring draft review stale or unavailable")
+            facts={"proposal_id":proposal_id,"person_id":person_id,"obligation_id":obligation_id,
+                "source_updated_at":expected_updated_at,"review_sha256":expected_review_sha256,
+                "dates_json":json.dumps(dates,separators=(",",":")),
+                "occurrences_json":json.dumps(review["occurrences"],sort_keys=True,separators=(",",":")),
+                "currency":currency,"proposed_total_minor":review["proposed_total_minor"],"status":"draft","actor":actor}
+            prior=c.execute("SELECT * FROM recurring_proposals WHERE proposal_id=?",(proposal_id,)).fetchone()
+            if prior is not None:
+                if any(prior[key]!=value for key,value in facts.items()):
+                    raise ValueError("recurring proposal identity conflict; review required")
+            else:
+                c.execute("INSERT INTO recurring_proposals(proposal_id,person_id,obligation_id,source_updated_at,"
+                    "review_sha256,dates_json,occurrences_json,currency,proposed_total_minor,status,actor,created_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(*facts.values(),now()))
+                self._event(c,"RECURRING_DRAFT_RECORDED","recurring_proposal",proposal_id,actor=actor,
+                            payload={"person_id":person_id,"review_sha256":expected_review_sha256})
+            row=c.execute("SELECT * FROM recurring_proposals WHERE proposal_id=? AND person_id=?",
+                          (proposal_id,person_id)).fetchone()
+            return self._recurring_draft_projection(row,review_current=True)
+
+    @staticmethod
+    def _recurring_draft_projection(row, *, review_current):
+        pin=row["review_sha256"]; currency=row["currency"]
+        valid_pin=type(pin) is str and re.fullmatch(r"[a-f0-9]{64}",pin) is not None
+        valid_currency=type(currency) is str and re.fullmatch(r"[A-Z]{3}",currency) is not None
+        review_current=review_current and valid_pin and valid_currency
+        return {"proposal_id":row["proposal_id"],"status":"draft","review_sha256":pin if valid_pin else None,
+                "source_state":"review_current" if review_current else "held_source_changed",
+                "currency":currency if valid_currency else None,"proposed_total_minor":row["proposed_total_minor"] if review_current else None,
+                "occurrences":json.loads(row["occurrences_json"]) if review_current else [],
+                "scheduled":False,"payment_performed":False}
+
+    def read_recurring_proposal(self, *, person_id, proposal_id):
+        """Read the exact scoped draft, holding values when its original review is stale."""
+        from services.financial.msc_financial_review_proposals import preview_recurring
+        for value in (person_id,proposal_id):
+            if type(value) is not str or not value.strip() or len(value)>240:
+                raise ValueError("explicit recurring draft identity required")
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            c.execute("BEGIN")
+            row=c.execute("SELECT * FROM recurring_proposals WHERE person_id=? AND proposal_id=?",
+                          (person_id,proposal_id)).fetchone()
+            if row is None:
+                raise KeyError("selected recurring draft unavailable")
+            try:
+                if len(row["dates_json"])>4096 or len(row["occurrences_json"])>32768:
+                    raise ValueError("invalid recurring draft")
+                dates=json.loads(row["dates_json"])
+                reviewed=preview_recurring(self.db_path,person_id=person_id,obligation_id=row["obligation_id"],
+                    expected_updated_at=row["source_updated_at"],dates=dates,currency=row["currency"],_connection=c)
+                current=(reviewed["status"]=="review_required" and reviewed["review_sha256"]==row["review_sha256"]
+                         and reviewed["proposed_total_minor"]==row["proposed_total_minor"]
+                         and reviewed["occurrences"]==json.loads(row["occurrences_json"]))
+            except (ValueError,TypeError,RecursionError):
+                current=False
+            return self._recurring_draft_projection(row,review_current=current)
 
     def record_budget_proposal(self, *, person_id: str, proposal_id: str,
                                currency: str, period: str, amount_minor: int,

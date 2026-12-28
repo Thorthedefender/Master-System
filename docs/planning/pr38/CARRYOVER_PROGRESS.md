@@ -71,3 +71,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-068 | Validation pending | LOCAL ENGINEERING CLOSED (synthetic abstention policy) | [Invalid native evidence abstention](CARRYOVER_068_ABSTENTION_DENIALS.md); 8/8 pure and unchanged 12-case labeled fixture; actual calibration not claimed. |
 
 | PR37-069 | Validation pending | LOCAL ENGINEERING CLOSED (historical assumption dependency invalidation) | [Assumption revision guards](CARRYOVER_069_ASSUMPTION_BOUNDARIES.md); 9/9 pure fixtures, native full cycle held. |
+
+| PR37-070 | Validation pending | LOCAL ENGINEERING CLOSED (retained opposing evidence review only) | [Counterexample receipt hold](CARRYOVER_070_COUNTEREXAMPLE_RECEIPT.md); 9/9 pure checks, native handoff pending. |

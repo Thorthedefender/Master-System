@@ -1,0 +1,7 @@
+# PR38-04 — Exact cancellation review snapshot follow-up
+
+Disposition: PARTIAL. Parent `802ea040c7f89e51b1b0ee6a6a1139cf7a1d0809`.
+
+Four adverse synthetic fixture cases reproduced failures: corrupt metadata could decode as an empty object and reuse the old review pin; malformed persisted all-day markers were coerced; a changed calendar revision did not invalidate the pin; an inactive parent calendar was presented as ready. The cancellation review now requires intact object metadata and exact valid stored all-day marker, checks active parent ownership, and binds the parent revision and raw metadata digest in v2 review evidence. Existing v1 preview pins are intentionally stale and require a fresh independent review. The original event remains unchanged on a rejected review; valid cancellation still retains original lineage and reminder records. No calendar external action, invitation, or reminder delivery.
+
+Actual validation: `PYTHONPATH=tests:. python3 -B run_fixture.py test_pr38_calendar_cancellation_followup test_pr38_calendar_dependencies test_pr38_calendar_reminder_integrity test_pr38_calendar_review_atomic test_pr38_calendar_candidate_replay test_pr38_calendar_availability test_pr38_calendar_temporal_followup` — 49/49 passed, four newly reproduced failures fixed, all disposable SQLite/isolated fixture root. Rollback by reverting this cohesive delta; no schema migration or live state. Remaining general correction/participant and reminder workflow, native route and owner/host acceptance.

@@ -784,8 +784,26 @@ class CalendarStore:
         ):
             if len(c.execute(sql,(event_id,)).fetchall())>2048:
                 raise ValueError("cancellation review evidence exceeds bound")
-        if len(row["metadata_json"] or "") > 250000:
-            raise ValueError("cancellation review evidence exceeds bound")
+        raw_metadata = row["metadata_json"]
+        if type(raw_metadata) is not str or len(raw_metadata) > 250000:
+            raise ValueError("cancellation review metadata unavailable")
+        try:
+            metadata = json.loads(raw_metadata)
+            if type(metadata) is not dict:
+                raise ValueError("invalid metadata")
+            # A valid JSON object must also round-trip without nonfinite values.
+            json.dumps(metadata, allow_nan=False)
+        except (ValueError, TypeError, RecursionError):
+            raise ValueError("cancellation review metadata unavailable") from None
+        if type(row["all_day"]) is not int or row["all_day"] not in (0,1):
+            raise ValueError("cancellation review all-day marker unavailable")
+        calendar = c.execute(
+            "SELECT calendar_id,person_id,status,timezone,updated_at FROM calendars WHERE calendar_id=?",
+            (row["calendar_id"],),
+        ).fetchone()
+        if (calendar is None or calendar["status"]!="active" or calendar["person_id"]!=person_id
+                or type(calendar["updated_at"]) is not str or not calendar["updated_at"].strip()):
+            raise ValueError("cancellation review calendar unavailable")
         event = self._event_detail(c,row)
         incoming = [dict(x) for x in c.execute(
             "SELECT * FROM event_dependencies WHERE depends_on_event_id=? "
@@ -794,7 +812,8 @@ class CalendarStore:
         if len(incoming)>2048 or len(event["dependencies"])>2048 or len(event["reminders"])>2048:
             raise ValueError("cancellation review evidence exceeds bound")
         digest = hashlib.sha256(json.dumps(
-            {"schema":"calendar-cancellation-review-v1","event":event,"incoming_dependencies":incoming},
+            {"schema":"calendar-cancellation-review-v2","event":event,"incoming_dependencies":incoming,
+             "calendar":dict(calendar),"metadata_sha256":hashlib.sha256(raw_metadata.encode("utf-8")).hexdigest()},
             sort_keys=True,separators=(",",":"),ensure_ascii=True,default=str).encode("ascii")).hexdigest()
         return event, incoming, digest
 

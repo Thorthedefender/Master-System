@@ -1,0 +1,9 @@
+# Batch 32 — Isolated SQLite copy rehearsal
+
+PR37-386: the verified manual backup-review command now supports `--sqlite-integrity --rehearse-copy`. After the independent archive and manifest pins and all source integrity checks pass, each selected standalone SQLite image is copied using SQLite's backup API to a separate in-memory database. The destination is serialized, compared against the exact original, and independently integrity/FK checked. The only accepted nonidentical comparison is a changed four-byte schema cookie at offset 40 (documented in the [SQLite database file format](https://sqlite.org/fileformat.html)); this is explicitly reported, not represented as exact bytes. Any other difference or unavailable check holds the result. No target path, extraction, persistent restore, promotion, live store, or service operation is supported.
+
+Use the Batch 30 verify command with both flags. The copy rehearsal refuses to run without the integrity option and does not run after a source integrity failure.
+
+24/24 command fixtures (six new, eighteen rerun), no forbidden socket/process events. Two initial fixture failures revealed the destination schema cookie difference; the final comparison discloses this and denies all other byte changes. Actual module commands: valid test archive copied and destination checked (exit 0), orphaned copy denied before rehearsal (exit 2); independent archive and manifest hashes unchanged. Six integrated-profile stores exercised. This completes the manual isolated memory rehearsal, not persistent restore acceptance or approval. Original PR37-386 remains OPEN for a reviewed separate persistent target, continuity and host acceptance.
+
+CLI blob 52a67d5f89d04f00f7994457b06517a585e6f2ab; tests 41d673ea7d448799e71ca91fa80e09c5f93f01d8; parent 5eee4db0157cb70a0a8a8605f86a16faeb98b890.

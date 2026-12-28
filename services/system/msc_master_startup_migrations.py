@@ -18,10 +18,13 @@ import time
 from types import MappingProxyType
 
 from services.system.msc_master_ownership import owned_path
+from services.system.msc_migration_disk_admission import observe as migration_disk_admission
 
 BASE = "master.base.v1"
 LIFECYCLE = "master.lifecycle-journal.v1"
 PROXY = "master.proxy-active.v1"
+INTEGRITY_PROGRESS_INTERVAL = 1000
+INTEGRITY_PROGRESS_BUDGET = 10000
 CHECKPOINT = """CREATE TABLE IF NOT EXISTS master_startup_migration (
     migration_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
     applied_ms INTEGER NOT NULL)"""
@@ -29,6 +32,13 @@ CHECKPOINT = """CREATE TABLE IF NOT EXISTS master_startup_migration (
 
 class MigrationError(RuntimeError):
     pass
+
+
+class MigrationDiskAdmissionError(MigrationError):
+    """A held local capacity observation; never include actual paths."""
+    def __init__(self, report):
+        super().__init__(report.get("reason") or "disk_capacity_observation_unavailable")
+        self.report=report
 
 
 @dataclass(frozen=True)
@@ -169,6 +179,77 @@ def _read_checkpoints(con, reference):
     return rows
 
 
+def _preflight_existing_schema(con, reference, plan):
+    """Check every pre-existing planned object before any checkpoint or DDL.
+
+    The caller holds the existing bootstrap transaction's immediate lock.
+    Missing uncheckpointed tables remain planned creations; incompatible
+    existing columns, keys, foreign keys or object types are not repaired.
+    """
+    present = con.execute(
+        "SELECT type FROM sqlite_master WHERE name='master_startup_migration'").fetchone()
+    applied = _read_checkpoints(con, reference) if present is not None else {}
+    for step in plan:
+        for statement in step.statements:
+            table = _table_name(statement)
+            obj = con.execute("SELECT type FROM sqlite_master WHERE name=?", (table,)).fetchone()
+            if obj is not None:
+                _verify(con, reference, (statement,))
+    return applied
+
+
+def _preflight_integrity(con):
+    """Bound full integrity and FK checks before any pending migration write.
+
+    The existing writable handle holds the startup lock; query_only prohibits
+    statements that modify it during this preflight. Unlike a separate
+    file-mode read-only handle, this connection can check CHECK constraints
+    on the reviewed SQLite version. The existing mutation policy is restored
+    only after the check, and no failing diagnostic text is emitted.
+    """
+    prior_query = con.execute("PRAGMA query_only").fetchone()
+    prior_trust = con.execute("PRAGMA trusted_schema").fetchone()
+    if prior_query != (0,) or prior_trust not in ((0,), (1,)):
+        raise MigrationError("integrity_preflight_policy_unavailable")
+    remaining = INTEGRITY_PROGRESS_BUDGET
+
+    def progress():
+        nonlocal remaining
+        remaining -= 1
+        return int(remaining <= 0)
+
+    try:
+        con.execute("PRAGMA query_only=ON")
+        con.execute("PRAGMA trusted_schema=OFF")
+        if (con.execute("PRAGMA query_only").fetchone() != (1,) or
+                con.execute("PRAGMA trusted_schema").fetchone() != (0,)):
+            raise MigrationError("integrity_preflight_policy_unavailable")
+        con.set_progress_handler(progress, INTEGRITY_PROGRESS_INTERVAL)
+        if con.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)]:
+            raise MigrationError("integrity_preflight_violation")
+        if con.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise MigrationError("integrity_preflight_foreign_key_violation")
+    except sqlite3.Error:
+        raise MigrationError("integrity_preflight_budget_exceeded" if remaining <= 0
+                             else "integrity_preflight_unavailable") from None
+    finally:
+        con.set_progress_handler(None, 0)
+        try:
+            con.execute("PRAGMA trusted_schema=" + ("ON" if prior_trust == (1,) else "OFF"))
+            con.execute("PRAGMA query_only=OFF")
+        except sqlite3.Error:
+            raise MigrationError("integrity_preflight_policy_unavailable") from None
+    if con.execute("PRAGMA query_only").fetchone() != prior_query or con.execute("PRAGMA trusted_schema").fetchone() != prior_trust:
+        raise MigrationError("integrity_preflight_policy_unavailable")
+
+
+def _require_disk_admission(path):
+    report=migration_disk_admission(path)
+    if report.get("status")!="admitted":
+        raise MigrationDiskAdmissionError(report)
+    return report
+
+
 def apply_startup_migrations(path, targets, *, allow_create=False):
     """Apply only registered schema steps to the canonical Master DB.
 
@@ -183,6 +264,11 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
     plan = ordered_steps(targets)
     mode = "rwc" if allow_create else "rw"
     applied, existing = [], []
+    disk_admission = None
+    # A new canonical file must not be created if even the minimum
+    # conservative reserve cannot be met.
+    if allow_create and not path.exists():
+        disk_admission = _require_disk_admission(path)
     with closing(sqlite3.connect(":memory:")) as reference:
         reference.execute(CHECKPOINT)
         for step in ordered_steps(tuple(_CATALOG)):
@@ -192,6 +278,11 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
             con.execute("PRAGMA synchronous=FULL")
             with con:
                 con.execute("BEGIN IMMEDIATE")
+                prior = _preflight_existing_schema(con, reference, plan)
+                if any(step.migration_id not in prior for step in plan):
+                    disk_admission = _require_disk_admission(path)
+                    _preflight_integrity(con)
+                observed_data_version = con.execute("PRAGMA data_version").fetchone()
                 con.execute(CHECKPOINT)
                 _read_checkpoints(con, reference)
             for step in plan:
@@ -203,13 +294,47 @@ def apply_startup_migrations(path, targets, *, allow_create=False):
                         continue
                     if any(dep not in rows for dep in step.requires):
                         raise MigrationError("migration_dependency_not_applied")
+                    # An independent connection can change the database between
+                    # per-step commits. Recheck under the new write lock before
+                    # proceeding instead of reusing stale integrity evidence.
+                    disk_admission = _require_disk_admission(path)
+                    current_data_version = con.execute("PRAGMA data_version").fetchone()
+                    if current_data_version != observed_data_version:
+                        _preflight_integrity(con)
+                        observed_data_version = current_data_version
                     for statement in step.statements:
                         con.execute(statement)
                     _verify(con, reference, step.statements)
                     con.execute("INSERT INTO master_startup_migration VALUES(?,?,?)",
                                 (step.migration_id, step.fingerprint, time.time_ns() // 1_000_000))
+                    # Check the durable receipt and its dependency/schema
+                    # invariants while this step is still rollbackable. In
+                    # particular, a write-side fixture trigger can otherwise
+                    # invalidate the checkpoint before commit.
+                    committed_scope = _read_checkpoints(con, reference)
+                    if step.migration_id not in committed_scope or not rows.keys() <= committed_scope.keys():
+                        raise MigrationError("migration_checkpoint_not_retained")
                     applied.append(step.migration_id)
+            # A consistent final observation is separate from the per-step
+            # history. Even a no-op reopen must verify every requested target
+            # and transitive prerequisite together before returning success.
+            with con:
+                con.execute("BEGIN")
+                verified = _read_checkpoints(con, reference)
+                if any(step.migration_id not in verified for step in plan):
+                    raise MigrationError("migration_requested_scope_incomplete")
+                readiness = {
+                    "schema": "MSC-MASTER-MIGRATION-READINESS-1.0",
+                    "status": "requested_schema_verified",
+                    "requested_targets": list(targets),
+                    "verified_migrations": [step.migration_id for step in plan],
+                    "covered_store": "master.db",
+                    "global_readiness_verified": False,
+                    "grants_authority": False,
+                }
     return {"schema": "MSC-MASTER-STARTUP-MIGRATION-1.0",
             "applied": applied, "already_applied": existing,
             "covered_store": "master.db", "global_migrations_verified": False,
+            "disk_admission": disk_admission,
+            "requested_scope_readiness": readiness,
             "grants_authority": False}

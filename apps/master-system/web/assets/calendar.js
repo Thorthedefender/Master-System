@@ -21,12 +21,75 @@
     $('calendar-person').innerHTML='<option value="">Choose person…</option>'+opts;
   }
 
+  const nonempty=value=>typeof value==='string' && value.trim().length>0;
+  const count=value=>Number.isSafeInteger(value) && value>=0;
+  function validRows(rows,idKey){
+    if(!Array.isArray(rows))return false;
+    const seen=new Set();
+    return rows.every(row=>{
+      if(!row || typeof row!=='object' || Array.isArray(row) || !nonempty(row[idKey]) || seen.has(row[idKey]))return false;
+      seen.add(row[idKey]);return true;
+    });
+  }
+  function validatePeople(data){
+    if(data?.ok!==true || !validRows(data.people,'person_id'))throw Error('Incomplete identity state');
+  }
+  function validateCalendar(data,personId){
+    const summary=data?.summary;
+    if(data?.ok!==true || data.person_id!==(personId||null) ||
+        !summary || !['calendars','events','pending_candidates'].every(key=>count(summary[key])) ||
+        !validRows(data.calendars,'calendar_id') || !validRows(data.events,'event_id') ||
+        !validRows(data.candidates,'candidate_id') ||
+        [data.calendars,data.events,data.candidates].some(rows=>rows.length>200) ||
+        data.events.some(row=>!nonempty(row.status)) || data.candidates.some(row=>!nonempty(row.status)) ||
+        summary.calendars!==data.calendars.length || summary.events<data.events.length ||
+        summary.pending_candidates<data.candidates.filter(row=>row.status==='pending').length ||
+        (!personId && data.events.length!==0) ||
+        (personId && [data.calendars,data.events,data.candidates].some(rows=>rows.some(row=>row.person_id!==personId)))) {
+      throw Error('Incomplete or mismatched calendar state');
+    }
+  }
+
+  const LOCAL_CALENDAR_WRITES = ['create_calendar','create_event','register_candidate',
+    'review_candidate','review_ingest_candidate','record_reminder','record_dependency'];
+  const CALENDAR_READS = ['view_calendar_state','view_person_timeline'];
+  const UNAVAILABLE_CALENDAR = ['external_calendar_sync','send_invitations','deliver_external_reminders'];
+  function currentCapabilities(data){
+    const inventory=data?.capability_inventory;
+    if(inventory?.schema!=='MSC-CALENDAR-CAPABILITIES-1.0' ||
+        inventory.grant_verified!==false || inventory.automatic_external_actions!==false ||
+        !Array.isArray(inventory.operations) ||
+        inventory.operations.length!==LOCAL_CALENDAR_WRITES.length+CALENDAR_READS.length+UNAVAILABLE_CALENDAR.length)return null;
+    const rows=new Map();
+    for(const row of inventory.operations){
+      if(!row || rows.has(row.id))return null;
+      const expected=LOCAL_CALENDAR_WRITES.includes(row.id)?['implemented','existing_owner_review_boundary']:
+        CALENDAR_READS.includes(row.id)?['implemented','existing_read_boundary']:
+        UNAVAILABLE_CALENDAR.includes(row.id)?['unavailable','none']:null;
+      if(!expected || row.status!==expected[0] || row.authority!==expected[1])return null;
+      rows.set(row.id,row);
+    }
+    return rows;
+  }
+  function canRequestCalendarWrite(id){
+    return LOCAL_CALENDAR_WRITES.includes(id) && currentCapabilities(state.calendar)?.get(id)?.status==='implemented';
+  }
+  function renderCapabilities(){
+    const known=currentCapabilities(state.calendar);
+    $('calendar-capabilities').textContent=known ?
+      'Local: calendar and timeline views; owner-reviewed calendar creation, events, candidate review, reminder records and dependencies. Unavailable: external calendar sync, invitations and external reminder delivery.' :
+      'Calendar capabilities unavailable or incompatible. Local calendar write requests are held.';
+    $('calendar-add').disabled=!canRequestCalendarWrite('create_calendar');
+    $('event-add').disabled=!canRequestCalendarWrite('create_event');
+    document.querySelectorAll('[data-candidate-action]').forEach(b=>b.disabled=!canRequestCalendarWrite('review_candidate'));
+  }
+
   function render(){
-    const data=state.calendar||{}, summary=data.summary||{};
-    $('m-calendars').textContent=summary.calendars??0;
-    $('m-events').textContent=summary.events??0;
-    $('m-pending').textContent=summary.pending_candidates??0;
-    $('m-upcoming').textContent=(data.events||[]).filter(x=>x.status==='confirmed'||x.status==='tentative').length;
+    const data=state.calendar, summary=data.summary;
+    $('m-calendars').textContent=summary.calendars;
+    $('m-events').textContent=summary.events;
+    $('m-pending').textContent=summary.pending_candidates;
+    $('m-upcoming').textContent=state.personId ? data.events.filter(x=>x.status==='confirmed'||x.status==='tentative').length : '—';
 
     $('candidates').innerHTML=(data.candidates||[]).length ? (data.candidates||[]).map(c=>{
       const actions=c.status==='pending'
@@ -37,7 +100,7 @@
 
     $('events').innerHTML=(data.events||[]).length ? (data.events||[]).map(e=>
       '<div class="cal-item"><strong>'+esc(e.title)+' · '+esc(e.event_kind)+'</strong><span class="cal-time">'+esc(timeText(e))+'</span><small>'+esc(e.location||'no location')+' · '+esc(e.status)+' · '+esc(personName(e.person_id))+'</small><small class="source">'+esc(e.source_kind)+' · '+esc(e.source_ref)+'</small></div>'
-    ).join('') : '<div class="notice">No confirmed events in this scope.</div>';
+    ).join('') : '<div class="notice">'+(state.personId?'No events returned for this person.':'Select a person to view their calendar timeline; the all-people view contains totals only.')+'</div>';
 
     $('event-calendar').innerHTML=(data.calendars||[]).map(c=>
       '<option value="'+esc(c.calendar_id)+'" data-person="'+esc(c.person_id)+'" data-timezone="'+esc(c.timezone)+'">'+esc(c.name)+' · '+esc(personName(c.person_id))+'</option>'
@@ -45,6 +108,7 @@
     const first=$('event-calendar').selectedOptions?.[0];
     if(first?.dataset.timezone) $('event-timezone').value=first.dataset.timezone;
     document.querySelectorAll('[data-candidate-action]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.id,b.dataset.candidateAction));
+    renderCapabilities();
   }
 
   let refreshRevision=0;
@@ -54,6 +118,7 @@
     $('candidates').innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('events').innerHTML='<div class="notice">'+esc(message)+'</div>';
     $('event-calendar').innerHTML='';
+    renderCapabilities();
   }
 
   async function refresh(){
@@ -65,10 +130,12 @@
     try {
       const identity=await req('/api/identity/state');
       if(!current()) return;
-      state.people=identity.people||[]; renderPeople();
+      validatePeople(identity);
+      state.people=identity.people; renderPeople();
       const q=personId ? '?person_id='+encodeURIComponent(personId)+'&limit=200' : '?limit=200';
       const calendar=await req('/api/calendar/state'+q);
       if(!current()) return;
+      validateCalendar(calendar,personId);
       state.calendar=calendar; render();
       setMode('LIVE','good');
       $('message').textContent='Calendar Node live. Extracted dates remain owner-review candidates until confirmed.';
@@ -80,6 +147,7 @@
   }
 
   async function addCalendar(){
+    if(!canRequestCalendarWrite('create_calendar')){ $('calendar-result').textContent='Calendar capability unavailable; no request sent.'; return; }
     const person=$('calendar-person').value, name=$('calendar-name').value.trim(), timezone=$('calendar-timezone').value.trim();
     if(!person||!name||!timezone){ $('calendar-result').textContent='Person, name, and timezone are required.'; return; }
     try {
@@ -90,6 +158,7 @@
   }
 
   async function addEvent(){
+    if(!canRequestCalendarWrite('create_event')){ $('event-result').textContent='Calendar capability unavailable; no request sent.'; return; }
     const option=$('event-calendar').selectedOptions?.[0];
     const calendarId=$('event-calendar').value, personId=option?.dataset.person, title=$('event-title').value.trim(), start=$('event-start').value;
     if(!calendarId||!personId||!title||!start){ $('event-result').textContent='Calendar, title, and start time are required.'; return; }
@@ -106,6 +175,7 @@
 
   async function reviewCandidate(id,action){
     const candidate=(state.calendar?.candidates||[]).find(x=>x.candidate_id===id);
+    if(!canRequestCalendarWrite('review_candidate') || candidate?.status!=='pending'){ $('message').textContent='Candidate unavailable; no request sent.'; return; }
     try {
       let body={action,note:''};
       if(action==='approved'){

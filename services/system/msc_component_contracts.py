@@ -4,7 +4,7 @@ The catalog is deliberately partial. Explicit v1 requests are checked before
 dispatch; legacy unversioned coercion stays compatible. Response validation
 is used by regression fixtures, never as a post-commit rollback claim.
 """
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from types import MappingProxyType
 import math
 
@@ -15,14 +15,14 @@ SCHEMA = "MSC-COMPONENT-CONTRACT-CATALOG-1.0"
 CATALOG_PATH = "/api/master/component-contracts"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Field:
     path: str
     kind: str
     required: bool = True
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Contract:
     capability: str
     revision: int
@@ -119,8 +119,8 @@ def contract_report(entrypoint):
         rows.append({"capability_id":contract.capability,"revision":contract.revision,
                      "method":item.method,"route":item.route,
                      "wired_in_profile":ENTRYPOINTS.index(entrypoint)>=item.minimum_layer,
-                     "request":[vars(f) for f in contract.request],
-                     "success":[vars(f) for f in contract.response],
+                     "request":[asdict(f) for f in contract.request],
+                     "success":[asdict(f) for f in contract.response],
                      "errors":[{"status":code,"error":error} for code,error in contract.errors],
                      "legacy_unversioned_supported":True})
     return {"schema":SCHEMA,"entrypoint":entrypoint,"items":rows,

@@ -2,15 +2,15 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const stamp = value => {
-    if (!value) return '—';
-    const d = new Date(Number(value) * 1000);
-    return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '—';
+    const d = new Date(value * 1000);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
   };
   async function req(url, options={}) {
     const response = await fetch(url, {cache:'no-store', ...options});
     let payload = {};
     try { payload = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(payload.detail || payload.error || `${response.status} ${response.statusText}`);
+    if (!response.ok) throw new Error('Notification request failed.');
     return payload;
   }
   const post = (url, body={}) => req(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -19,6 +19,12 @@
   let usable = false;
   let acknowledgmentPending = false;
   let refreshRevision = 0;
+  let activeReads = 0;
+  async function inboxRead(url) {
+    activeReads++;
+    try { return await req(url); }
+    finally { activeReads--; }
+  }
   const filters = () => ({
     query: $('inbox-query').value.trim().toLowerCase(),
     state: $('inbox-state').value,
@@ -103,7 +109,7 @@
         try {
           await post(`/api/connector/notifications/${encodeURIComponent(btn.dataset.ack)}/ack`, {});
           await refresh(true);
-        } catch (error) { setMessage(`Acknowledgment failed: ${error.message}`, 'bad'); }
+        } catch (error) { setMessage('Acknowledgment failed. Refresh to verify the current state.', 'bad'); }
         finally { acknowledgmentPending = false; renderItems(); }
       };
     });
@@ -114,7 +120,7 @@
     setStatus('LOADING', 'warn');
     try {
       if (!quiet) setMessage('Refreshing trusted notification inbox…');
-      const [me, inbox] = await Promise.all([req('/api/connector/me'), req('/api/connector/notifications?limit=200')]);
+      const [me, inbox] = await Promise.all([inboxRead('/api/connector/me'), inboxRead('/api/connector/notifications?limit=200')]);
       if (revision !== refreshRevision) return;
       validateInbox(me, inbox);
       session = me.session;
@@ -127,7 +133,7 @@
       if (revision !== refreshRevision) return;
       clearInbox('Notification relay unavailable.');
       setStatus('OFFLINE', 'bad');
-      setMessage(`Notification relay unavailable: ${error.message}`, 'bad');
+      setMessage('Notification relay unavailable.', 'bad');
     }
   }
   $('inbox-query').oninput = renderItems;
@@ -149,9 +155,13 @@
     try {
       for (const item of pending) await post(`/api/connector/notifications/${encodeURIComponent(item.notification_id)}/ack`, {});
       await refresh(true); setMessage(`Acknowledged ${pending.length} notification(s) on this device.`, 'good');
-    } catch (error) { setMessage(`Bulk acknowledgment stopped: ${error.message}`, 'bad'); }
+    } catch (error) { setMessage('Bulk acknowledgment stopped. Refresh to verify the current state.', 'bad'); }
     finally { acknowledgmentPending = false; renderItems(); }
   };
   refresh();
-  setInterval(() => refresh(true), 10000);
+  // Do not stack background requests behind a slow response or poll a hidden tab.
+  // Manual refresh retains its existing ability to supersede stale results.
+  setInterval(() => {
+    if (!document.hidden && activeReads === 0 && !acknowledgmentPending) refresh(true);
+  }, 10000);
 })();

@@ -8,9 +8,16 @@
   }
   const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function parseObject(raw){const text=String(raw||'').trim();if(!text)return {};const value=JSON.parse(text);if(!value||Array.isArray(value)||typeof value!=='object')throw new Error('Structured data must be a JSON object');return value}
+  const summaryFields=[['m-events','events'],['m-active','active_events'],['m-people','people'],
+    ['m-attachments','attachments'],['m-grants','access_grants'],['m-audit','audit_events']];
+  function renderSummary(summary){
+    const valid=summary&&typeof summary==='object'&&!Array.isArray(summary)&&
+      summaryFields.every(([,key])=>Object.hasOwn(summary,key)&&Number.isSafeInteger(summary[key])&&summary[key]>=0)&&
+      summary.active_events<=summary.events&&summary.people<=summary.events;
+    for(const [id,key] of summaryFields)$(id).textContent=valid?summary[key]:'—';
+  }
   function renderState(){
-    const s=state.medical.summary||{};
-    $('m-events').textContent=s.events??0;$('m-active').textContent=s.active_events??0;$('m-people').textContent=s.people??0;$('m-attachments').textContent=s.attachments??0;$('m-grants').textContent=s.access_grants??0;$('m-audit').textContent=s.audit_events??0;
+    renderSummary(state.medical?.summary);
     $('event-type').innerHTML=(state.medical.event_types||[]).map(x=>`<option value="${esc(x)}">${esc(x.replaceAll('_',' '))}</option>`).join('');
     $('source-kind').innerHTML=(state.medical.source_kinds||[]).map(x=>`<option value="${esc(x)}">${esc(x.replaceAll('_',' '))}</option>`).join('');
     const people=state.identity.people||[];
@@ -41,6 +48,8 @@
   }
   async function refresh(){
     const revision=++readRevision;
+    state.medical={...state.medical,summary:null};
+    renderSummary(null);
     clearTimeline('Loading medical timeline…');
     $('mode').textContent='LOADING';
     $('status').textContent='Refreshing Medical Node…';
@@ -58,6 +67,7 @@
       $('mode').textContent='LIVE · PRIVATE';$('status').textContent='Medical Node live. Records remain source-attributed and identity-scoped.';
     }catch(e){
       if(revision!==readRevision)return;
+      state.medical={...state.medical,summary:null};renderSummary(null);
       clearTimeline('Selected medical timeline unavailable.');
       $('mode').textContent='ERROR';$('status').textContent='Medical Node unavailable: '+e.message;
     }

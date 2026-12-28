@@ -8,14 +8,17 @@ The separate ingest, receipt sandbox and connector own their own storage.
 from __future__ import annotations
 
 import os
+import re
 import stat
+from collections.abc import Mapping
+from types import MappingProxyType
 from pathlib import Path
 from typing import BinaryIO
 
 SCHEMA = "MSC-MASTER-OWNERSHIP-1.0"
 # Each file has one owning layer. Multiple engines may intentionally use the
 # same owner (e.g. decision evidence + uncertainty extension).
-STORES = {
+STORES = MappingProxyType({
     "server": ("master.db",),
     "server_integrated": (
         "cognitive-fabric.sqlite3", "logic-fabric.sqlite3",
@@ -33,7 +36,7 @@ STORES = {
         "repair-migration-freeze-defects.sqlite3", "financial-node.sqlite3",
         "calendar-node.sqlite3", "relational-calibration.sqlite3", "projects.sqlite3",
     ),
-}
+})
 ENTRYPOINTS = tuple(STORES)
 LOCK_NAME = ".msc-master-runtime.lock"
 
@@ -42,12 +45,29 @@ class OwnershipError(RuntimeError):
     """Startup must not proceed when ownership is ambiguous."""
 
 
+_OWNER_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
+_STORE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,119}\.(?:db|sqlite3)\Z")
+_RESERVED_STEMS = frozenset({"con","prn","aux","nul"}
+                            | {f"com{i}" for i in range(1,10)}
+                            | {f"lpt{i}" for i in range(1,10)})
+
+
 def validate_inventory(stores=None):
     inventory = STORES if stores is None else stores
+    if not isinstance(inventory, Mapping) or not 1 <= len(inventory) <= 64:
+        raise OwnershipError("invalid_store_inventory")
+    if stores is None and tuple(inventory) != ENTRYPOINTS:
+        raise OwnershipError("invalid_native_owner_layers")
     owners = {}
     for owner, files in inventory.items():
+        if (type(owner) is not str or not _OWNER_NAME.fullmatch(owner)
+                or type(files) not in (list, tuple) or not 1 <= len(files) <= 64):
+            raise OwnershipError("invalid_store_owner_group")
         for filename in files:
-            if not isinstance(filename, str) or Path(filename).name != filename or not filename.endswith((".db", ".sqlite3")):
+            # One portable plain SQLite basename, no special devices or
+            # ambiguous spelling. The fixed native manifest is immutable.
+            if (type(filename) is not str or not _STORE_NAME.fullmatch(filename)
+                    or filename.split(".",1)[0].casefold() in _RESERVED_STEMS):
                 raise OwnershipError("invalid_store_name")
             key = filename.casefold()
             if key in owners:
@@ -85,6 +105,9 @@ def owned_path(root: Path, owner: str, filename: str) -> Path:
 def inventory_for(entrypoint: str, root: Path) -> dict:
     if entrypoint not in ENTRYPOINTS:
         raise OwnershipError("unknown_entrypoint")
+    # Validate all declared owners, including inactive layers, before the
+    # first path observation. This is not a runtime lease or grant.
+    validate_inventory()
     active = ENTRYPOINTS[:ENTRYPOINTS.index(entrypoint) + 1]
     rows = []
     for owner in active:

@@ -57,6 +57,9 @@ def inspect_record(lane, row):
     if lane not in _LANES:
         raise ValueError("unknown_integrity_lane")
     key, json_field, _ = _LANES[lane]
+    if not isinstance(row, dict):
+        return {"integrity_status":"quarantined","lane":lane,"record_reference":None,
+                "reason":"invalid_record_shape","usable":False,"repair_required":True}
     reason = None
     try:
         if not _text(row.get(key)):
@@ -136,7 +139,67 @@ def repair_preview(path, query=""):
             "checked":len(rows),"validated":len(rows)-len(held),"quarantined":held,
             "total_count":total,"limit":limit,"offset":offset,"has_more":more,
             "next_offset":offset+len(rows) if more and offset+len(rows)<=MAX_OFFSET else None,
+            "pagination_ceiling_reached":more and offset+len(rows)>MAX_OFFSET,
             "complete_scope_checked":offset==0 and not more,
             "repair_preview":{"recommended_action":"owner_review_original_evidence" if held else "none_for_page",
                               "automatic_repair":False,"reconstruction_performed":False},
             "physical_quarantine":False,"read_only":True,"grants_authority":False}
+
+
+def startup_record_review(con, *, limit=16):
+    """Bounded read-only per-lane sample on the existing startup read handle.
+
+    Missing or uninspected lanes are unknown, not clean. Only fixed metadata
+    and bounded counts are returned; no record identities or content leave.
+    """
+    if type(limit) is not int or not 1 <= limit <= 32:
+        raise ValueError("invalid_startup_record_sample")
+    if con.execute("PRAGMA query_only").fetchone()[0] != 1:
+        raise ValueError("startup_record_review_requires_read_only")
+    columns = {
+        "capabilities": ("route", "implementation_status", "health_status", "contract_status", "evidence"),
+        "health_runs": ("id", "status", "duration_ms", "summary"),
+        "health_checks": ("id", "status", "name", "run_id", "target", "message", "evidence"),
+    }
+    rows = []
+    for lane, fields in columns.items():
+        remaining = 100
+        def budget():
+            nonlocal remaining
+            remaining -= 1
+            return int(remaining <= 0)
+        con.set_progress_handler(budget, 1000)
+        try:
+            obj = con.execute("SELECT type FROM sqlite_master WHERE name=?", (lane,)).fetchone()
+            if obj is None or obj[0] != "table":
+                rows.append({"lane":lane,"status":"unknown","checked":0,"held":0,"complete":False})
+                continue
+            # SQLite substr limits result materialization; oversize text is
+            # represented by a fixed non-text value, never returned verbatim.
+            key, payload, _ = _LANES[lane]
+            selected = []
+            for field in fields:
+                if field == "duration_ms":
+                    selected.append(field)
+                elif field in {"target","message"}:
+                    # These existing integrity rules require a text type only.
+                    selected.append(f"CASE WHEN typeof({field})='text' THEN '' ELSE NULL END AS {field}")
+                else:
+                    length = f"length(CAST({field} AS BLOB))" if field == payload else f"length({field})"
+                    bound = MAX_JSON_BYTES if field == payload else 1024
+                    selected.append(f"CASE WHEN typeof({field})='text' AND {length}<={bound} "
+                                    f"THEN {field} ELSE NULL END AS {field}")
+            result = con.execute(
+                f"SELECT {','.join(selected)} FROM {lane} LIMIT ?", (limit+1,)).fetchall()
+            sample = result[:limit]
+            invalid = sum(inspect_record(lane, dict(zip(fields, row)))["usable"] is not True for row in sample)
+            complete = len(result) <= limit
+            rows.append({"lane":lane,"status":"held" if invalid else "sample_valid",
+                         "checked":len(sample),"held":invalid,"complete":complete})
+        except (sqlite3.Error, ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
+            rows.append({"lane":lane,"status":"unknown","checked":0,"held":0,"complete":False})
+        finally:
+            con.set_progress_handler(None, 0)
+    return {"lanes":rows, "malformed_sample_observed":any(row["held"]>0 for row in rows),
+            "all_declared_lanes_checked":all(row["complete"] for row in rows),
+            "read_only":True,"automatic_repair":False,"grants_authority":False}

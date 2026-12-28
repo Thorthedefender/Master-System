@@ -18,8 +18,8 @@ function make(){
   vm.runInNewContext(isolated,context);
   return {get,calls,...context.fixture};
 }
-const people={people:[{person_id:'a',display_name:'A'},{person_id:'b',display_name:'B'}]};
-const data=(id)=>({summary:{calendars:1,events:1,pending_candidates:0},events:[{person_id:id,title:'Event '+id,event_kind:'training',status:'confirmed'}],candidates:[],calendars:[{calendar_id:'cal-'+id,person_id:id,name:'Calendar '+id}]});
+const people={ok:true,people:[{person_id:'a',display_name:'A'},{person_id:'b',display_name:'B'}]};
+const data=(id)=>({ok:true,person_id:id,summary:{calendars:1,events:1,pending_candidates:0},events:[{event_id:'event-'+id,person_id:id,title:'Event '+id,event_kind:'training',status:'confirmed'}],candidates:[],calendars:[{calendar_id:'cal-'+id,person_id:id,name:'Calendar '+id}]});
 async function begin(f,id){
  f.select(id);const start=f.calls.length;const pending=f.refresh();assert.equal(f.calls[start].url,'/api/identity/state');
  f.calls[start].resolve(people);await tick();assert.equal(f.calls[start+1].url,'/api/calendar/state?person_id='+id+'&limit=200');return {pending,call:f.calls[start+1]};
@@ -56,4 +56,69 @@ test('current scope failure leaves no stale events or calendar choices',async()=
  const b=await begin(f,'b');b.call.reject(new Error('synthetic unavailable'));await b.pending;
  assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('event-calendar').innerHTML,'');
  assert.match(f.get('events').innerHTML,/scope unavailable/);assert.equal(f.get('m-events').textContent,'—');
+});
+
+test('all-people summary does not present absent timeline as a known zero',async()=>{
+ const f=make(), pending=f.refresh();f.calls[0].resolve(people);await tick();
+ assert.equal(f.calls[1].url,'/api/calendar/state?limit=200');
+ f.calls[1].resolve({ok:true,person_id:null,summary:{calendars:1,events:5,pending_candidates:0},events:[],candidates:[],calendars:[{calendar_id:'cal-a',person_id:'a',name:'Calendar a'}]});
+ await pending;assert.equal(f.get('mode').textContent,'LIVE');assert.equal(f.get('m-events').textContent,5);
+ assert.equal(f.get('m-upcoming').textContent,'—');
+ assert.match(f.get('events').innerHTML,/Select a person/);
+});
+test('missing calendar summary or list cannot report known zero or live status',async()=>{
+ for(const incomplete of [{ok:true,person_id:'a'}, {...data('a'),events:undefined}, {...data('a'),summary:{calendars:1,events:'1',pending_candidates:0}}]){
+  const f=make(), req=await begin(f,'a');req.call.resolve(incomplete);await req.pending;
+  assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('m-events').textContent,'—');
+  assert.equal(f.get('event-calendar').innerHTML,'');
+ }
+});
+test('response from wrong person is rejected before records appear',async()=>{
+ const f=make(), req=await begin(f,'a');req.call.resolve(data('b'));await req.pending;
+ assert.equal(f.get('mode').textContent,'ERROR');assert.doesNotMatch(f.get('events').innerHTML,/Event b/);
+ assert.equal(f.get('event-calendar').innerHTML,'');
+});
+test('wrong-person record in otherwise correct response is rejected',async()=>{
+ const f=make(), req=await begin(f,'a');const invalid=data('a');invalid.events[0].person_id='b';
+ req.call.resolve(invalid);await req.pending;
+ assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('event-calendar').innerHTML,'');
+});
+test('invalid identity response stops calendar read and leaves counts unavailable',async()=>{
+ const f=make(), pending=f.refresh();f.calls[0].resolve({ok:true});await tick();
+ assert.equal(f.calls.length,1);await pending;
+ assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('m-calendars').textContent,'—');
+});
+test('zero is retained in a complete person-scoped empty calendar',async()=>{
+ const f=make(), req=await begin(f,'a');req.call.resolve({ok:true,person_id:'a',summary:{calendars:0,events:0,pending_candidates:0},calendars:[],events:[],candidates:[]});await req.pending;
+ assert.equal(f.get('mode').textContent,'LIVE');assert.equal(f.get('m-events').textContent,0);assert.equal(f.get('m-upcoming').textContent,0);
+});
+test('selected timeline label does not claim returned past records are upcoming',()=>{
+ const html=readFileSync(path.join(__dirname,'../apps/master-system/web/routes/master/calendar/index.html'),'utf8');
+ assert.match(html,/>Confirmed or tentative \(shown\)<\/div>/);
+ assert.doesNotMatch(html,/>Upcoming<\/div><div class="value" id="m-upcoming">/);
+});
+test('mismatched calendar choice or candidate from another scope is never rendered',async()=>{
+ for(const kind of ['calendars','candidates']){
+  const f=make(), req=await begin(f,'a'), value=data('a');
+  if(kind==='calendars')value.calendars[0].person_id='b';
+  else {value.candidates=[{candidate_id:'candidate-b',person_id:'b',title:'Other candidate',status:'pending'}];value.summary.pending_candidates=1;}
+  req.call.resolve(value);await req.pending;
+  assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('event-calendar').innerHTML,'');
+  assert.doesNotMatch(f.get('candidates').innerHTML,/Other candidate/);
+ }
+});
+test('bounded response rejects duplicate or oversized list and impossible summary',async()=>{
+ for(const kind of ['duplicate','oversized','summary']){
+  const f=make(), req=await begin(f,'a'), value=data('a');
+  if(kind==='duplicate'){value.events.push({...value.events[0]});value.summary.events=2;}
+  if(kind==='oversized'){value.events=Array.from({length:201},(_,i)=>({...value.events[0],event_id:'e'+i}));value.summary.events=201;}
+  if(kind==='summary')value.summary.events=0;
+  req.call.resolve(value);await req.pending;
+  assert.equal(f.get('mode').textContent,'ERROR');assert.equal(f.get('m-events').textContent,'—');
+ }
+});
+test('bounded selected timeline distinguishes total event count from shown confirmed or tentative',async()=>{
+ const f=make(), req=await begin(f,'a'), value=data('a');value.summary.events=250;
+ req.call.resolve(value);await req.pending;
+ assert.equal(f.get('mode').textContent,'LIVE');assert.equal(f.get('m-events').textContent,250);assert.equal(f.get('m-upcoming').textContent,1);
 });

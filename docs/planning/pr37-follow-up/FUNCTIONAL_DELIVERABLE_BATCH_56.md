@@ -1,0 +1,11 @@
+# PR37-259 — Folder finalization uncertainty hold and retained local bytes
+
+Frozen deliverable: resumable folder upload and idempotent finalization, same job after interruption with cleanup only after durable source. Exact reviewed parent `f4f4f229e66fe069ccb9923136614d907a7b46d4`.
+
+The actual folder finalization function could repeat an uncertain downstream effect: both a failure after a sample source acceptance but before the finalization event and an interruption after sample acceptance left metadata in an uncertain state, yet another call proceeded to archive assembly and downstream processing. Two local synthetic assertions reproduced the issue. The native upload helper now admits new finalization only from RECEIVING. FINALIZING, FAILED_FINALIZE and unknown states explicitly hold for recovery review before assembly or downstream processing. Existing FINALIZED replay using the stored job ID and the normal RECEIVING path remain unchanged. Uncertain staged file, assembled archive, and metadata are preserved by this guard; no recovery execution or deletion capability is added.
+
+12/12 selected offline checks passed (5 new, 7 prior). A disposable fixture runtime uses only private temporary test files and a fixture receipt store; no actual runtime invocation. Both uncertainty paths preserved exact bytes and metadata across a reopened fixture with zero further fixture processing calls, and unknown state held. Successful existing receipt replay returned the same fixture job without reassembly or reprocessing, and committed chunk prefix resumed with exact content. Zero forbidden process/network effects or skips. Simulated interruption is not a process-death test or live source durability guarantee. Actual source `32dbcb3c4e81bc356b4afd39b9d270e13c68869e`; fixture `11f6a37b8fa1d2fc7cabc9875270e8df27a0e1f5`.
+
+**PR37-259 remains partial:** independent authoritative durable source identity and receipt reconciliation after actual interruption, verified recovery of a prior accepted operation, actual service and host acceptance remain pending. The guard does not select, delete, or retry an uncertain production source. No runtime, CI, deployment or permission changes.
+
+Evidence/disposition index passed 140/140; combined 152/152. All 500 original transaction IDs and 85 local closure records retained.

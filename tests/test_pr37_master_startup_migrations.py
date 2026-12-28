@@ -75,10 +75,12 @@ class StartupMigrationTests(unittest.TestCase):
             with closing(sqlite3.connect(path)) as con, con:
                 con.execute("CREATE TABLE notes(id TEXT PRIMARY KEY, body TEXT)")
                 con.execute("INSERT INTO notes VALUES('old','keep')")
+            before=path.read_bytes()
             with self.assertRaisesRegex(MigrationError, "migration_schema_mismatch:notes"):
                 apply_startup_migrations(path, (BASE,))
-            self.assertEqual(rows(path), [])
+            self.assertEqual(path.read_bytes(),before)
             with closing(sqlite3.connect(path)) as con:
+                self.assertIsNone(con.execute("SELECT name FROM sqlite_master WHERE name='master_startup_migration'").fetchone())
                 self.assertEqual(con.execute("SELECT * FROM notes").fetchall(), [("old", "keep")])
                 self.assertIsNone(con.execute("SELECT name FROM sqlite_master WHERE name='decisions'").fetchone())
 

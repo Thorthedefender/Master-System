@@ -14,7 +14,7 @@ SCHEMA = "MSC-MASTER-LAB-INTERFACE-1.0"
 APPROVAL_ENV = "MSC_MASTER_LAB_PLANNING_APPROVALS"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Descriptor:
     capability_id: str
     revision: int
@@ -88,7 +88,9 @@ def registry_report(*, environ=None):
         approved=approved_descriptors(environ=environ)
     except ValueError:
         return {"schema":SCHEMA,"status":"invalid_approval_policy","items":[],
-                "registry_revision":None,"runtime_available":False,"dispatch_allowed":False,
+                "registry_revision":None,"runtime_available":False,
+                "availability_reason":"lab_runtime_not_implemented",
+                "live_discovery_performed":False,"dispatch_allowed":False,
                 "sandbox_control_allowed":False,"grants_authority":False}
     return {"schema":SCHEMA,"status":"planning_only" if approved else "no_approved_descriptors",
             "items":[descriptor_projection(approved[key]) for key in sorted(approved)],

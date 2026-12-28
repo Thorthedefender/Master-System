@@ -50,6 +50,7 @@ from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.fabric.msc_world_model import WorldModelStore, StateRevisionConflict
 from services.fabric.msc_world_subscription import SubscriptionIntegrityError
 from services.system.msc_master_inventory import component_inventory
+from services.system.msc_deployment_observation import deployment_observation
 from services.system.msc_master_degraded_policy import proxy_write_held
 
 
@@ -168,6 +169,7 @@ def _update_status_payload() -> dict:
         "state_connected": checker is not None or deployment is not None,
         "checker": checker,
         "deployment": deployment,
+        "deployment_observation": deployment_observation(checker, deployment),
         "connector_continuity": continuity,
         "pre_update_connector": pre_connector,
         "post_update_connector": post_connector,

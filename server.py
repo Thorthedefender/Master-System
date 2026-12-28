@@ -11,9 +11,10 @@ from urllib.parse import urlparse, parse_qs
 import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 from contextlib import closing
 from contextvars import ContextVar
-from services.system.msc_master_inspection import INSPECTION_PATH, inspect_status
+from services.system.msc_master_inspection import (INSPECTION_PATH, inspect_status,
+    UnsupportedInspectionVersion, InvalidVersionedInspectionPage)
 from services.system.msc_master_state_export import EXPORT_PATH, export_http
-from services.system.msc_master_record_integrity import inspect_record, repair_preview, INTEGRITY_PATH
+from services.system.msc_master_record_integrity import inspect_record, repair_preview, strict_object, INTEGRITY_PATH
 from services.system.msc_master_reconstruction import RECONSTRUCTION_PATH, reconstruction_http
 from services.system.msc_master_lab_registry import LAB_REGISTRY_PATH, registry_report
 from services.system.msc_master_lab_request import LAB_REQUEST_PATH, request_http
@@ -34,7 +35,7 @@ from services.system.msc_master_inventory import INVENTORY_PATH, component_inven
 from services.system.msc_master_topology import TOPOLOGY_PATH, topology_report
 from services.system.msc_master_capabilities import CATALOG_PATH, REGISTRY
 from services.system.msc_master_compatibility import COMPATIBILITY_PATH, compatibility_report
-from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot
+from services.system.msc_master_readiness import READINESS_PATH, unmanaged_snapshot, liveness_probe_contract
 from services.system.msc_master_lifecycle import LIFECYCLE_PATH, unmanaged_lifecycle
 from services.system.msc_capability_health import HEALTH_MATRIX_PATH, capability_health
 from services.system.msc_master_degraded_policy import POLICY_PATH, WORLD_READ, degraded_policy, independent_world_read
@@ -60,7 +61,13 @@ _INSPECTION_READ = ContextVar('master_inspection_read', default=False)
 def db():
     if _INSPECTION_READ.get():
         c = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True, timeout=.5)
-        c.execute('PRAGMA query_only=ON')
+        try:
+            c.execute('PRAGMA query_only=ON')
+            if c.execute('PRAGMA query_only').fetchone()[0] != 1:
+                raise sqlite3.OperationalError('inspection_read_only_unavailable')
+        except BaseException:
+            c.close()
+            raise
     else:
         c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
@@ -299,14 +306,39 @@ def run_health():
             'overall':overall}
 
 def latest_health(*, limit=None):
-    run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
-    if not run: return None
-    checked_run = inspect_record('health_runs', run)
-    if checked_run['integrity_status'] != 'validated':
-        return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
-                'refresh_required':True}
-    checks = q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id' + (' LIMIT ?' if limit is not None else ''),(run['id'],limit) if limit is not None else (run['id'],))
-    return {'run':checked_run,'checks':[inspect_record('health_checks', row) for row in checks]}
+    # One read-only snapshot, not an inferred aggregate across separate reads.
+    cap = 2000 if limit is None else limit
+    if type(cap) is not int or not 1 <= cap <= 2000:
+        raise ValueError('invalid_health_read_limit')
+    with closing(sqlite3.connect(DB.as_uri()+'?mode=ro',uri=True,timeout=.5)) as c:
+        c.row_factory=sqlite3.Row
+        c.execute('PRAGMA query_only=ON')
+        c.execute('BEGIN')
+        raw=c.execute('SELECT * FROM health_runs ORDER BY created_at DESC,id LIMIT 1').fetchone()
+        if raw is None: return None
+        run=dict(raw)
+        checked_run=inspect_record('health_runs',run)
+        if checked_run['integrity_status'] != 'validated':
+            return {'run':None,'checks':[],'status':'integrity_held','quarantine':checked_run,
+                    'summary_integrity_verified':False,'refresh_required':True}
+        total=c.execute('SELECT COUNT(*) FROM health_checks WHERE run_id=?',(run['id'],)).fetchone()[0]
+        checks=[inspect_record('health_checks',dict(row)) for row in c.execute(
+            'SELECT * FROM health_checks WHERE run_id=? ORDER BY name,id LIMIT ?',(run['id'],cap))]
+    held=sum(row['integrity_status'] != 'validated' for row in checks)
+    if held or total != len(checks):
+        return {'run':None,'checks':checks,'status':'integrity_held' if held else 'partial_scope',
+                'quarantined_check_count':held,'total_check_count':total,
+                'summary_integrity_verified':False,'refresh_required':True}
+    counts={'checks':len(checks),'passed':0,'warnings':0,'failures':0}
+    for row in checks:
+        counts[{'pass':'passed','warn':'warnings','fail':'failures'}[row['status']]]+=1
+    declared=strict_object(run['summary'])
+    if any(declared[key]!=value for key,value in counts.items()):
+        return {'run':None,'checks':checks,'status':'integrity_held',
+                'reason':'health_summary_does_not_match_checks','total_check_count':total,
+                'summary_integrity_verified':False,'refresh_required':True}
+    return {'run':checked_run,'checks':checks,'status':'validated',
+            'total_check_count':total,'summary_integrity_verified':True}
 
 
 def sync_work():
@@ -428,6 +460,10 @@ def api(method,path,body,query=""):
         if path == INSPECTION_PATH:
             return 200, inspect_status(DB, query)
         return _api(method,path,body)
+    except UnsupportedInspectionVersion:
+        return 400, {'ok':False,'error':'unsupported_inspection_version'}
+    except InvalidVersionedInspectionPage:
+        return 400, {'ok':False,'error':'invalid_inspection_page'}
     except ValueError:
         return 400, {'ok':False,'error':'invalid_inspection_query'}
     except (sqlite3.Error, OSError, OwnershipError):
@@ -670,7 +706,10 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, runtime_contract(self.runtime_entrypoint))
         if u.path == '/api/health':
             status, payload = api('GET', u.path, {})
-            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint), 'boot_readiness': self._boot_snapshot(), 'health_is_liveness': True})
+            boot = self._boot_snapshot()
+            return self.json(status, {**payload, 'runtime_contract': runtime_contract(self.runtime_entrypoint),
+                                      'boot_readiness': boot, 'health_is_liveness': True,
+                                      'probe_contract': liveness_probe_contract(boot, status == 200 and payload.get('ok') is True)})
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{},query=u.query); return self.json(status,p)
         if u.path.startswith('/assets/'):

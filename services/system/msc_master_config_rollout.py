@@ -80,11 +80,35 @@ class ConfigRolloutStore:
         except (ValueError, TypeError, UnicodeError, RecursionError, OverflowError):
             raise RolloutConflict("rollout_limits_integrity_held") from None
 
+    def _recovery_record(self, con, row, limits):
+        evidence={"schema":"MSC-CONFIG-RECOVERY-RECORD-1.0",
+                  "active_revision":row[0],"recorded_parent_revision":row[2],
+                  "recorded_rollback_target":row[4],"status":"not_a_recorded_rollback",
+                  "target_limits_match":None,"parent_record_observed":None,
+                  "actual_host_recovery_verified":False,"grants_authority":False}
+        if row[3]!="rollback":
+            return evidence
+        parent=con.execute("SELECT revision FROM master_proxy_config_revision WHERE profile=? AND revision=?",
+                           (self.profile,row[2])).fetchone()
+        target=con.execute("SELECT limits_json FROM master_proxy_config_revision WHERE profile=? AND revision=?",
+                           (self.profile,row[4])).fetchone()
+        match=None
+        if target is not None:
+            try:
+                match=self._decode_limits(target[0])==limits
+            except RolloutConflict:
+                pass
+        return {**evidence,"status":"recorded_target_matches_active" if parent is not None and match is True else "recovery_record_held",
+                "target_limits_match":match,"parent_record_observed":parent is not None}
+
     def snapshot(self):
         with closing(self._connect(readonly=True)) as con, con:
+            con.execute("BEGIN")
             row = self._read(con)
             limits = self._decode_limits(row[1])
+            recovery_record=self._recovery_record(con,row,limits)
         return {"schema": SCHEMA, "revision": row[0], "limits": limits,
+                "recovery_record":recovery_record,
                 "previous_committed_revision": row[2], "action": row[3], "rollback_target": row[4],
                 "durable": True, "applies_to_new_proxy_requests": True,
                 "last_host_verified_revision": None, "host_acceptance_verified": False, "grants_authority": False}
@@ -112,28 +136,51 @@ class ConfigRolloutStore:
                                    self.dependencies(), self.startup_identity, now=self.clock,
                                    action="rollback", rollback_target=target_revision)
 
+    def _revision_record(self, con, revision):
+        return con.execute("""SELECT revision,limits_json,parent_revision,action,rollback_target
+            FROM master_proxy_config_revision WHERE profile=? AND revision=?""",
+            (self.profile, revision)).fetchone()
+
+    def _verify_activation_postcondition(self, con, expected, prior, target):
+        """Check the requested native row, pointer and relevant prior records.
+
+        This is a bounded local persistence check within the same atomic
+        transaction, not verification of peer health or physical recovery.
+        """
+        try:
+            observed = self._read(con)
+            if (observed != expected
+                    or self._revision_record(con, prior[0]) != prior
+                    or (target is not None and self._revision_record(con, target[0]) != target)):
+                raise RolloutConflict("rollout_postcondition_held")
+        except RolloutConflict:
+            raise RolloutConflict("rollout_postcondition_held") from None
+
     def activate(self, preview):
         with closing(self._connect()) as con, con:
             con.execute("BEGIN IMMEDIATE")
             row = self._read(con)
             limits = revalidate_preview(preview, row[0], self.ceilings, self.dependencies(),
                                         self.startup_identity, now=self.clock)
+            target = None
             if preview.action == "rollback":
-                target = con.execute("SELECT limits_json FROM master_proxy_config_revision WHERE profile=? AND revision=?",
-                                     (self.profile,preview.rollback_target)).fetchone()
+                target = self._revision_record(con, preview.rollback_target)
                 if (type(preview.rollback_target) is not int or not 1 <= preview.rollback_target < row[0]
-                        or target is None or self._decode_limits(target[0]) != limits):
+                        or target is None or self._decode_limits(target[1]) != limits):
                     raise RolloutConflict("rollback_target_changed")
             elif preview.action != "activate" or preview.rollback_target is not None:
                 raise ValueError("invalid_rollout_action")
             revision = row[0]+1
+            expected = (revision, self._encode(limits), row[0], preview.action, preview.rollback_target)
             con.execute("INSERT INTO master_proxy_config_revision VALUES(?,?,?,?,?,?)",
-                        (self.profile,revision,self._encode(limits),row[0],preview.action,preview.rollback_target))
+                        (self.profile, *expected))
             changed = con.execute("UPDATE master_proxy_config_active SET revision=? WHERE profile=? AND revision=?",
                                   (revision,self.profile,row[0])).rowcount
             if changed != 1:
                 raise RolloutConflict("rollout_compare_and_swap_failed")
+            self._verify_activation_postcondition(con, expected, row, target)
         return {"schema": SCHEMA, "revision": revision, "previous_committed_revision": row[0],
                 "action": preview.action, "rollback_target": preview.rollback_target,
-                "limits": limits, "activation_performed": True, "last_host_verified_revision": None, "host_acceptance_verified": False,
+                "limits": limits, "activation_performed": True, "local_commit_postcondition_verified": True,
+                "last_host_verified_revision": None, "host_acceptance_verified": False,
                 "grants_authority": False}

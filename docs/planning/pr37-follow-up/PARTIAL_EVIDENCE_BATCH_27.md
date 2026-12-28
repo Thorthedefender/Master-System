@@ -1,0 +1,13 @@
+# PR51 batch 27 — PR37-385 offline backup-byte integrity review
+
+Reviewed parent `3b2948d0c8a188d3b3de589c2dd29eebbd14aa5a`. Original PR37-385 remains OPEN. Workstream 08 requires a canonical required-store manifest, integrity verification, failure receipts and restore denial on tamper or omission. Existing `deploy/unraid/backup.sh` produces an archive and single archive checksum, not an independently pinned per-store inventory. The backups/restores pages are explicitly shells, and existing missing-source reconciliation compares metadata claims only, not source bytes.
+
+## New independent review component
+
+A bounded pure byte comparison checks an independently reviewed manifest SHA-256, exact required store set, canonical manifest encoding including duplicate rejection and strict metadata, and supplied byte lengths and SHA-256. Missing or unexpected stores, changed bytes and malformed metadata receive fixed held reason codes without raw payloads or names. The positive receipt is only verified supplied bytes, not proof of authenticity, live host, or restore authorization. The helper does not open files, extract an archive, modify stores, restore anything or invoke any workflow.
+
+Ten new isolated synthetic methods pass: exact set, same-length tamper, manifest omission even with a new digest, supplied missing/extra store, independent digest mismatch, encoding/duplicates/nonfinite rejection, invalid metadata, invalid required inventory, invalid byte type and aggregate review budget. Python audit guard observed zero socket/subprocess/process operations. No previous tests counted as new. Neither live backup tooling nor restore paths changed.
+
+**PARTIAL_LOCAL_IMPLEMENTATION**, not closure: per-store byte review is implemented and tested for separately supplied synthetic bytes. Native archive inventory, reliable live snapshot generation, integration into an independently authorized restore admission, historical data and owner/host acceptance remain pending. No restoration was attempted and no claim that actual restore was blocked. The existing archive-only check remains unchanged.
+
+Exact reviewed source references: `deploy/unraid/backup.sh` c0d1444f9a07e3628e02264ff2bd60cea8533087; `docs/architecture/backups-restores-pages.md` d9e1662e948726c8553d7a5ab690bfb6d9c4cb0b; `services/migrations/msc_missing_source_backup_reconciliation.py` 4484074db7d408007b3e73aff9dfc0068390888e. New helper `services/backups/msc_backup_manifest_review.py` b1b8d17f03ddd669862c9fd3357f68ad4400ef6e; new test `tests/test_pr51_backup_byte_review_partial.py` 168673b5a9b24c02b3d27a918c6b6988f43ad0ee.

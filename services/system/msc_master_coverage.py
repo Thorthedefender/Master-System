@@ -4,6 +4,7 @@ Quoted API references include selectors, prefixes, and call sites; this is
 not a live route enumeration. New references are never silently approved
 by their family mapping. Dynamic dispatch requires independent review.
 """
+from collections import Counter
 from pathlib import Path
 import json
 import re
@@ -17,6 +18,9 @@ SCHEMA="MSC-MASTER-OPERATIONAL-COVERAGE-1.0"
 MAX_SOURCE_BYTES=2*1024*1024
 MAX_REFS=3000
 MAX_LIMIT=100
+BASELINE_SCOPE="exact_quoted_api_literals_not_route_execution"
+_BASELINE_ROUTE=re.compile(r"/api/[A-Za-z0-9_./-]{1,512}")
+_BASELINE_HOLD="review_baseline_invalid_or_unavailable"
 _SOURCE_RE=re.compile(r"""["'](/api/[A-Za-z0-9_./-]+)["']""")
 # Candidate effect domains, not authorization or proof of call paths.
 _DOMAINS={
@@ -173,6 +177,33 @@ def audit_sources(entrypoint, sources, baseline):
     return rows,gaps,registry,stores
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_coverage_baseline_key")
+        result[key] = value
+    return result
+
+
+def _review_baseline(raw):
+    manifest = json.loads(raw, object_pairs_hook=_unique_json_object)
+    if (type(manifest) is not dict or
+            set(manifest) != {"schema", "source_reference_scope", "source_refs"} or
+            manifest["schema"] != "MSC-MASTER-COVERAGE-BASELINE-1.0" or
+            manifest["source_reference_scope"] != BASELINE_SCOPE):
+        raise ValueError("invalid_coverage_baseline")
+    baseline = manifest["source_refs"]
+    if type(baseline) is not dict or set(baseline) != {name+".py" for name in ENTRYPOINTS}:
+        raise ValueError("invalid_coverage_baseline_sources")
+    for refs in baseline.values():
+        if (type(refs) is not list or len(refs) > MAX_REFS or
+                any(type(ref) is not str or not _BASELINE_ROUTE.fullmatch(ref) for ref in refs) or
+                len(set(refs)) != len(refs)):
+            raise ValueError("invalid_coverage_baseline_reference")
+    return baseline
+
+
 def collect_coverage(entrypoint, root):
     if entrypoint not in ENTRYPOINTS:
         raise ValueError("unknown_master_entrypoint")
@@ -186,14 +217,11 @@ def collect_coverage(entrypoint, root):
         except (OSError,ValueError,UnicodeError):
             pass
     try:
-        manifest=json.loads(_bounded_text(root/"docs/planning/pr37/operational-coverage-baseline.json",MAX_SOURCE_BYTES))
-        if manifest.get("schema")!="MSC-MASTER-COVERAGE-BASELINE-1.0":
-            raise ValueError()
-        baseline=manifest["source_refs"]
-        if type(baseline) is not dict or any(type(v) is not list or len(v)>MAX_REFS or any(type(x) is not str for x in v) for v in baseline.values()):
-            raise ValueError()
+        baseline=_review_baseline(_bounded_text(root/"docs/planning/pr37/operational-coverage-baseline.json",MAX_SOURCE_BYTES))
     except (OSError,ValueError,TypeError,KeyError,AttributeError,UnicodeError,RecursionError):
-        baseline={}
+        rows,gaps,registry,stores=audit_sources(entrypoint,sources,{})
+        gaps.insert(0,{"reason":_BASELINE_HOLD})
+        return rows,gaps,registry,stores
     return audit_sources(entrypoint,sources,baseline)
 
 
@@ -201,11 +229,14 @@ def coverage_report(entrypoint, root, query=""):
     limit,offset=_page(query)
     rows,gaps,registry,stores=collect_coverage(entrypoint,root)
     page=rows[offset:offset+limit]
+    gap_reason_counts=dict(sorted(Counter(gap["reason"] for gap in gaps).items()))
+    baseline_status="invalid_or_unavailable" if _BASELINE_HOLD in gap_reason_counts else "format_valid_not_execution_verified"
     return {"schema":SCHEMA,"entrypoint":entrypoint,
             "status":"gaps_detected" if gaps else "source_reference_mapping_only",
             "route_references":page,"reference_count":len(rows),"limit":limit,"offset":offset,
             "next_offset":offset+len(page) if offset+len(page)<len(rows) else None,
-            "gap_count":len(gaps),"gaps":gaps[:MAX_LIMIT],"gaps_truncated":len(gaps)>MAX_LIMIT,
+            "gap_count":len(gaps),"gap_reason_counts":gap_reason_counts,
+            "review_baseline_status":baseline_status,"gaps":gaps[:MAX_LIMIT],"gaps_truncated":len(gaps)>MAX_LIMIT,
             "catalog_crosscheck":registry,"store_owners":stores,
             "dynamic_dispatch_unverified":True,"external_effect_owners_unverified":True,
             "complete_project_coverage":False,"live_invocation_verified":False,

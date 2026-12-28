@@ -8,12 +8,21 @@ history.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import re
+import shutil
+import stat
+from contextlib import closing, contextmanager
+import threading
+from time import monotonic
+import sqlite3
 import json
 import uuid
 from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.calendar.msc_calendar_queue_baseline import queue_baseline
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -26,6 +35,19 @@ from services.storage.msc_ingest_candidates import (
 
 
 SCHEMA = "MSC-CALENDAR-NODE-1.0"
+MANAGED_CONNECTION_LIMIT = 8
+MANAGED_CONNECTION_WAIT_SECONDS = 0.5
+BATCH_MAX_RECORDS = 8
+BATCH_MAX_SECONDS = 4.0
+BATCH_UNIT_SECONDS = 0.75
+BATCH_BUSY_TIMEOUT_MS = 250
+# Conservative engineering reserve for new bounded plain-event units only.
+BATCH_DISK_RESERVE_BYTES = 32 * 1024 * 1024
+BATCH_MIN_WRITE_ESTIMATE = 4 * 1024 * 1024
+BATCH_FIXED_WRITE_OVERHEAD = 1024 * 1024
+AUDIT_GENESIS = "0" * 64
+AUDIT_REVIEW_LIMIT = 10000
+AUDIT_SHA = re.compile(r"[0-9a-f]{64}\Z")
 EVENT_KINDS = {
     "event", "appointment", "meeting", "task", "deadline",
     "availability", "travel", "commitment",
@@ -37,22 +59,137 @@ RESPONSE_STATUSES = {"unknown", "needs_action", "accepted", "declined", "tentati
 REMINDER_METHODS = {"notification", "email", "none"}
 
 
+
+def calendar_capability_inventory() -> dict[str, Any]:
+    """Describe the actual Calendar Node operations, never grant authority.
+
+    Local write operations are explicit requests to the existing owner/review
+    boundary. The store has no external calendar sync or delivery integration.
+    """
+    reads = ("view_calendar_state", "view_person_timeline")
+    writes = ("create_calendar", "create_event", "register_candidate",
+              "review_candidate", "review_ingest_candidate",
+              "record_reminder", "record_dependency")
+    unavailable = ("external_calendar_sync", "send_invitations",
+                   "deliver_external_reminders")
+    return {
+        "schema": "MSC-CALENDAR-CAPABILITIES-1.0",
+        "operations": [
+            *({"id": key, "status": "implemented", "authority": "existing_read_boundary"}
+              for key in reads),
+            *({"id": key, "status": "implemented", "authority": "existing_owner_review_boundary"}
+              for key in writes),
+            *({"id": key, "status": "unavailable", "authority": "none"}
+              for key in unavailable),
+        ],
+        "grant_verified": False,
+        "automatic_external_actions": False,
+    }
+
+
 def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+class BatchCapacityHeld(ValueError):
+    def __init__(self, report):
+        super().__init__(report["reason"])
+        self.report = report
+
+
+class BatchProjectionHeld(ValueError):
+    """A plain-event transaction did not establish its requested postcondition."""
+
+
+def _batch_projection_matches(event, expected):
+    return (type(event) is dict
+            and all(event.get(key) == value for key, value in expected.items())
+            and event.get("event_kind") == "event" and event.get("status") == "confirmed"
+            and event.get("description") == "" and event.get("end_at") is None
+            and event.get("all_day") == 0 and event.get("location") is None
+            and event.get("recurrence_rule") is None and event.get("supersedes_id") is None
+            and event.get("source_sha256") is None and event.get("confidence") == 1.0
+            and event.get("metadata_json") == "{}"
+            and type(event.get("event_id")) is str and type(event.get("deduplicated")) is bool)
+
+
 class CalendarStore:
     def __init__(self, db_path: Path | str):
+        self._connection_slots = threading.BoundedSemaphore(MANAGED_CONNECTION_LIMIT)
+        self._connection_lock = threading.Lock()
+        self._connections_active = 0
+        self._connections_peak = 0
+        self._connection_denials = 0
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
-        ensure_ingest_candidate_schema(self.connect)
+        ensure_ingest_candidate_schema(self._managed_connect)
 
     def connect(self):
         return durable_connect(self.db_path)
 
+    @contextmanager
+    def _managed_connect(self, *, deadline=None, audit_read=False):
+        """Bound CalendarStore-owned connections and close on every exit.
+
+        Only the bounded local batch path supplies a monotonic deadline.
+        SQLite progress and busy limits are cooperative, not an OS I/O timer.
+        """
+        wait = MANAGED_CONNECTION_WAIT_SECONDS if deadline is None else max(
+            0, min(MANAGED_CONNECTION_WAIT_SECONDS, deadline - monotonic()))
+        if not self._connection_slots.acquire(timeout=wait):
+            with self._connection_lock:
+                self._connection_denials += 1
+            raise sqlite3.OperationalError("calendar_connection_capacity_unavailable")
+        with self._connection_lock:
+            self._connections_active += 1
+            self._connections_peak = max(self._connections_peak, self._connections_active)
+        try:
+            if audit_read:
+                if deadline is not None:
+                    raise ValueError("invalid_calendar_audit_connection")
+                # Fixed owned store only; no writable durable-connect policy,
+                # schema setup, journal-mode mutation or creation on missing path.
+                uri = self.db_path.absolute().as_uri() + "?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=.5)) as con, con:
+                    con.row_factory = sqlite3.Row
+                    con.execute("PRAGMA query_only=ON")
+                    yield con
+            elif deadline is None:
+                with closing(self.connect()) as con, con:
+                    yield con
+            else:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise sqlite3.OperationalError("calendar_batch_unit_deadline")
+                busy = min(BATCH_BUSY_TIMEOUT_MS, max(1, int(remaining * 1000)))
+                with closing(durable_connect(self.db_path, timeout=busy / 1000,
+                                             busy_timeout_ms=busy)) as con, con:
+                    con.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
+                    try:
+                        if monotonic() >= deadline:
+                            raise sqlite3.OperationalError("calendar_batch_unit_deadline")
+                        yield con
+                    finally:
+                        # Disable the cooperative interruption before rollback.
+                        con.set_progress_handler(None, 0)
+                    if monotonic() >= deadline:
+                        raise sqlite3.OperationalError("calendar_batch_unit_deadline")
+        finally:
+            with self._connection_lock:
+                self._connections_active -= 1
+            self._connection_slots.release()
+
+    def connection_diagnostics(self) -> dict[str, Any]:
+        with self._connection_lock:
+            return {"scope": "calendar_instance_managed_connections",
+                    "limit": MANAGED_CONNECTION_LIMIT, "active": self._connections_active,
+                    "peak": self._connections_peak, "capacity_denials": self._connection_denials,
+                    "wait_limit_ms": int(MANAGED_CONNECTION_WAIT_SECONDS * 1000),
+                    "global_pool_measured": False}
+
     def _init(self) -> None:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS calendars (
@@ -98,6 +235,12 @@ class CalendarStore:
                     WHERE status!='superseded';
                 CREATE INDEX IF NOT EXISTS idx_calendar_event_time
                     ON events(person_id,start_at,status);
+                -- The selected timeline orders active rows by start_at and
+                -- event_id, including equal timestamps. Keep the existing
+                -- general-purpose index for other query shapes.
+                CREATE INDEX IF NOT EXISTS idx_calendar_active_timeline
+                    ON events(person_id,start_at,event_id)
+                    WHERE status!='superseded';
 
                 CREATE TABLE IF NOT EXISTS event_participants (
                     event_id TEXT NOT NULL,
@@ -184,6 +327,18 @@ class CalendarStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_calendar_audit_entity
                     ON calendar_events_audit(entity_type,entity_id,seq DESC);
+                CREATE TABLE IF NOT EXISTS calendar_audit_receipts (
+                    seq INTEGER PRIMARY KEY,
+                    previous_sha256 TEXT NOT NULL,
+                    receipt_sha256 TEXT NOT NULL,
+                    FOREIGN KEY(seq) REFERENCES calendar_events_audit(seq) ON DELETE RESTRICT
+                );
+                CREATE TABLE IF NOT EXISTS calendar_audit_chain_checkpoint (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    first_seq INTEGER NOT NULL,
+                    last_seq INTEGER NOT NULL,
+                    head_sha256 TEXT NOT NULL
+                );
                 """
             )
 
@@ -204,7 +359,7 @@ class CalendarStore:
         actor: str,
         payload: dict[str, Any] | None = None,
     ) -> None:
-        c.execute(
+        cursor = c.execute(
             """
             INSERT INTO calendar_events_audit(
                 audit_id,event_type,entity_type,entity_id,actor,payload_json,created_at
@@ -220,6 +375,114 @@ class CalendarStore:
                 now(),
             ),
         )
+        seq = cursor.lastrowid
+        row = c.execute("SELECT * FROM calendar_events_audit WHERE seq=?", (seq,)).fetchone()
+        previous = c.execute(
+            "SELECT seq,receipt_sha256 FROM calendar_audit_receipts ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        # Historical rows are never retroactively represented as verified.
+        # When a chain exists, a missing preceding receipt is a held write.
+        checkpoint=c.execute("SELECT * FROM calendar_audit_chain_checkpoint WHERE singleton=1").fetchone()
+        if ((previous is None) != (checkpoint is None) or
+                (previous is not None and (previous["seq"] != seq-1 or
+                 not AUDIT_SHA.fullmatch(previous["receipt_sha256"]) or
+                 checkpoint["last_seq"]!=previous["seq"] or
+                 checkpoint["head_sha256"]!=previous["receipt_sha256"]))):
+            raise ValueError("calendar_audit_receipt_discontinuity")
+        prior = previous["receipt_sha256"] if previous is not None else AUDIT_GENESIS
+        digest=self._audit_digest(row,prior)
+        c.execute("INSERT INTO calendar_audit_receipts VALUES(?,?,?)",(seq,prior,digest))
+        if checkpoint is None:
+            c.execute("INSERT INTO calendar_audit_chain_checkpoint VALUES(1,?,?,?)",(seq,seq,digest))
+        else:
+            c.execute("UPDATE calendar_audit_chain_checkpoint SET last_seq=?,head_sha256=? WHERE singleton=1",
+                      (seq,digest))
+
+    @staticmethod
+    def _audit_digest(row, prior):
+        fields=("seq","audit_id","event_type","entity_type","entity_id","actor","payload_json","created_at")
+        raw=json.dumps({"previous_sha256":prior,"row":{key:row[key] for key in fields}},
+                       sort_keys=True,separators=(",",":"),ensure_ascii=True,allow_nan=False).encode("ascii")
+        return hashlib.sha256(raw).hexdigest()
+
+    @staticmethod
+    def _audit_review_result(*, checked_receipts=None, reason=None):
+        return {"schema":"MSC-CALENDAR-AUDIT-REVIEW-1.0","status":"held","reason":reason,
+                "checked_receipts":checked_receipts,"historical_unbound_rows":None,"head_sha256":None,
+                "independent_head_matched":False,"historical_authenticity_verified":False,
+                "read_only":True,"grants_authority":False}
+
+    def _audit_review(self, c, expected_head=None):
+        """Bounded receipt consistency, not historical authenticity or a grant."""
+        result=self._audit_review_result(checked_receipts=0)
+        if expected_head is not None and (type(expected_head) is not str or not AUDIT_SHA.fullmatch(expected_head)):
+            result["reason"]="invalid_expected_head"
+            return result
+        # No writes or historical backfill. A bounded review holds if the
+        # audit inventory exceeds the supported local evidence budget.
+        if c.execute("SELECT COUNT(*) FROM calendar_events_audit").fetchone()[0]>AUDIT_REVIEW_LIMIT:
+            result["reason"]="audit_review_budget_exceeded"
+            return result
+        rows=c.execute("""
+            SELECT a.*,r.previous_sha256,r.receipt_sha256
+            FROM calendar_events_audit a
+            LEFT JOIN calendar_audit_receipts r ON r.seq=a.seq
+            ORDER BY a.seq LIMIT ?
+        """,(AUDIT_REVIEW_LIMIT,))
+        if c.execute("""SELECT 1 FROM calendar_audit_receipts r
+                         LEFT JOIN calendar_events_audit a ON a.seq=r.seq
+                         WHERE a.seq IS NULL LIMIT 1""").fetchone() is not None:
+            result["reason"]="orphaned_audit_receipt"
+            return result
+        checkpoint=c.execute("SELECT * FROM calendar_audit_chain_checkpoint WHERE singleton=1").fetchone()
+        previous=AUDIT_GENESIS
+        bound=False
+        old=0
+        first_seq=None
+        previous_seq=None
+        for row in rows:
+            if row["receipt_sha256"] is None:
+                if bound:
+                    result["reason"]="missing_audit_receipt"
+                    return result
+                old+=1
+                continue
+            if (row["previous_sha256"]!=previous or
+                    row["receipt_sha256"]!=self._audit_digest(row,previous) or
+                    (previous_seq is not None and row["seq"]!=previous_seq+1)):
+                result["reason"]="audit_receipt_mismatch"
+                return result
+            if not bound:
+                first_seq=row["seq"]
+            bound=True
+            previous_seq=row["seq"]
+            previous=row["receipt_sha256"]
+            result["checked_receipts"]+=1
+        result["historical_unbound_rows"]=old
+        result["head_sha256"]=previous if bound else None
+        if ((checkpoint is None) != (not bound) or
+                (bound and (checkpoint["first_seq"]!=first_seq or
+                checkpoint["last_seq"]!=previous_seq or checkpoint["head_sha256"]!=previous))):
+            result["reason"]="audit_checkpoint_mismatch"
+            return result
+        if expected_head is not None and result["head_sha256"]!=expected_head:
+            result["reason"]="independent_head_mismatch"
+            return result
+        result["independent_head_matched"]=expected_head is not None and bound
+        result["status"]="consistent_receipts" if bound else "no_bound_receipts"
+        result["reason"]="historical_rows_unbound" if old else None
+        return result
+
+    def audit_integrity(self, expected_head=None):
+        if expected_head is not None and (type(expected_head) is not str or not AUDIT_SHA.fullmatch(expected_head)):
+            return self._audit_review_result(reason="invalid_expected_head")
+        try:
+            with self._managed_connect(audit_read=True) as c:
+                c.execute("BEGIN")
+                return self._audit_review(c,expected_head)
+        except (OSError, sqlite3.Error):
+            # Missing, locked or unreadable store is not an empty audit.
+            return self._audit_review_result(reason="audit_review_unavailable")
 
     @staticmethod
     def _event_fields(
@@ -262,7 +525,7 @@ class CalendarStore:
             raise ValueError("person_id, name, and timezone are required")
         calendar_id = "cal-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.execute(
                 "INSERT INTO calendars VALUES(?,?,?,?,?,?,?,?)",
                 (
@@ -278,7 +541,7 @@ class CalendarStore:
         return self.get_calendar(calendar_id)
 
     def get_calendar(self, calendar_id: str) -> dict[str, Any]:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM calendars WHERE calendar_id=?",
                 (calendar_id,),
@@ -288,6 +551,50 @@ class CalendarStore:
         item = dict(row)
         item["metadata"] = self._decode(item.pop("metadata_json"))
         return item
+
+    def batch_capacity_preview(self) -> dict[str, Any]:
+        """Observe local capacity without selecting cleanup or claiming reservation.
+
+        A conservative estimate for one bounded plain-event unit, not a
+        physical quota or SQLite worst-case guarantee. No records enumerated,
+        no eligibility inferred, no deletion or other authority conferred.
+        """
+        result = {"schema":"MSC-CALENDAR-BATCH-CAPACITY-1.0", "status":"held",
+                  "reason":"disk_capacity_observation_unavailable",
+                  "required_reserve_bytes":BATCH_DISK_RESERVE_BYTES,
+                  "observed_available_bytes":None, "required_available_bytes":None,
+                  "existing_store_bytes":None, "observed_sidecar_bytes":None,
+                  "estimated_pending_write_bytes":None,
+                  "retention_eligible_bytes":None, "deletion_authorized":False,
+                  "space_reserved":False, "physical_capacity_guaranteed":False,
+                  "grants_authority":False}
+        def size(path, *, required=False):
+            try:
+                item = path.lstat()
+            except FileNotFoundError:
+                if required:
+                    raise
+                return 0
+            if not stat.S_ISREG(item.st_mode) or item.st_nlink != 1:
+                raise ValueError("invalid_calendar_capacity_object")
+            return item.st_size
+        try:
+            main = size(self.db_path, required=True)
+            sidecars = sum(size(Path(str(self.db_path) + extension))
+                           for extension in ("-wal", "-journal", "-shm"))
+            free = shutil.disk_usage(self.db_path.parent).free
+            if type(free) is not int or free < 0:
+                raise ValueError("invalid_calendar_capacity")
+            estimate = max(BATCH_MIN_WRITE_ESTIMATE,
+                           2 * (main + sidecars) + BATCH_FIXED_WRITE_OVERHEAD)
+            required = BATCH_DISK_RESERVE_BYTES + estimate
+        except (OSError, ValueError, TypeError):
+            return result
+        return {**result, "status":"admitted" if free >= required else "held",
+                "reason":None if free >= required else "disk_reserve_insufficient",
+                "observed_available_bytes":free, "required_available_bytes":required,
+                "existing_store_bytes":main, "observed_sidecar_bytes":sidecars,
+                "estimated_pending_write_bytes":estimate}
 
     def add_event(
         self,
@@ -312,7 +619,15 @@ class CalendarStore:
         supersedes_id: str | None = None,
         participants: list[dict[str, Any]] | None = None,
         actor: str = "owner",
+        _batch_deadline=None,
+        _batch_receipt_only: bool = False,
     ) -> dict[str, Any]:
+        # Preserve the exact requested plain projection before normalization;
+        # check it within the same transaction as the event and audit receipt.
+        batch_expected = ({"calendar_id": calendar_id, "person_id": person_id,
+                           "source_kind": source_kind, "source_ref": source_ref,
+                           "title": title, "start_at": start_at, "timezone": timezone}
+                          if _batch_receipt_only else None)
         (
             kind, title, start_at, end_at, all_day_int, timezone, confidence
         ) = self._event_fields(
@@ -335,7 +650,11 @@ class CalendarStore:
 
         event_id = "cal-event-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        connection = (self._managed_connect() if _batch_deadline is None
+                      else self._managed_connect(deadline=_batch_deadline))
+        with connection as c:
+            if _batch_receipt_only:
+                c.execute("BEGIN IMMEDIATE")
             calendar = c.execute(
                 "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
                 (calendar_id,),
@@ -353,7 +672,23 @@ class CalendarStore:
                 (source_kind, source_ref),
             ).fetchone()
             if existing is not None:
+                # Source identity is globally unique in the existing schema,
+                # but a replay receipt belongs to its exact calendar/person.
+                # Hold cross-scope conflicts, without returning the other row
+                # or creating a second record under the same source identity.
+                if existing["calendar_id"] != calendar_id or existing["person_id"] != person_id:
+                    raise ValueError("calendar_event_source_scope_conflict")
+                if _batch_receipt_only:
+                    return self._batch_event_receipt(c, existing, actor, True, batch_expected)
                 return self._event_detail(c, existing, deduplicated=True)
+
+            # Batch units already hold the writer reservation, and a verified
+            # replay has returned above without requiring new capacity. Hold
+            # before the first new effect; never attempt cleanup to make room.
+            if _batch_receipt_only:
+                capacity = self.batch_capacity_preview()
+                if capacity["status"] != "admitted":
+                    raise BatchCapacityHeld(capacity)
 
             if supersedes_id:
                 prior = c.execute(
@@ -414,7 +749,110 @@ class CalendarStore:
                 "SELECT * FROM events WHERE event_id=?",
                 (event_id,),
             ).fetchone()
+            if _batch_receipt_only:
+                return self._batch_event_receipt(c, row, actor, False, batch_expected)
             return self._event_detail(c, row, deduplicated=False)
+
+    def _batch_event_receipt(self, c, event, actor, replayed, expected_projection):
+        # Same transaction: require the matching recorded effect and its
+        # local receipt, not merely an event row or a caller's checkpoint.
+        if event is None:
+            raise BatchProjectionHeld("receipt_projection_conflict")
+        projection = {**dict(event), "deduplicated": replayed}
+        if not _batch_projection_matches(projection, expected_projection):
+            raise BatchProjectionHeld("receipt_projection_conflict")
+        rows = c.execute("""
+            SELECT a.*,r.previous_sha256,r.receipt_sha256
+            FROM calendar_events_audit a
+            LEFT JOIN calendar_audit_receipts r ON r.seq=a.seq
+            WHERE a.entity_type='event' AND a.entity_id=? AND a.event_type='EVENT_RECORDED'
+            ORDER BY a.seq LIMIT 2
+        """, (event["event_id"],)).fetchall()
+        if len(rows) != 1:
+            raise ValueError("calendar_batch_receipt_unavailable")
+        row = rows[0]
+        prior, digest = row["previous_sha256"], row["receipt_sha256"]
+        expected = {"person_id":event["person_id"], "event_kind":event["event_kind"],
+                    "source_kind":event["source_kind"], "source_ref":event["source_ref"],
+                    "supersedes_id":event["supersedes_id"]}
+        if (type(prior) is not str or not AUDIT_SHA.fullmatch(prior)
+                or type(digest) is not str or not AUDIT_SHA.fullmatch(digest)
+                or digest != self._audit_digest(row, prior)
+                or self._decode(row["payload_json"]) != expected or row["actor"] != actor):
+            raise ValueError("calendar_batch_receipt_unavailable")
+        return {**projection, "audit_receipt_sha256":digest}
+
+    def add_event_batch(self, *, calendar_id: str, person_id: str, source_kind: str,
+                        actor: str, records: list[dict[str, str]],
+                        expected_batch_sha256: str | None = None) -> dict[str, Any]:
+        """Manually invoked bounded internal batch of plain calendar events.
+
+        Same existing caller authorization is required as add_event. This
+        method is not a route, grant, external sync or automatic retry.
+        Resume by resubmitting the identical batch with its returned digest:
+        revalidate the prefix through the ordinary source replay path, never
+        trust a caller-provided offset or skip uncommitted records.
+        """
+        def text(value, limit):
+            return (type(value) is str and 0 < len(value) <= limit and
+                    value == value.strip() and all(ord(ch) >= 32 for ch in value))
+        if (not text(calendar_id, 200) or not text(person_id, 200)
+                or not text(source_kind, 100) or source_kind != source_kind.lower()
+                or not text(actor, 200) or type(records) is not list
+                or not 1 <= len(records) <= BATCH_MAX_RECORDS):
+            raise ValueError("calendar_batch_invalid_scope_or_size")
+        limits = {"source_ref": 1200, "title": 500, "start_at": 100, "timezone": 120}
+        normalized = []
+        for row in records:
+            if (type(row) is not dict or set(row) != set(limits)
+                    or not all(text(row[key], limit) for key, limit in limits.items())):
+                raise ValueError("calendar_batch_invalid_record")
+            normalized.append(dict(row))
+        if len({row["source_ref"] for row in normalized}) != len(normalized):
+            raise ValueError("calendar_batch_duplicate_source")
+        raw = json.dumps({"calendar_id":calendar_id, "person_id":person_id,
+                          "source_kind":source_kind, "actor":actor, "records":normalized},
+                         sort_keys=True, separators=(",",":"), ensure_ascii=True).encode("ascii")
+        digest = hashlib.sha256(raw).hexdigest()
+        if expected_batch_sha256 is not None and expected_batch_sha256 != digest:
+            raise ValueError("calendar_batch_checkpoint_mismatch")
+        receipts, reason, capacity_hold = [], None, None
+        deadline = monotonic() + BATCH_MAX_SECONDS
+        for index, row in enumerate(normalized):
+            if monotonic() >= deadline:
+                reason = "batch_budget_elapsed"
+                break
+            try:
+                event = self.add_event(calendar_id=calendar_id, person_id=person_id,
+                    source_kind=source_kind, actor=actor, event_kind="event", **row,
+                    _batch_deadline=min(deadline, monotonic() + BATCH_UNIT_SECONDS),
+                    _batch_receipt_only=True)
+            except BatchCapacityHeld as error:
+                capacity_hold = error.report
+                reason = capacity_hold["reason"]
+                break
+            except BatchProjectionHeld:
+                reason = "receipt_projection_conflict"
+                break
+            except (ValueError, KeyError, sqlite3.Error):
+                reason = "record_held"
+                break
+            # Defensive caller check too; the native transaction already
+            # enforced this exact predicate before leaving its write lock.
+            if not _batch_projection_matches(event, {**row, "calendar_id": calendar_id,
+                                                       "person_id": person_id, "source_kind": source_kind}):
+                reason = "receipt_projection_conflict"
+                break
+            receipts.append({"index":index, "event_id":event["event_id"],
+                             "replayed":event["deduplicated"],
+                             "audit_receipt_sha256":event["audit_receipt_sha256"]})
+        return {"schema":"MSC-CALENDAR-BATCH-1.0", "status":"complete" if reason is None else "held",
+                "reason":reason, "capacity_hold":capacity_hold, "batch_sha256":digest, "receipts":receipts,
+                "next_index":len(receipts), "record_count":len(normalized),
+                "transaction_max_records":1, "busy_limit_ms":BATCH_BUSY_TIMEOUT_MS,
+                "cooperative_unit_budget_ms":int(BATCH_UNIT_SECONDS * 1000),
+                "cooperative_batch_budget_ms":int(BATCH_MAX_SECONDS * 1000),
+                "grants_authority":False, "automatic_retry":False}
 
     def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
         seen: set[tuple[str, str]] = set()
@@ -467,7 +905,7 @@ class CalendarStore:
             raise ValueError("unsupported reminder method")
         reminder_id = "cal-reminder-" + uuid.uuid4().hex
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             if c.execute(
                 "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
                 (event_id,),
@@ -500,7 +938,7 @@ class CalendarStore:
             raise ValueError("event cannot depend on itself")
         relation = str(relation or "depends_on").strip()[:120]
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             for item in (event_id, depends_on_event_id):
                 if c.execute(
                     "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
@@ -537,7 +975,7 @@ class CalendarStore:
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return register_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             prefix="cal-ingest",
             artifact_id=artifact_id,
             job_id=job_id,
@@ -559,7 +997,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any]:
         return review_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             candidate_id,
             action,
             reviewer=reviewer,
@@ -575,7 +1013,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any] | None:
         return retire_native_ingest_candidate(
-            self.connect,
+            self._managed_connect,
             artifact_id,
             source_state,
             reviewer=reviewer,
@@ -591,7 +1029,7 @@ class CalendarStore:
         note: str = "",
     ) -> dict[str, Any] | None:
         return set_native_ingest_candidate_status(
-            self.connect,
+            self._managed_connect,
             artifact_id,
             status,
             reviewer=reviewer,
@@ -631,13 +1069,16 @@ class CalendarStore:
         source_ref = str(source_ref or "").strip()
         if not source_kind or not source_ref:
             raise ValueError("source_kind and source_ref are required")
+        candidate_person = str(person_id).strip() if person_id else None
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             existing = c.execute(
                 "SELECT * FROM calendar_candidates WHERE source_kind=? AND source_ref=?",
                 (source_kind, source_ref),
             ).fetchone()
             if existing is not None:
+                if existing["person_id"] != candidate_person:
+                    raise ValueError("calendar_candidate_source_scope_conflict")
                 return self._candidate_row(existing)
             candidate_id = "cal-candidate-" + uuid.uuid4().hex
             c.execute(
@@ -651,7 +1092,7 @@ class CalendarStore:
                 """,
                 (
                     candidate_id,
-                    str(person_id).strip() if person_id else None,
+                    candidate_person,
                     kind, title[:500], start_at, end_at, all_day_int,
                     timezone[:120],
                     str(location)[:1000] if location else None,
@@ -689,7 +1130,7 @@ class CalendarStore:
             raise ValueError("unsupported candidate review action")
         if not reviewer:
             raise ValueError("reviewer is required")
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM calendar_candidates WHERE candidate_id=?",
                 (candidate_id,),
@@ -734,7 +1175,7 @@ class CalendarStore:
             resulting_event_id = event["event_id"]
 
         ts = now()
-        with self.connect() as c:
+        with self._managed_connect() as c:
             c.execute(
                 """
                 UPDATE calendar_candidates
@@ -818,7 +1259,7 @@ class CalendarStore:
         return item
 
     def get_event(self, event_id: str) -> dict[str, Any]:
-        with self.connect() as c:
+        with self._managed_connect() as c:
             row = c.execute(
                 "SELECT * FROM events WHERE event_id=?",
                 (event_id,),
@@ -835,6 +1276,14 @@ class CalendarStore:
         end_at: str | None = None,
         limit: int = 300,
     ) -> list[dict[str, Any]]:
+        with self._managed_connect() as c:
+            return self._timeline_rows(c, *self.timeline_query(person_id=person_id,
+                start_at=start_at, end_at=end_at, limit=limit))
+
+    @staticmethod
+    def timeline_query(*, person_id: str, start_at: str | None = None,
+                       end_at: str | None = None, limit: int = 300):
+        """The fixed native selected timeline query, shared with fixture profiling."""
         limit = max(1, min(int(limit), 2000))
         sql = """
             SELECT * FROM events
@@ -849,15 +1298,17 @@ class CalendarStore:
             args.append(str(end_at))
         sql += " ORDER BY start_at,event_id LIMIT ?"
         args.append(limit)
-        with self.connect() as c:
-            return [
-                self._event_detail(c, row)
-                for row in c.execute(sql, tuple(args)).fetchall()
-            ]
+        return sql, tuple(args)
+
+    def _timeline_rows(self, c, sql, args):
+        # Consume the bounded result cursor directly: the decoded result list
+        # remains the same, but raw metadata/row objects are not all retained.
+        return [self._event_detail(c, row) for row in c.execute(sql, tuple(args))]
 
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
-        with self.connect() as c:
+        with self._managed_connect() as c:
+            c.execute("BEGIN")
             calendars = []
             rows = c.execute(
                 """
@@ -881,7 +1332,7 @@ class CalendarStore:
             ).fetchall():
                 candidates.append(self._candidate_row(row))
             if person_id:
-                events = self.timeline(person_id=person_id, limit=limit)
+                events = self._timeline_rows(c, *self.timeline_query(person_id=person_id, limit=limit))
                 event_count = int(c.execute(
                     "SELECT COUNT(*) FROM events WHERE person_id=? AND status!='superseded'",
                     (person_id,),
@@ -896,6 +1347,8 @@ class CalendarStore:
                 + (" AND person_id=?" if person_id else ""),
                 ((person_id,) if person_id else ()),
             ).fetchone()[0])
+            queue_metrics = queue_baseline(c, person_id, observed_at=now())
+            audit_integrity = self._audit_review(c)
             audit = []
             for row in c.execute(
                 "SELECT * FROM calendar_events_audit ORDER BY seq DESC LIMIT ?",
@@ -907,24 +1360,28 @@ class CalendarStore:
         return {
             "ok": True,
             "schema": SCHEMA,
+            "capability_inventory": calendar_capability_inventory(),
             "person_id": person_id,
             "summary": {
                 "calendars": len(calendars),
                 "events": event_count,
                 "pending_candidates": pending,
                 "pending_ingest_candidates": ingest_candidate_counts(
-                    self.connect
+                    self._managed_connect
                 )["pending"],
             },
             "calendars": calendars,
             "events": events,
             "candidates": candidates,
             "ingest_artifact_candidates": list_ingest_candidates(
-                self.connect,
+                self._managed_connect,
                 status="pending",
                 limit=limit,
             ),
             "audit": audit,
+            "audit_integrity": audit_integrity,
+            "candidate_queue_baseline": queue_metrics,
+            "connection_diagnostics": self.connection_diagnostics(),
             "policy": {
                 "extracted_dates_are_candidates": True,
                 "candidate_owner_review_required": True,

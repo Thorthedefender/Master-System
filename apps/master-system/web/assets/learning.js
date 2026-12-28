@@ -91,12 +91,7 @@
   }
 
   function render(){
-    const s=state.summary||{};
-    $('m-sources').textContent=s.sources??0;
-    $('m-pending').textContent=s.pending??state.observationInventory?.total??0;
-    $('m-approved').textContent=s.approved??0;
-    $('m-training').textContent=s.training_pending??state.trainingInventory?.total??0;
-    $('training-summary').textContent=(state.trainingInventory?.total||0)?'· '+state.trainingInventory.total+' waiting':'';
+    const quality=MSCLearningEvidence.render(document,state);
 
     $('observations').innerHTML=state.observations.length
       ? state.observations.map(x=>renderObservation(x)).join('')
@@ -106,14 +101,10 @@
       : '<div class="notice">No approved items are waiting for training curation.</div>';
 
     const inv=state.observationInventory;
-    $('review-window').textContent=inv
-      ? 'Showing '+state.observations.length+' of '+inv.total
-      : 'Review inventory unavailable';
     $('learning-more').hidden=!inv||inv.next_offset===null||inv.next_offset===undefined;
-    if(!$('learning-more').hidden)$('learning-more').textContent='Load more · '+state.observations.length+' of '+inv.total;
+    if(!$('learning-more').hidden)$('learning-more').textContent=quality.pendingWindow.returned===null?'Load more':'Load more · '+quality.pendingWindow.returned+' of '+quality.pendingWindow.total;
 
     const tinv=state.trainingInventory;
-    $('training-window').textContent=tinv?'Showing '+state.trainingObservations.length+' of '+tinv.total:'';
     $('training-more').hidden=!tinv||tinv.next_offset===null||tinv.next_offset===undefined;
 
     $('sources').innerHTML=state.sources.slice(0,12).map(x=>
@@ -154,6 +145,7 @@
 
   async function refresh(){
     $('status').textContent='Refreshing Learning…';
+    MSCLearningEvidence.hold(document);
     try{
       const [x,pending,training,systems,identity]=await Promise.all([
         req('/api/learning/state?limit=100'),
@@ -176,9 +168,10 @@
       if(current&&state.identityPeople.some(p=>p.person_id===current))select.value=current;
       render();
       $('mode').textContent='LIVE · REVIEW';
-      $('status').textContent='Learning ready · '+(pending.total||0)+' item(s) need owner review.';
+      $('status').textContent='Learning review loaded · '+$('m-pending').textContent+' item(s) need owner review.';
     }catch(e){
       $('mode').textContent='ERROR';
+      MSCLearningEvidence.hold(document);
       $('status').textContent='Learning unavailable: '+e.message;
     }
   }
@@ -239,7 +232,7 @@
       state.observations=[...state.observations,...(page.observations||[])];
       state.observationInventory={...page,offset:0};
       render();
-    }catch(e){$('status').textContent='Could not load more: '+e.message}
+    }catch(e){MSCLearningEvidence.hold(document);$('status').textContent='Could not load more: '+e.message}
   }
   async function loadMoreTraining(){
     const inv=state.trainingInventory;
@@ -249,7 +242,7 @@
       state.trainingObservations=[...state.trainingObservations,...(page.observations||[])];
       state.trainingInventory={...page,offset:0};
       render();
-    }catch(e){$('status').textContent='Could not load more training items: '+e.message}
+    }catch(e){MSCLearningEvidence.hold(document);$('status').textContent='Could not load more training items: '+e.message}
   }
   async function addObservation(){
     const value=$('obs-value').value.trim();

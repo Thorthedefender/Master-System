@@ -25,7 +25,9 @@ from services.fabric.msc_evidence_envelope import evidence_envelope, SAFETY_KEYS
 from services.system.msc_master_write_arbitration import arbitrate_cognitive_write
 from services.fabric.msc_completed_candidate_reuse import reuse_completed
 from services.fabric.msc_reasoning_request import validate_inputs
-from services.fabric.msc_cognitive_lifecycle import DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts
+from services.fabric.msc_cognitive_lifecycle import (
+    DDL as STAGE_DDL, StageJournal, verify_candidate, read_receipts, recent_receipts, require_stage_binding,
+)
 from services.fabric.msc_context_manifest import build_manifest, require_sources
 from services.fabric.msc_identity_grounding import split_identity_claims, identity_key
 from services.fabric.msc_relationship_grounding import split_relationship_claims, relationship_key, hold_legacy_edges
@@ -171,6 +173,40 @@ def _safe_scalar(value: Any) -> Any:
 
 def _tokens(value: str) -> set[str]:
     return {m.group(0).lower() for m in _TOKEN_RE.finditer(value or "")}
+
+
+def candidate_row(result: dict, created_at: str) -> tuple:
+    return (result["cycle_id"], result["goal"], json.dumps(result["observations"], sort_keys=True),
+            json.dumps(result["constraints"]), json.dumps(result, sort_keys=True), created_at)
+
+
+def verify_candidate_store(con: sqlite3.Connection, result: dict, expected_row: tuple) -> None:
+    """Check the core write set after the final journal insert, before commit.
+
+    A receipt for the in-memory candidate cannot establish that its input
+    columns, evidence, stage identities and associated records survived all
+    writes. Use this connection so a mismatch rolls back the entire disposition.
+    """
+    cycle_id = result["cycle_id"]
+    stored = con.execute(
+        "SELECT cycle_id,goal,observations_json,constraints_json,result_json,created_at "
+        "FROM cognitive_cycles WHERE cycle_id=?", (cycle_id,),
+    ).fetchone()
+    if stored is None or tuple(stored) != expected_row:
+        raise ValueError("cognitive_candidate_store_mismatch")
+    order = con.execute(
+        "SELECT sequence,operation,parent_cycle_id FROM cognitive_causal_sequence WHERE operation_id=?",
+        (cycle_id,),
+    ).fetchone()
+    if order is None or tuple(order) != (result["causal_order"]["sequence"], "cycle", None):
+        raise ValueError("cognitive_candidate_order_mismatch")
+    require_stage_binding(con, result["runtime_context"]["run_id"], cycle_id, "core")
+    evidence = result["evidence"]
+    source_withdrawal.verify_cycle_registry(
+        con, cycle_id, evidence["source_dependencies"], evidence["domain_adapter"],
+        evidence["source_dependency_registry"],
+    )
+    revision_ledger.verify_registered(con, result)
 
 
 class CognitiveCycleEngine:
@@ -837,13 +873,12 @@ class CognitiveCycleEngine:
             result["cognitive_lifecycle"]=journal.advance("disposition",cycle_id,con=con)
             sequence = con.execute("INSERT INTO cognitive_causal_sequence(operation_id,operation,parent_cycle_id) VALUES(?,'cycle',NULL)", (cycle_id,)).lastrowid
             result["causal_order"] = {"sequence": sequence, "scope": "native_cycle_store", "wall_time_is_order": False}
-            con.execute(
-                "INSERT INTO cognitive_cycles VALUES(?,?,?,?,?,?)",
-                (cycle_id, goal, json.dumps(observations, sort_keys=True), json.dumps(constraints), json.dumps(result, sort_keys=True), now),
-            )
+            expected_row = candidate_row(result, now)
+            con.execute("INSERT INTO cognitive_cycles VALUES(?,?,?,?,?,?)", expected_row)
             source_withdrawal.register(con,cycle_id,evidence["source_dependency_registry"])
             revision_ledger.register(con,result)
             outcome_journal.append_original(con,result)
+            verify_candidate_store(con, result, expected_row)
             checkpoint()
         return {"ok": True, "cycle": result, "created_at": now}
 

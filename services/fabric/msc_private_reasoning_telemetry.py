@@ -3,6 +3,7 @@ from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Lock
+import math
 import time
 
 SCHEMA="MSC-PRIVATE-REASONING-TELEMETRY-1.0"
@@ -16,8 +17,15 @@ _LOCK=Lock()
 _SAMPLES=deque(maxlen=MAX_SAMPLES)
 
 def _prune(now):
-    while _SAMPLES and now-_SAMPLES[0][0]>=TTL_SECONDS:
-        _SAMPLES.popleft()
+    # Completion timestamps need not be in append order under contention.
+    # Remove uncertain or expired retention evidence across the entire
+    # bounded ring, even when a newer entry is at the head.
+    if not math.isfinite(now):
+        _SAMPLES.clear()
+        return
+    retained=[row for row in _SAMPLES if 0<=now-row[0]<TTL_SECONDS]
+    _SAMPLES.clear()
+    _SAMPLES.extend(retained)
 
 def _duration(start,end):
     return max(0,min(MAX_MS,int((end-start)*1000)))
@@ -29,7 +37,7 @@ def _close(state,now):
 
 def stage_started(stage):
     state=_ACTIVE.get()
-    if state is None or stage not in STAGES:
+    if state is None or type(stage) is not str or stage not in STAGES:
         return
     now=time.monotonic()
     _close(state,now)
@@ -38,7 +46,7 @@ def stage_started(stage):
 
 @contextmanager
 def measure(lane):
-    if lane not in LANES:
+    if type(lane) is not str or lane not in LANES:
         raise ValueError("invalid_telemetry_lane")
     now=time.monotonic()
     state={"lane":lane,"stage":None,"started":now,"durations":{k:0 for k in STAGES},"outcome":"incomplete"}
@@ -58,7 +66,8 @@ def measure(lane):
             _close(state,end)
             with _LOCK:
                 _prune(end)
-                _SAMPLES.append((end,lane,dict(state["durations"]),state["outcome"]))
+                if math.isfinite(end):
+                    _SAMPLES.append((end,lane,dict(state["durations"]),state["outcome"]))
         finally:
             _ACTIVE.reset(token)
 

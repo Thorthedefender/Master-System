@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
+from types import MappingProxyType
 
 SCHEMA = "MSC-LOCAL-FAULT-ROUTER-1.0"
 ERROR = "MSC-LOCAL-FAULT-238"
@@ -17,7 +18,7 @@ SOURCE_CAPABILITY = "CAP-238"
 AUDIT_UNIT = "LT-AUDIT-MIG-238"
 
 # Owner paths are routing hints only; no dynamic imports or executable handlers.
-OWNER_ROUTES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+OWNER_ROUTES: Mapping[str, tuple[str, str, tuple[str, ...]]] = MappingProxyType({
     "INGEST": ("MSC Ingest", "services/ingest", ("INGEST", "EVIDENCE_PROVENANCE", "LEARNING")),
     "RELATIONAL": ("MSC Relational", "services/relational", ("RELATIONAL", "EVIDENCE_PROVENANCE", "RUNTIME")),
     "IDENTITY": ("MSC Human Identity", "services/identity", ("IDENTITY", "EVIDENCE_PROVENANCE")),
@@ -26,11 +27,76 @@ OWNER_ROUTES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "RUNTIME": ("MSC Master runtime", "server_runtime.py", ("RUNTIME", "PERSISTENCE", "RELATIONAL")),
     "MIGRATION": ("MSC Migration Store", "services/migrations", ("MIGRATION", "INGEST", "EVIDENCE_PROVENANCE")),
     "CONNECTOR": ("MSC Secure Connector", "services/connector", ("CONNECTOR", "RUNTIME")),
-}
+})
 FAULT_KINDS = frozenset({"PARSER_CONTRACT_MISMATCH","SOURCE_INTEGRITY_MISMATCH","PROVENANCE_LINK_FAILURE","PERSISTENCE_FAILURE","REGRESSION_FAILURE","RUNTIME_EXCEPTION","API_CONTRACT_MISMATCH","SOURCE_PARITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
 SAFETY_KINDS = frozenset({"SOURCE_INTEGRITY_MISMATCH","CONSENT_GATE_VIOLATION","CROSS_SCOPE_EXPOSURE"})
+# Classification describes a declared report, not a verified incident or
+# executable recovery policy. Unknown reports are always manual triage.
+TAXONOMY_SCHEMA = "MSC-LOCAL-FAULT-TAXONOMY-1.0"
+_TAXONOMY = MappingProxyType({
+    "PARSER_CONTRACT_MISMATCH": ("contract","review_required"),
+    "API_CONTRACT_MISMATCH": ("contract","review_required"),
+    "SOURCE_INTEGRITY_MISMATCH": ("integrity","urgent_review"),
+    "SOURCE_PARITY_MISMATCH": ("integrity","review_required"),
+    "PROVENANCE_LINK_FAILURE": ("provenance","review_required"),
+    "PERSISTENCE_FAILURE": ("persistence","urgent_review"),
+    "REGRESSION_FAILURE": ("regression","review_required"),
+    "RUNTIME_EXCEPTION": ("runtime","review_required"),
+    "CONSENT_GATE_VIOLATION": ("boundary","urgent_review"),
+    "CROSS_SCOPE_EXPOSURE": ("boundary","urgent_review"),
+})
+
+
+OWNER_SCOPE_SCHEMA = "MSC-DECLARED-LOCAL-OWNER-1.0"
+
+
+def _owner_observation(subsystem, owner):
+    """A fixed local registry result; not verified runtime dependency impact."""
+    if owner is None:
+        return {"schema":OWNER_SCOPE_SCHEMA,"status":"manual_triage",
+                "declared_subsystem":None,"registered_owner":None,
+                "declared_dependency_scopes":[],"runtime_owner_verified":False,
+                "dependency_impact_verified":False,"grants_authority":False}
+    return {"schema":OWNER_SCOPE_SCHEMA,"status":"fixed_local_registry_match",
+            "declared_subsystem":subsystem,"registered_owner":owner[0],
+            "declared_dependency_scopes":list(owner[2]),
+            "runtime_owner_verified":False,"dependency_impact_verified":False,
+            "grants_authority":False}
+
+
+def _classification(subsystem, fault_kind, reproduction):
+    known=subsystem in OWNER_ROUTES and fault_kind in _TAXONOMY
+    category,severity=_TAXONOMY[fault_kind] if known else ("unclassified","manual_triage")
+    return {"schema":TAXONOMY_SCHEMA,"category":category,"provisional_severity":severity,
+            "declared_affected_subsystem":subsystem if known else None,
+            "report_state":reproduction,"impact_verified":False,
+            "recovery_eligibility":"manual_review_only" if known else "unclassified_manual_triage",
+            "automatic_retry_eligible":False,"recovery_execution_authorized":False}
+
+
 REPRODUCTION_STATES = frozenset({"REPRODUCED", "NOT_REPRODUCED", "UNCONFIRMED"})
 INPUT_FIELDS = frozenset({"subsystem", "fault_kind", "reproduction"})
+IMPACT_FIELDS = INPUT_FIELDS | {"declared_impact"}
+IMPACT_STATES = frozenset({"UNKNOWN", "LOW", "MODERATE", "HIGH"})
+IMPACT_SCHEMA = "MSC-LOCAL-FAULT-IMPACT-REVIEW-1.0"
+
+
+def _impact_review(subsystem, fault_kind, reproduction, declared_impact):
+    """Advisory display priority; does not authoritatively measure impact."""
+    classification = _classification(subsystem, fault_kind, reproduction)
+    if declared_impact == "HIGH":
+        priority, reason = "urgent_review", "DECLARED_HIGH_IMPACT_UNVERIFIED"
+    elif classification["provisional_severity"] == "urgent_review":
+        priority, reason = "urgent_review", "EXISTING_URGENT_CLASSIFICATION"
+    elif classification["category"] == "unclassified":
+        priority, reason = "manual_triage", "UNCLASSIFIED_REPORT"
+    else:
+        priority, reason = "review_required", "IMPACT_NOT_INDEPENDENTLY_MEASURED"
+    return {"schema": IMPACT_SCHEMA, "declared_impact": declared_impact,
+            "measurement_status": "unverified", "impact_verified": False,
+            "review_priority": priority, "reason_code": reason,
+            "authorizes_action": False}
+
 
 
 def _label(value: Any, field: str) -> str:
@@ -48,13 +114,17 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
     """
     if not isinstance(request, Mapping):
         raise ValueError(ERROR + ": requires an object")
-    if set(request) != INPUT_FIELDS:
-        raise ValueError(ERROR + ": requires exactly subsystem, fault_kind and reproduction")
+    if set(request) not in (INPUT_FIELDS, IMPACT_FIELDS):
+        raise ValueError(ERROR + ": requires subsystem, fault_kind, reproduction and optional declared_impact")
     subsystem = _label(request["subsystem"], "subsystem")
     fault_kind = _label(request["fault_kind"], "fault_kind")
     reproduction = _label(request["reproduction"], "reproduction")
     if reproduction not in REPRODUCTION_STATES:
         raise ValueError(ERROR + ": unsupported reproduction state")
+
+    declared_impact = _label(request.get("declared_impact", "UNKNOWN"), "declared_impact")
+    if declared_impact not in IMPACT_STATES:
+        raise ValueError(ERROR + ": unsupported declared impact")
 
     known = subsystem in OWNER_ROUTES and fault_kind in FAULT_KINDS
     safety = fault_kind in SAFETY_KINDS
@@ -77,10 +147,13 @@ def route_local_fault(request: Mapping[str, Any]) -> dict[str, Any]:
         "audit_unit": AUDIT_UNIT,
         "source_ref": "Learning Thor C03 / local-fault router",
         "status": status,
+        "fault_classification": _classification(subsystem, fault_kind, reproduction),
+        "impact_review": _impact_review(subsystem, fault_kind, reproduction, declared_impact),
         "routing_disposition": "LOCAL_CANDIDATE_ONLY" if known else "UNROUTABLE",
         "subsystem": subsystem if known else "UNCLASSIFIED",
         "fault_kind": fault_kind if fault_kind in FAULT_KINDS else "UNCLASSIFIED",
         "local_owner": owner[0] if owner else None,
+        "owner_scope_observation": _owner_observation(subsystem, owner),
         "owner_code_path": owner[1] if owner else None,
         "focused_fixture_family": subsystem if known else None,
         "focused_fixture_registry_state": "PENDING_CAP_239",

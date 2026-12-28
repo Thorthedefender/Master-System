@@ -6,6 +6,7 @@ There is deliberately no activation API or autonomous scheduler.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from types import MappingProxyType
 import re
@@ -15,6 +16,8 @@ from services.system.msc_master_ownership import ENTRYPOINTS, STORES
 SCHEMA = "MSC-MASTER-CAPABILITY-CATALOG-1.0"
 CATALOG_PATH = "/api/master/capability-catalog"
 _ID = re.compile(r"[a-z][a-z0-9.-]{0,79}\Z")
+_ROUTE = re.compile(r"/api/(?:[a-zA-Z0-9][a-zA-Z0-9._-]*/)*[a-zA-Z0-9][a-zA-Z0-9._-]*\Z")
+_REQUIREMENT = re.compile(r"[a-z][a-z0-9_]{0,79}\Z")
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,32 +32,40 @@ class Capability:
     lifecycle: str = "active"
 
 
+@dataclass(frozen=True, slots=True, init=False)
 class CapabilityRegistry:
+    by_id: Mapping[str, Capability]
+    by_route: Mapping[tuple[str, str], Capability]
+
     def __init__(self, descriptors):
         by_id, by_route = {}, {}
         known = {name for stores in STORES.values() for name in stores}
         for descriptor in descriptors:
-            if (type(descriptor) is not Capability or not _ID.fullmatch(descriptor.capability_id)
+            if (type(descriptor) is not Capability
+                    or type(descriptor.capability_id) is not str or not _ID.fullmatch(descriptor.capability_id)
                     or type(descriptor.revision) is not int or descriptor.revision != 1
-                    or descriptor.method not in {"GET", "POST"}
-                    or not descriptor.route.startswith("/api/")
+                    or type(descriptor.method) is not str or descriptor.method not in {"GET", "POST"}
+                    or type(descriptor.route) is not str or len(descriptor.route) > 240
+                    or not _ROUTE.fullmatch(descriptor.route)
                     or type(descriptor.minimum_layer) is not int
                     or not 0 <= descriptor.minimum_layer < len(ENTRYPOINTS)
-                    or descriptor.lifecycle not in {"active", "retired"}
-                    or not descriptor.permission_requirement):
+                    or type(descriptor.lifecycle) is not str or descriptor.lifecycle not in {"active", "retired"}
+                    or type(descriptor.permission_requirement) is not str
+                    or not _REQUIREMENT.fullmatch(descriptor.permission_requirement)):
                 raise ValueError("invalid_capability_descriptor")
             key = (descriptor.method, descriptor.route)
             if descriptor.capability_id in by_id or key in by_route:
                 raise ValueError("duplicate_capability")
             available = {name for owner in ENTRYPOINTS[:descriptor.minimum_layer + 1] for name in STORES[owner]}
             if (type(descriptor.prerequisites) is not tuple
+                    or any(type(name) is not str for name in descriptor.prerequisites)
                     or len(set(descriptor.prerequisites)) != len(descriptor.prerequisites)
                     or not set(descriptor.prerequisites) <= known & available):
                 raise ValueError("invalid_capability_prerequisite")
             by_id[descriptor.capability_id] = descriptor
             by_route[key] = descriptor
-        self.by_id = MappingProxyType(by_id)
-        self.by_route = MappingProxyType(by_route)
+        object.__setattr__(self, "by_id", MappingProxyType(by_id))
+        object.__setattr__(self, "by_route", MappingProxyType(by_route))
 
     def resolve(self, capability_id, entrypoint, *, revision=1):
         if entrypoint not in ENTRYPOINTS:

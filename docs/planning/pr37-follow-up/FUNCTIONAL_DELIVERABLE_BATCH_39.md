@@ -1,0 +1,9 @@
+# PR37-285 — Native Calendar source replay scope (partial)
+
+The original scope requires trusted project/principal propagation and cross-project isolation across selected services. The actual Calendar store used globally unique source identifiers for event and candidate replay, but the duplicate lookup returned the existing row without checking its requested scope. Four of six new synthetic tests failed against the exact reviewed parent; two existing compatible same-scope replay checks already passed.
+
+The existing event creation and candidate registration functions now reject a source identifier collision across different calendar/person or candidate person scopes before returning a duplicate receipt. They preserve existing globally unique source identity, same-scope idempotency, original rows and audit counts; no schema migration, new route, grant, identity resolution, or authorization path. Bound/unbound candidate conflicts are held in both directions, not treated as an implicit change of owner. The fixed errors do not disclose the conflicting record. No actual account or runtime used.
+
+20/20 selected disposable local tests passed (six new and fourteen previous Calendar store/event volume/audit tests), zero forbidden socket/process events. Source bd2684fa13d3dbef8ddc0065e3ca17a875919810; tests 93c37a6a9e8a7861feb585334028934e2d70d42b; parent Calendar source 6f3f75773b32073ddc6d3015858438fd4240b08a, parent commit c1fd26b9710506b9a38d5c4024ee2b1b239a09d9.
+
+**PR37-285 remains pending.** Calendar's existing person/calendar identifiers are not a verified project/principal authorization contract; actual trusted upstream context, cross-project adapter/caches, HTTP authorization and deployed host evidence remain required. This pass did not modify them. The globally unique source constraint remains intentionally intact; changed source scope cannot silently create a second record.

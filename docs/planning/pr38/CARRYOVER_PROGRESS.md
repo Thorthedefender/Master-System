@@ -23,3 +23,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-030 | Partial | PARTIAL — local lineage integrity | [Stored scope/revision receipt validation](CARRYOVER_030_LOCAL_LINEAGE.md); 11/11 including exact existing lineage rollback; actual decision/dispatch/result chain held. |
 
 | PR37-040 | Partial | PARTIAL — mixed-version metadata drift held | [Compatibility contract/adapter alignment](CARRYOVER_040_COMPATIBILITY_DRIFT.md); 15/15 local. Actual HTTP/deployment compatibility still pending. |
+
+| PR37-043 | Partial | LOCAL ENGINEERING CLOSED (synthetic preview contract only) | [Lab request preview framing](CARRYOVER_043_LAB_PREVIEW.md); 8/8 exact synthetic contract/adapter fixture checks. No Lab transport/execution. |

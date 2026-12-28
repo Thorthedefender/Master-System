@@ -42,8 +42,16 @@ def scope_allowed(record):
         label=label.strip().casefold()
         if label in _PRIVATE or _MARKER.match(label):
             return False
-    # Inspect explicit scope metadata in nested World Model state, not prose.
-    stack=[record.get("state")]
+    # Inspect structured scope metadata beyond World Model state, never
+    # parse prose or treat an unmarked record as an authorization grant.
+    stack=[]
+    for field in ("state","metadata","provenance","scope"):
+        value=record.get(field)
+        if value is None:
+            continue
+        if field!="state" and type(value) not in (dict,list):
+            return False
+        stack.append(value)
     visited=0
     while stack:
         value=stack.pop()
@@ -51,11 +59,24 @@ def scope_allowed(record):
         if visited>4096:
             return False
         if type(value) is dict:
+            if len(value)+len(stack)+visited>4096:
+                return False
             for key,item in value.items():
                 if type(key) is not str or (key.casefold() in _SCOPE_KEYS and item is not None):
                     return False
+                if key.casefold()=="tags":
+                    if type(item) is not list or len(item)>4096:
+                        return False
+                    for label in item:
+                        if type(label) is not str:
+                            return False
+                        label=label.strip().casefold()
+                        if label in _PRIVATE or _MARKER.match(label):
+                            return False
                 stack.append(item)
         elif type(value) is list:
+            if len(value)+len(stack)+visited>4096:
+                return False
             stack.extend(value)
     return True
 

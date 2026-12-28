@@ -39,3 +39,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-052 | Validation pending | PARTIAL — exact stage completion binding | [Durable stage receipt integrity](CARRYOVER_052_STAGE_BINDING.md); 5/5 native journal fixture checks; native engine failure injection not executed. |
 
 | PR37-053 | Validation pending | PARTIAL — typed manifest shape and temporal hold | [Context manifest validation](CARRYOVER_053_CONTEXT_MANIFEST.md); 7/7 pure checks; native persistence and source grants still pending. |
+
+| PR37-054 | Validation pending | PARTIAL — nested scope marker exclusion | [Relevance boundary](CARRYOVER_054_RELEVANCE_SCOPE.md); 4/4 pure checks; native retrieval precision/recall witness held. |

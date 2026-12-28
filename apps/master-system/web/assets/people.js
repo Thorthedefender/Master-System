@@ -3,11 +3,12 @@
   if(!$('enrollment-open'))return;
   const root=$('enrollment-records'),status=$('enrollment-status');
   let session=null, cursor=null, generation=0, busy=false;
+  const seenPageIds=new Set();
   const key=()=>crypto.randomUUID();
   function message(text){status.textContent=text}
   function close(){
     generation++; session=null; cursor=null; busy=false;
-    $('enrollment-token').value='';root.replaceChildren();
+    $('enrollment-token').value='';seenPageIds.clear();root.replaceChildren();
     $('enrollment-more').hidden=true;$('enrollment-refresh').disabled=true;
     message('No scoped session opened. Enrollment count is unknown.');
   }
@@ -48,20 +49,35 @@
   async function load(more=false){
     if(!session||busy)return;
     busy=true;const g=generation,active=session;
-    if(!more){root.replaceChildren();cursor=null;}
+    if(!more){root.replaceChildren();cursor=null;seenPageIds.clear();}
     $('enrollment-more').hidden=true;
     try{
       const filter=$('enrollment-filter').value;
       const page=await request('page',{active,query:{limit:'50',...(cursor?{after:cursor}:{}),...(filter?{state:filter}:{})}});
       if(g!==generation)return;
-      if(!Array.isArray(page.items))throw new Error('enrollment_unavailable');
+      if(!Array.isArray(page?.items)||page.items.length>50)throw new Error('enrollment_unavailable');
+      const ids=new Set();let previous=cursor;
+      for(const row of page.items){
+        if(!row||typeof row!=='object'||Array.isArray(row)||
+           (filter&&row.state!==filter))throw new Error('enrollment_unavailable');
+        if(typeof row.identity_id==='string'){
+          if(ids.has(row.identity_id)||seenPageIds.has(row.identity_id)||
+             (previous&&row.identity_id<=previous))throw new Error('enrollment_unavailable');
+          ids.add(row.identity_id);previous=row.identity_id;
+        }
+      }
+      if(page.next_after!==null &&
+         (typeof page.next_after!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$(?![\s\S])/u.test(page.next_after)||
+          page.next_after!==page.items.at(-1)?.identity_id||(cursor&&page.next_after<=cursor)))
+        throw new Error('enrollment_unavailable');
+      for(const id of ids)seenPageIds.add(id);
       page.items.forEach(render);cursor=page.next_after;
       $('enrollment-more').hidden=!cursor;
       message(root.children.length?root.children.length+' scoped record(s) displayed.':'No records in this authorized scope/filter.');
       $('enrollment-refresh').disabled=false;
     }catch(e){
       if(g!==generation)return;
-      root.replaceChildren();cursor=null;
+      root.replaceChildren();cursor=null;seenPageIds.clear();
       message(e.message==='scope_denied'?'Access denied. Enrollment count is unknown.':'Enrollment unavailable or request rejected. Enrollment count is unknown.');
     }finally{if(g===generation)busy=false}
   }

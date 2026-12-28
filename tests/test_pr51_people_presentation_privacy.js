@@ -76,3 +76,56 @@ test('server-valid Unicode labels use character rather than UTF-16 counts',async
   const tree=await rendered([row({display_label:label})]);
   assert.ok(strings(tree).includes(label));
 });
+
+async function paged(pages,filter=''){
+ const ids=['enrollment-open','enrollment-records','enrollment-status','enrollment-token','enrollment-more','enrollment-refresh','enrollment-filter','enrollment-project','enrollment-close'];
+ const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
+ const calls=[];
+ const context={document:{getElementById:id=>elements[id]??null,createElement:()=>new Element()},
+   window:{addEventListener(){},confirm(){throw Error('unexpected operation');}},URLSearchParams,
+   crypto:{randomUUID(){throw Error('unexpected operation');}},
+   fetch:async(url,opts)=>{assert.equal(opts.method,'GET');const p=pages[calls.length];calls.push(url);
+     return {ok:true,json:async()=>({ok:true,result:p})};}};
+ vm.runInNewContext(source,context);
+ elements['enrollment-project'].value='fixture-project';elements['enrollment-token'].value='x'.repeat(32);
+ elements['enrollment-filter'].value=filter;elements['enrollment-open'].onclick();
+ await new Promise(r=>setImmediate(r));
+ return {elements,calls,more:async()=>{await elements['enrollment-more'].onclick();await new Promise(r=>setImmediate(r));}};
+}
+test('duplicate identities on a later returned page hold the whole displayed sample',async()=>{
+ const f=await paged([{items:[row({identity_id:'a'})],next_after:'a'},
+   {items:[row({identity_id:'a',display_label:'duplicate-marker'})],next_after:null}]);
+ await f.more();
+ assert.equal(f.elements['enrollment-records'].children.length,0);
+ assert.match(f.elements['enrollment-status'].textContent,/unknown/);
+ assert.equal(f.elements['enrollment-more'].hidden,true);
+});
+test('malformed or mismatched cursor cannot extend the page chain',async()=>{
+ for(const next_after of ['private marker','wrong-id','']){
+  const f=await paged([{items:[row({identity_id:'a'})],next_after}]);
+  assert.equal(f.elements['enrollment-records'].children.length,0);
+  assert.equal(f.elements['enrollment-more'].hidden,true);
+ }
+});
+test('records not matching requested state are withheld',async()=>{
+ const f=await paged([{items:[row({state:'confirmed'})],next_after:null}],'candidate');
+ assert.equal(f.elements['enrollment-records'].children.length,0);
+ assert.match(f.elements['enrollment-status'].textContent,/unknown/);
+});
+test('valid next page preserves ordered distinct returned records',async()=>{
+ const f=await paged([{items:[row({identity_id:'a'})],next_after:'a'},
+   {items:[row({identity_id:'b'})],next_after:null}]);
+ await f.more();assert.match(f.calls[1],/after=a/);
+ assert.equal(f.elements['enrollment-records'].children.length,2);
+ assert.match(f.elements['enrollment-status'].textContent,/2 scoped record/);
+ assert.equal(f.elements['enrollment-more'].hidden,true);
+});
+test('oversized or reversed pages cannot be presented as reliable counts',async()=>{
+ for(const items of [
+   Array.from({length:51},(_,i)=>row({identity_id:'id-'+String(i).padStart(2,'0')})),
+   [row({identity_id:'b'}),row({identity_id:'a'})]]){
+  const f=await paged([{items,next_after:null}]);
+  assert.equal(f.elements['enrollment-records'].children.length,0);
+  assert.match(f.elements['enrollment-status'].textContent,/unknown/);
+ }
+});

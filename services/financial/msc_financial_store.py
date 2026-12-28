@@ -1235,20 +1235,51 @@ class FinancialStore:
         from services.storage.msc_review_page import validate_page, project_page, MAX_REVIEW_ROWS
         validate_page(person_id,limit,offset,snapshot)
         currency=_currency(currency)
-        if status not in {"posted","pending","superseded","rejected"}:
+        if type(status) is not str or status not in TRANSACTION_STATUSES:
             raise ValueError("unsupported_transaction_status")
+        from services.financial.msc_financial_balance_review import EXPLICIT_INSTANT
+        def held(reason):
+            return {"status":"held","reason":reason,"items":[],"total":None,
+                    "snapshot":None,"next_offset":None,"read_only":True}
         uri=self.db_path.absolute().as_uri()+"?mode=ro"
-        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
-            c.row_factory=sqlite3.Row
-            c.execute("PRAGMA query_only=ON")
-            rows=c.execute(
-                "SELECT t.transaction_id,t.occurred_at,t.amount_minor,t.currency,t.transaction_type,"
-                "t.status,t.updated_at FROM transactions t JOIN accounts a ON a.account_id=t.account_id "
-                "WHERE a.person_id=? AND t.currency=? AND t.status=? "
-                "ORDER BY t.occurred_at,t.transaction_id LIMIT ?",
-                (person_id,currency,status,MAX_REVIEW_ROWS+1)).fetchall()
-        # Decimal strings remain exact in web/native clients.
-        projected=[{**dict(row),"amount_minor":str(row["amount_minor"])} for row in rows]
+        try:
+            with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+                c.row_factory=sqlite3.Row
+                c.execute("PRAGMA query_only=ON")
+                rows=c.execute(
+                    "SELECT t.transaction_id,t.occurred_at,t.amount_minor,t.currency,t.transaction_type,"
+                    "t.status,t.updated_at,a.currency AS account_currency "
+                    "FROM transactions t JOIN accounts a ON a.account_id=t.account_id "
+                    "WHERE a.person_id=? AND t.currency=? AND t.status=? "
+                    "ORDER BY t.occurred_at,t.transaction_id LIMIT ?",
+                    (person_id,currency,status,MAX_REVIEW_ROWS+1)).fetchall()
+        except sqlite3.Error:
+            return held("review_source_unavailable")
+        if len(rows)>MAX_REVIEW_ROWS:
+            return held("review_row_limit_exceeded")
+        projected=[]
+        for row in rows:
+            item=dict(row)
+            stamp=item["occurred_at"]
+            if (type(item["amount_minor"]) is not int
+                    or item.pop("account_currency")!=currency
+                    or item["transaction_type"] not in TRANSACTION_TYPES
+                    or type(stamp) is not str):
+                return held("review_record_invalid")
+            # A recorded date is valid as a date; an instant must have an
+            # explicit offset. Do not infer or echo unrecognized legacy text.
+            try:
+                if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",stamp):
+                    datetime.date.fromisoformat(stamp)
+                elif EXPLICIT_INSTANT.fullmatch(stamp):
+                    datetime.datetime.fromisoformat(stamp.replace("Z","+00:00"))
+                else:
+                    raise ValueError("unknown recorded time")
+            except (ValueError,OverflowError):
+                return held("review_record_invalid")
+            # Decimal strings remain exact in web/native clients.
+            item["amount_minor"]=str(item["amount_minor"])
+            projected.append(item)
         return project_page(projected,scope=["financial",person_id,currency,status],
                             limit=limit,offset=offset,snapshot=snapshot)
 

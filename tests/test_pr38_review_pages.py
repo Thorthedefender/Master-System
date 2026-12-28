@@ -67,3 +67,38 @@ class ReviewPageTests(unittest.TestCase):
         add("three","2027-01-03T12:00:00+00:00")
         stale=self.cal.review_timeline_page(person_id="fixture",limit=1,offset=1,snapshot=first["snapshot"])
         self.assertEqual(stale["status"],"held")
+
+    def test_malformed_historical_amount_and_type_are_held_without_echo(self):
+        txn=self.transaction(self.ac)
+        for column,value in (("amount_minor","private-amount-marker"),
+                             ("transaction_type","private-type-marker"),
+                             ("occurred_at","private-date-marker")):
+            with self.fin.connect() as c:
+                previous=c.execute("SELECT "+column+" FROM transactions WHERE transaction_id=?",
+                                   (txn["transaction_id"],)).fetchone()[0]
+                c.execute("UPDATE transactions SET "+column+"=? WHERE transaction_id=?",
+                          (value,txn["transaction_id"]))
+            result=self.page()
+            self.assertEqual(result["status"],"held")
+            self.assertEqual(result["items"],[])
+            self.assertIsNone(result["total"])
+            self.assertNotIn(value,str(result))
+            with self.fin.connect() as c:
+                c.execute("UPDATE transactions SET "+column+"=? WHERE transaction_id=?",
+                          (previous,txn["transaction_id"]))
+        self.assertEqual(self.page()["total"],1)
+
+    def test_contradictory_account_currency_holds_only_selected_scope(self):
+        txn=self.transaction(self.ac)
+        self.transaction(self.other)
+        with self.fin.connect() as c:
+            c.execute("UPDATE accounts SET currency='EUR' WHERE account_id=?",(self.ac["account_id"],))
+        self.assertEqual(self.page()["status"],"held")
+        self.assertEqual(self.page(person_id="other")["total"],1)
+
+    def test_missing_finance_file_held_not_created(self):
+        self.fin.db_path.unlink()
+        result=self.page()
+        self.assertEqual(result["status"],"held")
+        self.assertEqual(result["items"],[])
+        self.assertFalse(self.fin.db_path.exists())

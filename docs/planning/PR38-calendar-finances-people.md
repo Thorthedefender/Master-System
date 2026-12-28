@@ -648,3 +648,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-075 locally closed for non-selecting conflict precedence guards (9/9 synthetic); 30/431 local closures (27 inherited, 3 new). Actual host/owner acceptance pending.
 
 - Carryover PR37-076 locally closed for scoped read-only rule snapshot replay and malformed-input hold (9/9). 31/431 local closures (28 inherited, 3 new); actual historical executable/host/owner acceptance pending.
+
+- Carryover PR37-077 locally closed for explicit hard-constraint deterministic checks and malformed input hold (9/9). 32/431 local closures (29 inherited, 3 new); actual native/host/owner acceptance pending.

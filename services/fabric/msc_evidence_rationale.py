@@ -47,7 +47,7 @@ def build(cycle):
         "retained_context_counts":lanes,"reported_observation_count":len(ev["observations"]),
         "runtime_declaration_count":len(ev["declarations"]),"linked_hypothesis_count":linked,
         "unverified_hypothesis_count":len(claims)-linked,"verified_external_fact_count":0,
-        "alternatives":{"group_count":len(groups),"competing_value_groups":sum(g["distinct_value_count"]>1 for g in groups),
+        "alternatives":{"group_count":len(groups),"competing_value_groups":sum(count(g["distinct_value_count"])>1 for g in groups),
             "retained_count":count(alternatives["retained_count"]),"omitted_count":count(alternatives["omitted_count"]),"winner_selected":False},
         "conflict_count":conflicts,"held_checks":held,"review_categories":categories,
         "planning_score_ceiling":score,"statistical_probability":False,
@@ -67,11 +67,11 @@ def history_preview(cycle,created_at,stages):
     except (ValueError,TypeError,KeyError,AttributeError):
         rationale={"schema":SCHEMA,"status":"unavailable","summary":"Redacted rationale unavailable for this record.",
                    "private_trace_included":False,"raw_evidence_included":False,"grants_authority":False}
-    cid=cycle.get("cycle_id")
+    cid=cycle.get("cycle_id") if type(cycle) is dict else None
     safe_stages={}
     for lane in ("core","executive"):
-        row=stages.get(lane,{})
-        if row.get("stage") in ("context","inference","verification","disposition","failed","invalid_receipts"):
+        row=stages.get(lane,{}) if type(stages) is dict else {}
+        if type(row) is dict and row.get("stage") in ("context","inference","verification","disposition","failed","invalid_receipts"):
             safe_stages[lane]={"stage":row["stage"],"status":"candidate_complete" if row.get("status")=="candidate_complete" else "incomplete"}
     return {"cycle_id":cid if type(cid) is str and UUID.fullmatch(cid) else None,
             "goal":"Redacted reasoning objective","created_at":created_at if type(created_at) is str and STAMP.fullmatch(created_at) else None,

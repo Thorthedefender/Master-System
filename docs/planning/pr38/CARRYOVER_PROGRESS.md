@@ -35,3 +35,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-049 | Validation pending | PARTIAL — exact historical DDL candidate bootstrap | [Historical shared bootstrap witness](CARRYOVER_049_HISTORICAL_BOOT.md); 8/8 local tests; historical executable startup and actual host acceptance pending. |
 
 | PR37-051 | Validation pending | PARTIAL — restrictive reasoning framing | [Reasoning request preflight](CARRYOVER_051_REASONING_FRAMING.md); 9/9 pure fixtures. Direct native engine boundary not executed. |
+
+| PR37-052 | Validation pending | PARTIAL — exact stage completion binding | [Durable stage receipt integrity](CARRYOVER_052_STAGE_BINDING.md); 5/5 native journal fixture checks; native engine failure injection not executed. |

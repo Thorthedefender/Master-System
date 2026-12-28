@@ -564,3 +564,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-06 continued PARTIAL: obligation source repeat/changed-fact and historical duplicate review; [receipt](pr38/FINANCIAL_OBLIGATION_SOURCE_06.md), 119/119 selected local checks. Native authorization/lifecycle acceptance held. Next independent PR38-07; 1/431 local closures.
 
 - PR38-07 PARTIAL: read-only bounded statement preview, exact integer arithmetic, explicit matched/conflicting/unobserved receipt counts. [Receipt](pr38/FINANCIAL_STATEMENT_PREVIEW_07.md): 126/126 selected local store checks. Transfer pairing/native acceptance still pending. 1/431 local closures.
+
+- PR38-07 continued PARTIAL: exact paired transfer review of selected persisted receipts, no ledger changes, [receipt](pr38/FINANCIAL_TRANSFER_PAIR_PREVIEW_07.md); 130/130 local tests. Broader native/owner acceptance and import confirmation held. Next independent PR38-08. 1/431 local closures.

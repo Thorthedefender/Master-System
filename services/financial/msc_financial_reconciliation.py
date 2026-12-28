@@ -92,3 +92,45 @@ def project_statement(clean: dict, ledger_rows: list[dict]) -> dict:
             "expected_closing_minor":str(expected),"reported_closing_minor":str(clean["closing_minor"]),
             "difference_minor":str(difference),"rows":rows,"is_preview":True,
             "ledger_changed":False,"external_action":False}
+
+
+def project_transfer_pair(debit: dict, credit: dict, *, max_days: int = 3) -> dict:
+    """Manual review of two existing transfer records, never a payment action."""
+    from datetime import date, datetime
+    if type(max_days) is not int or not 0 <= max_days <= 7:
+        raise ValueError("transfer date review window outside supported bounds")
+    values=(debit,credit)
+    if any(not isinstance(x,dict) for x in values):
+        raise ValueError("transfer review requires two records")
+    def day(value):
+        if not isinstance(value,str) or len(value)<10:
+            raise ValueError("transaction date unavailable")
+        # Use recorded calendar-day precision, not timezone conversion.
+        if len(value)==10:
+            return date.fromisoformat(value)
+        return datetime.fromisoformat(value).date()
+    debit_minor=integer(debit["amount_minor"])
+    credit_minor=integer(credit["amount_minor"])
+    reason=None
+    if debit["transaction_id"]==credit["transaction_id"] or debit["account_id"]==credit["account_id"]:
+        reason="distinct_accounts_required"
+    elif any(x["status"]!="posted" or x["transaction_type"]!="transfer" for x in values):
+        reason="posted_transfer_records_required"
+    elif debit["currency"]!=credit["currency"]:
+        reason="currency_conversion_not_proven"
+    elif not debit_minor<0 or not credit_minor>0:
+        reason="opposite_signed_amounts_required"
+    elif debit_minor+credit_minor!=0:
+        reason="partial_or_conflicting_amount"
+    else:
+        try:
+            delta=abs((day(debit["occurred_at"])-day(credit["occurred_at"])).days)
+            if delta>max_days:
+                reason="outside_review_date_window"
+        except ValueError:
+            reason="transaction_date_unavailable"
+    receipt=sha256(json.dumps({"debit":debit,"credit":credit,"max_days":max_days},
+        sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
+    return {"status":"ready_for_review" if reason is None else "held","reason":reason,
+            "review_sha256":receipt,"is_preview":True,"ledger_changed":False,"payment_performed":False,
+            "external_action":False}

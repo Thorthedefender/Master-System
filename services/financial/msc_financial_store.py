@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
-from services.financial.msc_financial_reconciliation import clean_statement, project_statement
+from services.financial.msc_financial_reconciliation import clean_statement, project_statement, project_transfer_pair
 from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
@@ -846,6 +846,27 @@ class FinancialStore:
                     "WHERE account_id=? AND source_kind=? AND source_ref=? LIMIT 2",
                     (account_id,clean["source_kind"],item["source_ref"])).fetchall())
             return project_statement(clean,facts)
+
+    def preview_transfer_pair(self, *, person_id: str, debit_transaction_id: str,
+                              credit_transaction_id: str, max_days: int = 3) -> dict[str, Any]:
+        """Review two explicitly selected existing records, with no ledger writes."""
+        if not isinstance(person_id,str) or not person_id.strip():
+            raise ValueError("selected person required")
+        uri=self.db_path.absolute().as_uri()+"?mode=ro"
+        values=[]
+        with closing(sqlite3.connect(uri,uri=True,timeout=.5)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute("PRAGMA query_only=ON")
+            c.execute("BEGIN")
+            for txn in (debit_transaction_id,credit_transaction_id):
+                row=c.execute(
+                    "SELECT t.transaction_id,t.account_id,t.amount_minor,t.currency,t.transaction_type,"
+                    "t.status,t.occurred_at,t.updated_at FROM transactions t JOIN accounts a ON a.account_id=t.account_id "
+                    "WHERE t.transaction_id=? AND a.person_id=?", (txn,person_id)).fetchone()
+                if row is None:
+                    raise KeyError("selected financial transaction unavailable")
+                values.append(dict(row))
+        return project_transfer_pair(*values,max_days=max_days)
 
     def list_transactions(
         self,

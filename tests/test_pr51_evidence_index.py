@@ -511,7 +511,7 @@ class EvidenceIndexTests(unittest.TestCase):
 
     def test_functional_command_shared_evidence_counted_once(self):
         report=INDEX.build_index(self.inputs)
-        self.assertEqual(report["functional_integration_distinct_new_checks"],172)
+        self.assertEqual(report["functional_integration_distinct_new_checks"],179)
         self.assertEqual(report["additional_distinct_partial_checks"],40)
         for id_ in ("PR37-382","PR37-385"):
             row=report["transactions"][id_]
@@ -658,6 +658,26 @@ class EvidenceIndexTests(unittest.TestCase):
         self.assertEqual(row["original_status"],"OPEN")
         self.assertEqual(row["local_engineering_status"],"NOT_CLOSED_IN_PR51")
         self.assertEqual(row["functional_integration"]["status"],"MANUAL_STATIC_GATE_PARTIAL")
+
+    def test_expanded_static_inventory_evidence_remains_partial(self):
+        manifest = json.loads(self.inputs["STATIC_INVENTORY_02238e3.json"])
+        evidence = json.loads(self.inputs["STATIC_INVENTORY_02238e3_EVIDENCE.json"])
+        self.assertEqual(len(manifest),1840)
+        self.assertEqual(len({row[0].casefold() for row in manifest}),1840)
+        self.assertEqual(evidence["local_counts"],{"passed":1611,"held":229,"failed":0})
+        self.assertEqual(evidence["combined_passed"],1615)
+        self.assertEqual(evidence["combined_held"],225)
+        self.assertFalse(evidence["selected_source_executed"])
+        self.assertFalse(evidence["formal_verified"])
+        pins = {row[0]:row[1] for row in manifest}
+        local_held = {row["path"]:row["blob"] for row in evidence["local_held_or_failed"]}
+        for row in evidence["hosted_syntax_only"]["passed"]:
+            self.assertEqual(pins[row["path"]], row["blob"])
+            self.assertEqual(local_held[row["path"]], row["blob"])
+        self.assertEqual(len(evidence["hosted_syntax_only"]["passed"]),4)
+        report=INDEX.build_index(self.inputs)
+        self.assertEqual(report["local_engineering_closed"],84)
+        self.assertEqual(report["transactions"]["PR37-492"]["local_engineering_status"],"NOT_CLOSED_IN_PR51")
 
     def test_migration_requested_scope_local_closure_not_formal(self):
         row=INDEX.build_index(self.inputs)["transactions"]["PR37-281"]

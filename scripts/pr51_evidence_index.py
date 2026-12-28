@@ -19,6 +19,9 @@ INVENTORY_PIN = "81159e1a21da29ee8b67e0d276f79d6c8480724a"
 # Exact evidence snapshot reviewed for this index. A future evidence batch
 # must be reviewed and explicitly added, not silently inferred from prose.
 EVIDENCE_PINS = {
+    "STATIC_INVENTORY_02238e3.json": "65661e610b1bf5050500494043b9a91d01ec03a5",
+    "STATIC_INVENTORY_02238e3_EVIDENCE.json": "5e98f0edc359f4709fa18b978508b7b22fea3278",
+
     "FUNCTIONAL_DELIVERABLE_BATCH_54.md": "2207b420479c015a4c5c688405f302f9fada411f",
     "FUNCTIONAL_DELIVERABLE_BATCH_53.md": "87f1c02dfb5122cbdc488967c005ec81524c178f",
     "FUNCTIONAL_DELIVERABLE_BATCH_52.md": "41d92136c16115cd4f85cc965c2650c29f48e4f6",
@@ -39,7 +42,7 @@ EVIDENCE_PINS = {
     "FUNCTIONAL_DELIVERABLE_BATCH_37.md": "a4f09228b060e0f7fab621467de519e615373719",
     "FUNCTIONAL_DELIVERABLE_BATCH_36.md": "ddeed425e3e96873926ec30866b56c8d6880529c",
     "FUNCTIONAL_DELIVERABLE_BATCH_35.md": "fd56b4184b6f615282a62eeddbba3e81a8af3cd3",
-    "FUNCTIONAL_DELIVERABLE_BATCH_34.md": "1d2f0ff5f3d96395fdd16e021fd39d4d52e03320",
+    "FUNCTIONAL_DELIVERABLE_BATCH_34.md": "a4d732799be16f93052554345c2ddc883d5f501e",
     "FUNCTIONAL_DELIVERABLE_BATCH_33.md": "ad88451bc0b7815f758d845559d89e4188042bcb",
     "FUNCTIONAL_DELIVERABLE_BATCH_32.md": "542d4d41c9bc54c644d53ef8c8e75537994f9a18",
     "FUNCTIONAL_DELIVERABLE_BATCH_31.md": "e7eed0b1491d4ce14a00cc89d67f79a2e62949d0",
@@ -202,9 +205,9 @@ FUNCTIONAL_INTEGRATIONS = {
         "remaining_gate": "Actual process-death interruption witness at every migration stage and owner acceptance pending",
     },
     "FUNCTIONAL_DELIVERABLE_BATCH_34.md": {
-        "ids": ("PR37-492",), "new_selected_methods": 8,
-        "prior_methods_rerun": 0, "status": "MANUAL_STATIC_GATE_PARTIAL",
-        "remaining_gate": "Approved available PowerShell parser, actual PowerShell static results, broader complete repository inventory and owner acceptance pending",
+        "ids": ("PR37-492",), "new_selected_methods": 15,
+        "prior_methods_rerun": 8, "status": "MANUAL_STATIC_GATE_PARTIAL",
+        "remaining_gate": "Four reviewed PowerShell syntax checks passed; remaining 220 PowerShell and five unreviewed sources, broader structural inventory and owner acceptance pending",
     },
     "FUNCTIONAL_DELIVERABLE_BATCH_33.md": {
         "ids": ("PR37-282",), "new_selected_methods": 8,
@@ -335,6 +338,7 @@ def read_docs(docs: Path = DOCS) -> dict[str, bytes]:
     names += [path for path, _ in RELATED_REPAIRS.values()]
     names += sorted({entry[0] for entry in SUPPLEMENTAL_PARTIAL.values()})
     names += list(FUNCTIONAL_INTEGRATIONS)
+    names += ["STATIC_INVENTORY_02238e3.json", "STATIC_INVENTORY_02238e3_EVIDENCE.json"]
     names += ["TRANSACTION_CLOSURES.md", "TRANSACTION_CLOSURES_BATCH_11.md", "TRANSACTION_CLOSURES_BATCH_12.md", "TRANSACTION_CLOSURES_BATCH_13.md", "TRANSACTION_CLOSURES_BATCH_14.md", "TRANSACTION_CLOSURES_BATCH_15.md", "TRANSACTION_CLOSURES_BATCH_16.md", "TRANSACTION_CLOSURES_BATCH_17.md", "TRANSACTION_CLOSURES_BATCH_18.md", "TRANSACTION_CLOSURES_BATCH_19.md", "TRANSACTION_CLOSURES_BATCH_20.md", "TRANSACTION_CLOSURES_BATCH_21.md", "TRANSACTION_CLOSURES_BATCH_22.md", "TRANSACTION_CLOSURES_BATCH_23.md", "TRANSACTION_CLOSURES_BATCH_24.md"]
     return {name: (docs / name).read_bytes() for name in names}
 

@@ -64,3 +64,12 @@ test('rejection is explicit without an approval target',async()=>{
  f.posts[0].resolve({ok:true,json:async()=>({ok:true,candidate:{candidate_id:'fixture-candidate',status:'rejected'}})});
  await pending;
 });
+test('failed review gives static recovery guidance without reflecting server detail',async()=>{
+ const f=make();f.targets[0].value='cal-two';
+ const pending=f.reviewCandidate(candidate.candidate_id,'approved');
+ f.posts[0].resolve({ok:false,status:403,json:async()=>({detail:'private-fixture-marker'})});
+ await pending;
+ assert.equal(f.state.calendar,null);
+ assert.doesNotMatch(f.get('message').textContent,/private-fixture-marker/);
+ assert.match(f.get('message').textContent,/Refresh before retrying/);
+});

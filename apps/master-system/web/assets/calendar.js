@@ -6,10 +6,13 @@
   const timelinePageSize=25, timelineStatuses=['all','confirmed','tentative','completed','cancelled','superseded'];
   let timelinePage=0, timelineFilter='all';
 
+  class CalendarRequestError extends Error {
+    constructor(status){super('Calendar request unavailable');this.status=status;}
+  }
   async function req(url, options={}) {
     const response = await fetch(url, {cache:'no-store', ...options});
     let payload={}; try { payload=await response.json(); } catch(_){}
-    if(!response.ok) throw new Error(payload.detail || payload.error || (response.status+' '+response.statusText));
+    if(!response.ok) throw new CalendarRequestError(response.status);
     return payload;
   }
   const post = (url, body) => req(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
@@ -177,7 +180,18 @@
     } catch(error) {
       if(!current()) return;
       clearCalendarView('Selected calendar scope unavailable.');
-      setMode('ERROR','bad'); $('message').textContent='Calendar Node unavailable: '+error.message;
+      state.people=[];renderPeople();
+      const status=error instanceof CalendarRequestError ? error.status : null;
+      if(status===401){
+        setMode('SESSION REQUIRED','warn');
+        $('message').textContent='Calendar session unavailable. Sign in again, then refresh.';
+      } else if(status===403){
+        setMode('ACCESS HELD','warn');
+        $('message').textContent='Calendar access unavailable for the selected scope. Review access, then refresh.';
+      } else {
+        setMode('ERROR','bad');
+        $('message').textContent='Calendar Node unavailable. Refresh to retry.';
+      }
     }
   }
 
@@ -189,7 +203,7 @@
       const x=await post('/api/calendar/calendars',{person_id:person,name,timezone,metadata:{entry_mode:'owner_manual'}});
       $('calendar-result').textContent='Created '+x.calendar.name+' · '+x.calendar.calendar_id;
       $('calendar-name').value=''; await refresh();
-    } catch(error){ $('calendar-result').textContent='Calendar creation failed: '+error.message; }
+    } catch(error){ $('calendar-result').textContent='Calendar creation not confirmed. Refresh before retrying.'; }
   }
 
   async function addEvent(){
@@ -205,7 +219,7 @@
       });
       $('event-result').textContent='Confirmed '+x.event.event_id+'. No external calendar action was performed.';
       $('event-title').value=''; $('event-location').value=''; await refresh();
-    } catch(error){ $('event-result').textContent='Event creation failed: '+error.message; }
+    } catch(error){ $('event-result').textContent='Event creation not confirmed. Refresh before retrying.'; }
   }
 
   async function reviewCandidate(id,action){
@@ -243,7 +257,7 @@
       }
     } catch(error){ if(current()){
       clearCalendarView('Review outcome unavailable. Refresh before retrying.');setMode('ERROR','bad');
-      $('message').textContent='Candidate review not confirmed: '+error.message+' Refresh before retrying.';
+      $('message').textContent='Candidate review not confirmed. Refresh before retrying.';
     } }
     finally { pendingReviews.delete(id);renderCapabilities(); }
   }

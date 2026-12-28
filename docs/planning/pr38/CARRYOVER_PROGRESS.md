@@ -123,3 +123,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-094 | Validation pending | PARTIAL — malformed goal metadata denial | [Goal metadata denials](CARRYOVER_094_GOAL_METADATA_DENIALS.md); 11/11 pure checks, native integration held. |
 
 | PR37-095 | Validation pending | LOCAL ENGINEERING CLOSED (independent review self-check denial) | [Self-check denials](CARRYOVER_095_SELF_CHECK_DENIALS.md); 9/9 pure checks, native acceptance pending. |
+
+| PR37-096 | Partial validation pending | PARTIAL — source key validation before lookup | [Source key denials](CARRYOVER_096_SOURCE_KEY_DENIALS.md); 5/5 selected synthetic/in-memory checks; native cache and withdrawal integration held. |

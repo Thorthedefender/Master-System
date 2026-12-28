@@ -93,7 +93,12 @@ def verify_registered(con,cycle_id,receipt):
     if row is None or row[0]!=receipt["manifest_sha256"] or keys!=receipt["source_keys"]:
         raise ContextHold(["native_source_reverse_index_changed"])
 
+def _valid_source_key(value):
+    return type(value) is str and len(value)==64 and all(c in "0123456789abcdef" for c in value)
+
 def load(con,source_key):
+    if not _valid_source_key(source_key):
+        raise ValueError("source_withdrawal_reference_invalid")
     # One SQLite statement observes the receipt and tombstone in one snapshot,
     # even when a standalone caller has not opened a read transaction.
     row=con.execute("""SELECT w.grant_id,w.receipt_json,t.receipt_sha256
@@ -122,6 +127,8 @@ def load(con,source_key):
     return r
 
 def require_keys(con,keys):
+    if type(keys) not in (list,tuple,set,frozenset) or any(not _valid_source_key(k) for k in keys):
+        raise ValueError("source_withdrawal_reference_invalid")
     for k in keys:
         if load(con,k) is not None:
             raise ContextHold(["native_source_explicitly_withdrawn"])

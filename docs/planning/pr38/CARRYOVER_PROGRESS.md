@@ -109,3 +109,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-087 | Validation pending | LOCAL ENGINEERING CLOSED (bounded progress stop receipts) | [Termination progress denials](CARRYOVER_087_TERMINATION_PROGRESS_DENIALS.md); 9/9 pure checks, actual native host pending. |
 
 | PR37-088 | Validation pending | PARTIAL — run-local cache scope denial | [Replay scope guards](CARRYOVER_088_REPLAY_SCOPE_DENIALS.md); 9/9 pure local fixtures; cross-request grant and source integration remain held. |
+
+| PR37-089 | Validation pending | PARTIAL — conclusion revision binding denial | [Revision binding denials](CARRYOVER_089_REVISION_BINDING_DENIALS.md); 10/10 pure tests; native storage/consumer integration held. |

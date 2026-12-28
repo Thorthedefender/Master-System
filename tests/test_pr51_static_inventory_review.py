@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 
@@ -88,3 +89,28 @@ class StaticInventoryReviewTests(unittest.TestCase):
             return {"script_executed":False}
         with patch.object(review.gate,"static_parser",side_effect=change):
             self.assertEqual(self.summary([row])["counts"]["held"],1)
+
+    def test_actual_powershell_parser_does_not_execute_fixture(self):
+        if shutil.which("pwsh") is None:
+            self.skipTest("PowerShell parser unavailable")
+        good = self.write("fixture.ps1", b"Set-Content -LiteralPath must-not-exist -Value marker")
+        bad = self.write("bad.ps1", b"if ($true) {")
+        result = self.summary([good,bad])
+        self.assertEqual(result["counts"],{"passed":1,"held":0,"failed":1})
+        self.assertFalse((self.root/"must-not-exist").exists())
+
+    def test_external_parser_observes_exact_private_copy(self):
+        content = b"printf 'fixture'\n"
+        row = self.write("nested/source.sh", content)
+        observed=[]
+        def parser(root, name, kind):
+            path=root/name
+            self.assertNotEqual(path.resolve(), (self.root/"nested/source.sh").resolve())
+            self.assertEqual(path.read_bytes(),content)
+            self.assertEqual(kind,"shell")
+            observed.append(path)
+            return {"script_executed":False}
+        with patch.object(review.gate,"static_parser",side_effect=parser):
+            self.assertEqual(self.summary([row])["counts"]["passed"],1)
+        self.assertEqual(len(observed),1)
+        self.assertFalse(observed[0].exists())

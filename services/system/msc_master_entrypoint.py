@@ -103,15 +103,25 @@ def serve_master(host, port, handler, *, server_factory=ThreadingHTTPServer, mon
                 fault = None
             raise
         finally:
-            if readiness is not None:
-                readiness.stop()
+            # Signal the local worker even if another shutdown hook faults.
+            # Never skip its bounded join or manufacture a successful drain.
             stop.set()
-            if lifecycle is not None:
-                lifecycle.begin_drain(fault=fault)
-            if worker is not None and worker.ident is not None:
-                worker.join(timeout=2.0)
-            if lifecycle is not None:
-                lifecycle.finish(worker_stopped=worker is None or not worker.is_alive(), fault=fault)
+            try:
+                if readiness is not None:
+                    readiness.stop()
+            except BaseException:
+                fault = fault or "shutdown_failed"
+                raise
+            finally:
+                try:
+                    if lifecycle is not None:
+                        lifecycle.begin_drain(fault=fault)
+                finally:
+                    if worker is not None and worker.ident is not None:
+                        worker.join(timeout=2.0)
+                # Reaching here means the drain was actually recorded.
+                if lifecycle is not None:
+                    lifecycle.finish(worker_stopped=worker is None or not worker.is_alive(), fault=fault)
     finally:
         # Bind failure precedes worker creation but still closes the generation.
         if lifecycle is not None and lifecycle.stage == "booting":

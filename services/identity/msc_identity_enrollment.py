@@ -60,8 +60,11 @@ class Scope:
     actions: frozenset
     sources: tuple
     privacy_subjects: frozenset = frozenset()
+    not_before: datetime | None = None
+    expires_at: datetime | None = None
 
     def require(self,action):
+        _check_grant_window(self.not_before,self.expires_at)
         if action not in self.actions:
             raise PermissionError("scope_action_denied")
 
@@ -71,6 +74,23 @@ class Scope:
         if len(matches)!=1:
             raise PermissionError("source_not_authorized")
         return matches[0]
+
+
+def _grant_time(value):
+    if type(value) is not str or len(value)>80:
+        raise ValueError("invalid_grant_time")
+    instant=datetime.fromisoformat(value)
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise ValueError("invalid_grant_time")
+    return instant.astimezone(timezone.utc)
+
+
+def _check_grant_window(not_before,expires_at):
+    now=datetime.now(timezone.utc)
+    if not_before is not None and expires_at is not None and not_before>=expires_at:
+        raise PermissionError("scope_auth_required")
+    if (not_before is not None and now<not_before) or (expires_at is not None and now>=expires_at):
+        raise PermissionError("scope_auth_required")
 
 
 def authorize(header,project):
@@ -88,6 +108,13 @@ def authorize(header,project):
         if len(matches)!=1:
             raise PermissionError("scope_auth_required")
         grant=matches[0]
+        if "revoked" in grant and type(grant["revoked"]) is not bool:
+            raise ValueError()
+        if grant.get("revoked",False):
+            raise PermissionError("scope_auth_required")
+        not_before=_grant_time(grant["not_before"]) if "not_before" in grant else None
+        expires_at=_grant_time(grant["expires_at"]) if "expires_at" in grant else None
+        _check_grant_window(not_before,expires_at)
         principal=opaque(grant["principal"])
         actions=grant["actions"]
         sources=grant["sources"]
@@ -124,7 +151,7 @@ def authorize(header,project):
         privacy=grant.get("privacy_subject_keys",[])
         if not isinstance(privacy,list) or len(privacy)>100:
             raise ValueError()
-        return Scope(project,principal,frozenset(actions),tuple(clean),frozenset(opaque(x) for x in privacy))
+        return Scope(project,principal,frozenset(actions),tuple(clean),frozenset(opaque(x) for x in privacy),not_before,expires_at)
     except PermissionError:
         raise
     except (KeyError,TypeError,ValueError):
@@ -237,9 +264,16 @@ def install(conn):
 
 
 def grant_fingerprint(scope):
-    return digest({"project":scope.project,"principal":scope.principal,
+    value={"project":scope.project,"principal":scope.principal,
         "actions":sorted(scope.actions),"sources":sorted(scope.sources,key=lambda x:x["source_id"]),
-        "privacy_subjects":sorted(scope.privacy_subjects)})
+        "privacy_subjects":sorted(scope.privacy_subjects)}
+    # Keep receipts for legacy unbounded declarations compatible, but bind
+    # newly declared windows to their exact normalized reviewed bounds.
+    if scope.not_before is not None:
+        value["not_before"]=scope.not_before.isoformat()
+    if scope.expires_at is not None:
+        value["expires_at"]=scope.expires_at.isoformat()
+    return digest(value)
 
 
 class Enrollment:

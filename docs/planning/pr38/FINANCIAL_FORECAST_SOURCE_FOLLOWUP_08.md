@@ -1,0 +1,5 @@
+# PR38-08 — duplicate and missing obligation-source evidence
+
+Status: PARTIAL. Three actual isolated-store fixture failures reproduced: two active historical rows sharing a source were double counted, a conflicting duplicate outside the selected date window was ignored, and a missing source was included as a known amount. Bounded preview now counts source occurrences before date filtering and holds both ambiguous rows rather than choosing a winner; missing/malformed source is unknown, not a known expense. No historical rows corrected, merged, or deleted. Source comparisons remain limited to existing selected person/currency active rows. No bank or payment action.
+
+32/32 selected tests passed, including three new isolated-store methods and 29 existing forecast, proposal, obligation-source/retirement and money/store checks. Exact amounts and source records retained; duplicate fixture DB bytes unchanged by preview. Network/subprocess denied, only disposable local SQLite. Obligation edit/supersession and actual route/client/host acceptance remain pending. No publication, CI or deployment.

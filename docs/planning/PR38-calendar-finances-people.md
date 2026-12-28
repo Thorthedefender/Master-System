@@ -682,3 +682,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - PR38-03 temporal follow-up: malformed offsets and all-day/end metadata now held before store changes; recurrence preview remains read-only. 56/56 selected native synthetic and preview checks passed ([receipt](pr38/CALENDAR_TEMPORAL_FOLLOWUP_03.md)). Parent remains partial for historical timeline/route and actual host acceptance; carryover 101 pending. Closure count unchanged.
 
 - PR38-07 locally closed for exact statement/transfer receipt review, malformed amount/date holds and nonmutating reconciliation. 39/39 selected tests; 47/431 local closures (43 inherited, 4 new); actual route/client/host/owner acceptance pending.
+
+- PR38-08 forecast follow-up: duplicate and missing source evidence excluded from known due-date totals, with both ambiguous rows preserved for review. 32/32 selected checks ([receipt](pr38/FINANCIAL_FORECAST_SOURCE_FOLLOWUP_08.md)); edit/supersession and native acceptance remain partial. Closure count unchanged.

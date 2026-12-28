@@ -21,10 +21,30 @@ def project_due_dates(rows, *, start, end, currency):
     if len(rows) > MAX_ROWS:
         return {"status":"held", "reason":"source_limit_exceeded", "forecast":None,
                 "read_only":True, "payment_performed":False}
+    def source_key(row):
+        kind,ref=row["source_kind"],row["source_ref"]
+        if (type(kind) is not str or not kind.strip() or kind!=kind.strip()
+                or type(ref) is not str or not ref.strip() or ref!=ref.strip() or len(ref)>1000):
+            return None
+        return kind,ref
+    # A selected historical duplicate is uncertain even if the rows disagree
+    # on due date. Do not choose a winner or count either in known totals.
+    counts={}
+    for row in rows:
+        key=source_key(row)
+        if key is not None:
+            counts[key]=counts.get(key,0)+1
     income = expense = 0
     facts, unknown = [], []
     for row in rows:
         ref = row["obligation_id"]
+        key=source_key(row)
+        if key is None:
+            unknown.append({"obligation_id":ref,"reason":"source_reference_unavailable"})
+            continue
+        if counts[key]!=1:
+            unknown.append({"obligation_id":ref,"reason":"ambiguous_source_reference"})
+            continue
         try:
             due = forecast_window(row["next_due_at"],row["next_due_at"])[0]
         except (ValueError,TypeError):

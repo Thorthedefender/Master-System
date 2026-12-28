@@ -630,3 +630,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-066 locally closed for pure hypothesis provenance/denial boundary (10/10) and detached candidate snapshot. 21/431 local closures (18 inherited, 3 new); actual native consumer and host/owner acceptance pending.
 
 - Carryover PR37-067 locally closed for fixed non-executing missing-information checklist (9/9). 22/431 local closures (19 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- Carryover PR37-068 locally closed for existing synthetic labeled abstention policy (8/8), native malformed evidence holds. 23/431 local closures (20 inherited, 3 new); no real calibration/host/owner acceptance claimed.

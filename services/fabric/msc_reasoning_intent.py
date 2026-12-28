@@ -17,6 +17,8 @@ def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 def inspect(goal,observations,constraints):
+    if type(goal) is not str or not goal.strip() or type(observations) is not dict or type(constraints) is not list:
+        raise ValueError("invalid_reasoning_intent_input")
     declared="unspecified"
     if FIELD in observations:
         raw=observations[FIELD]
@@ -41,7 +43,7 @@ def verify_cycle_intent(cycle):
     if canonical(expected)!=canonical(cycle["evidence"]["intent_boundary"]):
         raise ValueError("reasoning_intent_receipt_mismatch")
     action=cycle["action"]
-    if (action.get("requires_human_approval") is not True or action.get("may_execute") is not False
+    if (type(action) is not dict or action.get("requires_human_approval") is not True or action.get("may_execute") is not False
             or action.get("external_execution_performed") is not False):
         raise ValueError("reasoning_intent_authority_violation")
     if expected["review_hold"] and cycle["evidence"]["missing_information"]["prerequisites_unresolved"] is not True:

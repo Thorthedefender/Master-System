@@ -670,3 +670,5 @@ Pinned [authoritative 415-item register at accepted main](https://github.com/Tho
 - Carryover PR37-087 locally closed for bounded progress and stop receipt evidence (9/9 pure). 41/431 local closures (38 inherited, 3 new), 086 remains partial. Actual host/owner acceptance pending.
 
 - Carryover PR37-092 locally closed for exact mandatory context receipt integrity and malformed input holds (10/10). 42/431 local closures (39 inherited, 3 new); actual native/host/owner acceptance pending.
+
+- Carryover PR37-093 locally closed for malformed intent/action metadata denial and quoted-approval nonauthority (10/10). 43/431 local closures (40 inherited, 3 new); native/host/owner acceptance pending.

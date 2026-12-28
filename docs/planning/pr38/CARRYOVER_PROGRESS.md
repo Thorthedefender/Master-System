@@ -117,3 +117,5 @@ Original PR37/PR51 carryover is preserved, 415 parent IDs. Local closure require
 | PR37-091 | Validation pending | PARTIAL — malformed adapter metadata denial | [Domain metadata denials](CARRYOVER_091_DOMAIN_METADATA_DENIALS.md); 10/10 pure checks; native domain integration held. |
 
 | PR37-092 | Validation pending | LOCAL ENGINEERING CLOSED (mandatory receipt integrity) | [Context receipt denials](CARRYOVER_092_CONTEXT_RECEIPT_DENIALS.md); 10/10 pure checks; native host acceptance pending. |
+
+| PR37-093 | Validation pending | LOCAL ENGINEERING CLOSED (existing intent boundary denial) | [Intent boundary denials](CARRYOVER_093_INTENT_BOUNDARY_DENIALS.md); 10/10 pure checks; native host acceptance pending. |
